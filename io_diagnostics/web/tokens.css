@@ -12,7 +12,8 @@
  * modes. They are not a skin; skins/claude.css is the default look.
  *
  * The page sets <html data-skin="<id>" data-mode="light|dark">; data-mode follows prefers-color-scheme unless the
- * viewer picked Light or Dark in the bottom-right controls (app.js, persisted).
+ * viewer picked Light or Dark in the bottom-right controls (app.js, persisted). A host pin, <html data-theme="light|dark">
+ * (data-ui's convention), wins over both: app.js / dx/app.js / runs/r2-popout.html copy it into data-mode as it changes.
  */
 :root { color-scheme: light dark; }
 :root[data-mode="light"] { color-scheme: light; }
@@ -34,7 +35,9 @@
   --io-text-strong: CanvasText;    /* headings, the selected / matched row's name */
   --io-muted: GrayText;            /* secondary text: labels, messages, column heads (AA on --io-surface) */
   --io-faint: GrayText;            /* tertiary text: ids, captions, counts (AA on --io-surface) */
-  --io-off: GrayText;              /* not connected: the whole row greyed (rule 5; exempt from AA, like disabled text) */
+  --io-off: GrayText;              /* not connected: the whole row greyed (rule 5). WHY >= 3:1 on --io-surface, not exempt like disabled
+                                      text: data-ui's theme_check fails any visible text under 3:1, and the off rows must stay legible
+                                      in dark mode (Zach, 2026-11-30); every skin's value is the old one nudged toward --io-text just far enough */
   --io-icon: GrayText;             /* type icons (stroke) */
 
   /* ---- BASE · lines -------------------------------------------------------------------------------------- */
@@ -121,7 +124,7 @@
     color-scheme: light;
     --io-bg: #ffffff; --io-surface: #ffffff; --io-surface-2: #ffffff; --io-surface-alt: #ffffff; --io-field: #ffffff;
     --io-popover: #ffffff; --io-chrome-bg: #ffffff; --io-chrome-text: #000000;
-    --io-text: #1a1a1a; --io-text-strong: #000000; --io-muted: #4a4a4a; --io-faint: #5c5c5c; --io-off: #9a9a9a; --io-icon: #4a4a4a;
+    --io-text: #1a1a1a; --io-text-strong: #000000; --io-muted: #4a4a4a; --io-faint: #5c5c5c; --io-off: #8c8c8c; --io-icon: #4a4a4a;
     --io-border: #9a9a9a; --io-border-soft: #c8c8c8; --io-hover: #ffffff; --io-selected: #ededed; --io-selected-line: #6a6a6a;
     --io-accent: #8a3a1f; --io-accent-text: #8a3a1f; --io-focus: #000000;
     --io-warn: #9a5f00; --io-error: #b3261e; --io-stale: #6b6b6b; --io-unknown: #5b4ba8; --io-on-status: #ffffff;

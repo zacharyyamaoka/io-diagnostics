@@ -803,6 +803,12 @@ function applyTheme(value) {
   html.dataset.mode = value === 'light' || value === 'dark' ? value : systemDark && systemDark.matches ? 'dark' : 'light';
 }
 if (systemDark) systemDark.addEventListener('change', () => applyTheme(store.get(THEME)));
+// WHY: a host that pins <html data-theme> itself (data-ui's convention) must move the classic tree's data-mode with it; this
+// only writes data-mode, so it never re-triggers itself
+new MutationObserver(() => {
+  const t = document.documentElement.dataset.theme;
+  document.documentElement.dataset.mode = t === 'light' || t === 'dark' ? t : systemDark && systemDark.matches ? 'dark' : 'light';
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 applyTheme(store.get(THEME));
 
 async function mountSettings(root) {

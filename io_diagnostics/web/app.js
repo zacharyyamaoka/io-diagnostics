@@ -224,10 +224,13 @@ const DEFAULTS = { skin: 'shadcn', structure: 'p6', variant: 'v6', sort: 'status
 const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
 // <html data-skin data-mode>: the skin's tokens for the mode. Auto follows the OS until the viewer picks one.
+// WHY data-theme first: data-ui's convention is that a host pins the theme with <html data-theme="light|dark">; a page that embeds
+// or drives this one (and data-ui's theme_check) switches it that way, so the pin outranks the viewer's pick and the OS.
+function themePin() { const t = document.documentElement.dataset.theme; return t === 'light' || t === 'dark' ? t : null; }
 function applyTheme() {
   const html = document.documentElement;
   html.dataset.skin = S.skin || DEFAULTS.skin;
-  html.dataset.mode = S.mode === 'light' || S.mode === 'dark' ? S.mode : (darkQuery && darkQuery.matches ? 'dark' : 'light');
+  html.dataset.mode = themePin() || (S.mode === 'light' || S.mode === 'dark' ? S.mode : (darkQuery && darkQuery.matches ? 'dark' : 'light'));
   html.dataset.modePref = S.mode;
   // WHY: theme-dependent tree markup (Terminal guides) invalidates on preference changes, independent of data traffic.
   if (S.data) render();
@@ -1045,6 +1048,7 @@ function setupSkins(manifestDefault) {
   const storedMode = readPref(PREFS.mode);
   S.mode = ['auto', 'light', 'dark'].includes(storedMode) ? storedMode : 'auto';
   if (darkQuery) darkQuery.addEventListener('change', () => { if (S.mode === 'auto') { applyTheme(); renderModeSwitch(); } });
+  new MutationObserver(() => { applyTheme(); renderModeSwitch(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   applyTheme();
   renderModeSwitch();
 }

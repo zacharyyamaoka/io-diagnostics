@@ -105,6 +105,10 @@ const CONTRAST = {
   panes: ['--io-surface', '--io-surface-2', '--io-surface-alt', '--io-popover'],
   shapes: ['--io-warn', '--io-error', '--io-stale', '--io-unknown'],
   shapeOn: ['--io-surface', '--io-selected'],
+  // WHY: the not-connected grey is still text; data-ui's theme_check fails visible text under 3:1, and the old skins' --io-off
+  // (shadcn light #d4d4d8, 1.5:1) made "Port 1-7 · empty" unreadable (Zach, 2026-11-30)
+  off: ['--io-off'],
+  offOn: ['--io-surface'],
 };
 
 // What each proposal calls its parts. `own` is the shape of the row's OWN self-report (not the advisory hint).
@@ -583,7 +587,7 @@ function foundationMeasure({ view, tokens, base }) {
 // Runs in the page: WCAG 2.x contrast of the active skin's tokens, resolved by the browser itself (color-mix and
 // all). Text tokens on the four reading surfaces (>= 4.5:1); the problem SHAPES on the surface and on the selected
 // row (>= 3:1). A see-through token is composited over the surface it sits on.
-function contrastMeasure({ text, panes, shapes, shapeOn }) {
+function contrastMeasure({ text, panes, shapes, shapeOn, off, offOn }) {
   const probe = document.createElement('div');
   probe.style.display = 'none';
   document.body.appendChild(probe);
@@ -614,6 +618,14 @@ function contrastMeasure({ text, panes, shapes, shapeOn }) {
   for (const on of shapeOn) {
     const bg = solid(on);
     for (const fg of shapes) {
+      const c = solid(fg, bg);
+      if (!c || !bg) { unresolved.push(`${fg} / ${on}`); continue; }
+      pairs.push({ fg, bg: on, ratio: ratio(c, bg), min: 3 });
+    }
+  }
+  for (const on of offOn) {
+    const bg = solid(on);
+    for (const fg of off) {
       const c = solid(fg, bg);
       if (!c || !bg) { unresolved.push(`${fg} / ${on}`); continue; }
       pairs.push({ fg, bg: on, ratio: ratio(c, bg), min: 3 });
@@ -826,8 +838,8 @@ async function runFoundation(browser, base, frame) {
           }
           if (view === 'tree' && combo.structure === 'p6') {
             const c = await page.evaluate(contrastMeasure, CONTRAST);
-            check(frame, tag, 'contrast', c.pairs === 52 && c.failing.length === 0 && c.unresolved.length === 0,
-              `${c.pairs} pairs (text 4.5:1 on 4 surfaces, shapes 3:1 on surface + selected) · lowest ${c.lowest}${c.failing.length ? ` · FAIL ${c.failing.join(' | ')}` : ''}${c.unresolved.length ? ` · unresolved ${c.unresolved.join(', ')}` : ''}`);
+            check(frame, tag, 'contrast', c.pairs === 53 && c.failing.length === 0 && c.unresolved.length === 0,
+              `${c.pairs} pairs (text 4.5:1 on 4 surfaces, shapes 3:1 on surface + selected, off 3:1 on surface) · lowest ${c.lowest}${c.failing.length ? ` · FAIL ${c.failing.join(' | ')}` : ''}${c.unresolved.length ? ` · unresolved ${c.unresolved.join(', ')}` : ''}`);
           }
           if (view === 'tree') {
             check(frame, tag, 'tokens', m.unset.length === 0 && m.undeclared.length === 0,

@@ -12,7 +12,15 @@
     try { skin = localStorage.getItem('io-diagnostics.skin'); mode = localStorage.getItem('io-diagnostics.mode'); } catch (_) {}
     var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     html.dataset.skin = skin || 'shadcn';
-    html.dataset.mode = mode === 'light' || mode === 'dark' ? mode : (dark ? 'dark' : 'light');
+    var pin = html.dataset.theme;   // a host's <html data-theme="light|dark"> pin wins (data-ui's convention)
+    html.dataset.mode = pin === 'light' || pin === 'dark' ? pin : mode === 'light' || mode === 'dark' ? mode : (dark ? 'dark' : 'light');
+    // WHY: a pin set after load (a host switching the theme) or the OS flipping while the pop-out is open repaints it too
+    function sync() {
+      var p = html.dataset.theme, os = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      html.dataset.mode = p === 'light' || p === 'dark' ? p : mode === 'light' || mode === 'dark' ? mode : (os ? 'dark' : 'light');
+    }
+    new MutationObserver(sync).observe(html, { attributes: true, attributeFilter: ['data-theme'] });
+    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sync);
   })();
 </script>
 <link rel="stylesheet" href="../tokens.css">

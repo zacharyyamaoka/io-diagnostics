@@ -29,7 +29,11 @@
   background: color-mix(in srgb, var(--io-surface) 92%, transparent); font-size: 11.5px; color: var(--io-muted); }
 .td-leg-rows { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .td-leg { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.td-leg.none { opacity: .55; }
+/* WHY the off colour, not opacity .55: a faded muted word was 2.1:1 on the light legend; --io-off is the skins' own "nothing here"
+   grey, held at >= 3:1 in both modes (data-ui theme_check, 2026-11-30). The swatch still fades. */
+.td-leg.none { color: var(--io-off); }
+.td-leg.none b { color: inherit; }
+.td-leg.none i { opacity: .55; }
 .td-leg b { color: var(--io-text-strong); font-weight: 600; }
 .td-leg i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 .td-leg-error i { background: var(--io-error); } .td-leg-warn i { background: var(--io-warn); } .td-leg-unknown i { background: var(--io-unknown); }

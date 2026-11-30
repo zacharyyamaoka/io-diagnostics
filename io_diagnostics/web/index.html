@@ -12,7 +12,8 @@
     try { skin = localStorage.getItem('io-diagnostics.skin'); mode = localStorage.getItem('io-diagnostics.mode'); } catch (_) {}
     var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     html.dataset.skin = skin || 'shadcn';
-    html.dataset.mode = mode === 'light' || mode === 'dark' ? mode : (dark ? 'dark' : 'light');
+    var pin = html.dataset.theme;   // a host's <html data-theme="light|dark"> pin wins (data-ui's convention)
+    html.dataset.mode = pin === 'light' || pin === 'dark' ? pin : mode === 'light' || mode === 'dark' ? mode : (dark ? 'dark' : 'light');
   })();
 </script>
 <!-- tokens first, then the default skin (other skins load from skins/index.json), then the page and the tree styles -->
