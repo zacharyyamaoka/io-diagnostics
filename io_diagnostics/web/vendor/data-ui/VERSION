@@ -1,27 +1,27 @@
-data-ui 0.1.0, vendored 2026-10-29 23:18 PDT by tools/vendor_data_ui.py
-repo      /home/bam/data-ui
+data-ui 0.1.0, vendored 2026-11-30 15:12 MST by tools/vendor_data_ui.py
+repo      /home/bam/bam_ws/src/dev/data-ui
 ref       main  (exported with git archive and built by this tool)
-commit    e798a9024e48b71d31137d48d1c7def05585cb94
+commit    5e33d9fe6a70fdcec6892e7d11cf72f6df9304b6
 views     table, list, cards, kpi, live, playback, record, chart, media
 
 files (sha256, from the build's own dist/manifest.json):
-  0263d58935226ccec59745c10c38952f8e00e1cc61083d904ecafac77f833298  data-ui.js
-  7fc1a2c2f8684a6a7f24393b1c9c2e49bee8e993eed0a650ee6bf317de7e31d3  data-ui.css
-  725c563a1e8776f72fb2bc8192c70f6a01158682645deff5d6df1cddb5170082  dashboard.js
-  d94cd0e3f0db780a1e0627bf051897e8aa1e60da56f52d30d3858e77eaa7924d  dashboard-arrange.js
-  63e67cdeecd66fba1354543302985db2fe9dfea52b7ba815a616c22803afc518  rowmodel-worker.js
-  16e34c260f1e4453a20c4af03d092fa7a2fabe06e17e6de4ab08af535e7c2b38  resize.js
-  65c4e719d3fbdc06b0d1fec663f0ad08dd38a52d83295dedc0f4fbcae4e1d062  LICENSES.md
-  834a0258dd10b6b7cbc1b9de11b2beab9315476fbcedf799e76164abbdf1bc64  manifest.json
-  14f4037f97e4ddaa9555eb1b80fbe11c0613dbec57b2dd25207046b795bae415  views/table.js
-  40537a9fffa417c69e73b7a9a1c588594c23e353d82c972123a88520b057e73b  views/list.js
-  59ab603e000be2c6688a9c9063270f232e22a29ba0e5b1c330c28b53e06e7b71  views/cards.js
-  9496ddf1c47049a9a7766785a9e165558df96eed46225b373c6e50c987d38879  views/cards-lightbox-73HOFVSJ.js
-  49313a5a1ddd421ceb46986e76c0631069f2fa8965dcf92219ef9d7cab448e69  views/kpi.js
+  dc185b60bdbbd3f0bb58f4ed9aa8efee8b321eeb1987017185d10f6fad4772af  data-ui.js
+  9de0f4253166a4f8d8c824af0fa7d1bfcd8ab2196d3781de4afc74b44396a360  data-ui.css
+  20f39f863e3b2c44455b6aa5274a41d5de7445050f010e13712f8f810573ec5d  dashboard.js
+  1e20a61a3bf1ee1af67116b4327cf5e58dd24e0ba80908fa26ef7a3acddfa461  dashboard-arrange.js
+  4c3913445bf2d4ae9da9072ed045d2e97a4c37effc9009ea6b8c45a754a67e3a  rowmodel-worker.js
+  2c78d1b28e6abf1a8cd83c8fb6eae17d9c069ca468956fe96b07f738155e71d9  resize.js
+  92f05a8eaada74b5e84455845a1dd8c6fd944b14d58aad15db8f9de90ee4ec87  LICENSES.md
+  4672680c63a5251f710c7d0aa9f0188774f6f4dd9235fa74d07d5154010ce63c  manifest.json
+  7e9f2a0452a96f1f9e5026d4d755871573054a2abda4c02667c028c8bd341820  views/table.js
+  722214a84fa1aaa933a473a8dd9824a65752e243afdb5380c722226d56df87e9  views/list.js
+  460df89748cb24353ef3204c86efd8e48314e652abe58c0098aca3b17a20e755  views/cards.js
+  44a97c28eedf922730f1fb96e06799bd899f7dd010ac45a79d88f9824a5110e3  views/cards-lightbox-LDYO5RDO.js
+  020706717af996bab0e2833123fa98de753f26803101bd79196b9cb37a5112b2  views/kpi.js
   2706288218862e1b06aa13467411aa4a6a523672ce026d702ba916fdfe7f2a40  views/live.js
-  ffdf9fd9cb84ef23336bd5b298976b2ab2139620834353955f6f49d315c1b2bc  views/playback.js
-  05186d2064458538a8d2b8b954ac13ad1e7b74775ca9e1dc1085c8a90ad0de93  views/record.js
-  0a25396076dfa9a32ea204595772914f6f70307f57a3e3a7813e4191c4f52281  views/chart.js
-  b9ee7944bf8868d440dd67e2d2b8ee93ce1d3eb29af2567dceb5070723370fa7  views/chart-chunk-J2BNGQVD.js
-  359962695fa06c45d1d318a4d6aef06e7cd69457c9a00526e85224a08d084d51  views/chart-plot-RNAZ3IZJ.js
+  b51009309af2bb1ec6a6a37c61e237be92315495c040bcd77470a9b0de53ef51  views/playback.js
+  570d7ab2fdb4e6773d541b6aface5d7fbafc78a2c51e5f00dffa136085cb1574  views/record.js
+  d0cb23ee303a7b09abec1510832dd1e2c0d585b2dcf39496e46bcd02fcc6a9f3  views/chart.js
+  299c479d01340f49b66b7a8bc5c0133440fc63b389470eb946113861c1eaa6dd  views/chart-chunk-2YPISILY.js
+  5839c178fbf3ef6c507ab02c3fcafac7854f9f2b39f30990c81d7e07411700ee  views/chart-plot-SFMFJP4Z.js
   6dd40903c17c9575e05c8619e89be938142494b5f1a4b92cf9af03ec27b55844  views/media.js

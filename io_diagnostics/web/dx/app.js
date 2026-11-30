@@ -887,6 +887,11 @@ function readT() {
 }
 
 (async () => {
+  // WHY read the link's t before anything draws: loading a dashboard pauses the page's clock for a moment (data-ui's new
+  // document retires its clock, openBase goes live again), and that pause writes #t=<now> into the URL; read after render(),
+  // a page opened with no t (or #t=live) sometimes found that write and paused itself there. How often depended on timing:
+  // with data-ui 5e33d9f vendored, most loads (test_dx_page "the clock follows live", test_dx_log_toolbar, test_dx_diagnostics_hints)
+  const t = readT();
   await feed.start();
   startHeartbeat(feed);
   barPick.value = barVariant();
@@ -894,6 +899,5 @@ function readT() {
   timeBar.data = feed.dataset('summary');
   drawHistory();
   await render();
-  const t = readT();
   if (t !== null) clock.seek(t, { source: 'url' });
 })();
