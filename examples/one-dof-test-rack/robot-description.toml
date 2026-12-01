@@ -1,8 +1,12 @@
 # RobotDx · robot description of the One Dof Test Rack (docs/robot-description.md). Install it as
 # ~/.config/io-diagnostics/robot-description.toml to draw the rack in the 3D view.
 #
-# Model: the Windows Cad2Robot export, bundle a7b1095 (Fusion "One Dof Test Rack" v39, exported 2026-10-10): 20 links, 19 joints,
-# 223 visual STL meshes. No newer bundle was on disk on 2026-11-04.
+# Model: the Windows Cad2Robot export, bundle 4aa573b (Fusion "One Dof Test Rack" v49, exported 2026-12-01; record
+# bam_cad_descriptions one_dof_test_rack_v49, the One Dof Test Rack deployment's pin). Mapped 2026-11-04 on bundle a7b1095 (v39); moved
+# to v49 on 2026-12-01 by geometry: v49's link names are stable (cad-exporter 9ff361a), and each GIM43 link below is a7b1095's at the same
+# place (GIM4305:3 `..._x0_4` -> `..._x0_3`, its hardstop + shorter holder `..._x0_6` -> `shorter_holder`, GIM4305:1 `..._x0_3` ->
+# `..._x0_2`, its tag-1 holder `..._x0_5` -> `aruco_id_21_gim43_aruco_tag_1_aruco`, GIM4305:2 `..._x0_2` -> `..._x0`). Every mesh
+# pattern below matches in both bundles.
 #
 # Every mapping below stands on two proofs, and nothing is placed on less (2026-11-04, the camera route, no motor moved; the images and
 # the numbers are in reports/media/rack-3d-2026-11-04/report.html):
@@ -30,7 +34,7 @@
 #   identify-can*.png = /home/bam/io-diagnostics/reports/media/round2/live/ (each board turned once, rest vs held, 2026-10-23)
 version = 1
 name = "one-dof-test-rack"
-urdf = "/home/bam/.cache/cad2robot-build/bundles/a7b1095/fixtures/cad2robot/one_dof_test_rack/urdf/one_dof_test_rack.urdf"
+urdf = "/home/bam/.cache/cad2robot-build/bundles/4aa573b/fixtures/cad2robot/one_dof_test_rack/urdf/one_dof_test_rack.urdf"
 
 [view]
 front = "+x"                     # the plates' tags and motor outputs face +x, towards the cameras
@@ -40,7 +44,7 @@ front = "+x"                     # the plates' tags and motor outputs face +x, t
 # Tag 0 sits over GIM4305-10SHS:3 (CAD y 0.022, z 0.13): the motor's link and the hardstop + shorter holder on its output.
 [[part]]
 name = "CAN 1 · GIM4305 upper left (tag 0)"
-links = ["v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0_4", "v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0_6"]
+links = ["v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0_3", "shorter_holder"]
 hardware_id = "usb:0483:5740:272813EF"
 node = "can/1"
 note = "video: rack_2026-10-23/session_16, tag 0 turned 20.5 deg; geometry: plate A upper left = GIM4305-10SHS:3"
@@ -49,7 +53,7 @@ note = "video: rack_2026-10-23/session_16, tag 0 turned 20.5 deg; geometry: plat
 # Tag 1 sits over GIM4305-10SHS:1 (y 0.022, z 0.055) with the "GIM43 Aruco Tag:1" holder on its output.
 [[part]]
 name = "CAN 14 · GIM4305 lower left (tag 1)"
-links = ["v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0_3", "v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0_5"]
+links = ["v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0_2", "aruco_id_21_gim43_aruco_tag_1_aruco"]
 hardware_id = "usb:0483:5740:272813EF"
 node = "can/14"
 note = "video: rack_2026-10-21/session_10, tag 1 turned 36 deg on both cameras; geometry: plate A lower left = GIM4305-10SHS:1"
@@ -59,7 +63,7 @@ note = "video: rack_2026-10-21/session_10, tag 1 turned 36 deg on both cameras; 
 # hangs today as the CAD's GIM43 Arm:1 does, downward from that motor (D405 274411's frame of 2026-11-04).
 [[part]]
 name = "CAN 15 · GIM pendulum arm (tag 2)"
-links = ["v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0_2", "gim43_arm"]
+links = ["v6shs_x2_540e673a58f3_x0_x2_5b8988c556fe_x0", "gim43_arm"]
 hardware_id = "usb:0483:5740:272813EF"
 node = "can/15"
 note = "video: rack_2026-10-24/session_14, tag 2 turned 272 deg; geometry: plate A lower right = GIM4305-10SHS:2 + GIM43 Arm:1"
