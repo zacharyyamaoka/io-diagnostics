@@ -42,6 +42,15 @@ command = [
   # WHY (2026-12-10, Pendulum Milestone 1, PEP 0007): the deployment's hardware folder names the passive parts no
   # driver can discover; with it the CAN 11 board gains its motor row (jmc-60asm200-5-1024c) and its joint name.
   "--hardware-folder", "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/pendulum_can11",
+  # WHY (2026-12-10, Pendulum Milestone 1, PEP 0009): the folder names only the servo stack; the joint's bolted body (arm plate,
+  # weight, shaft, spacer, end stop) and its CAN-FD adapter are the ROBOT DESCRIPTION's parts, so the joint lists those too.
+  # WHY a pinned export and not bam_ws' checkout: the main checkout's local main is stale (no PARTS) and a .claude/worktrees/ path
+  # is swept; uv's git+file route would fetch bam_ws' 13 GB .git into uv's cache. The export is the package at one commit, the sha
+  # in its path; 0.2 s added to the CAN 11 adapter's diagnose only, describe unchanged (measured). Missing -> one warning on the
+  # joint, its three folder lines stay. Re-make it / move the pin (then change the sha below):
+  #   python3 /home/bam/io-diagnostics/tools/export_description.py --sha 0dc597f7c
+  "--description-parts", "bam_robot_descriptions.pendulum:PARTS",
+  "--description-path", "/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c",
 ]
 cwd = "/home/bam/driver_moteus"
 # WHY --loaded-ids 1: CAN 1's joint has a hard stop and a gravity load, so its calibrate confirm says so.
