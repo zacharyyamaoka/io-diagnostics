@@ -20,15 +20,14 @@ enabled = true
 # moteus_servo's jobs in the "rack-bus" group (found live 2026-10-22 17:41), and a camera query in the other host
 # still showed that host's CAN probe as "paused", because two hosts' queues cannot see each other.
 # WHY uv run in the driver's own project: pyrealsense2 lives in the driver's env, never in io-diagnostics'.
-# WHY the worktree path: the plugin lives on bam_ws branch claude/traj-tracking-sim-to-real-a3da60 until it is
-# merged; then both paths become /home/bam/bam_ws/src/core/mdp/agent/sensors/intel_rgbd.
+# WHY bam_ws main (2026-12-10): the old worktree path was swept. Next home: driver_realsense (robotparts PEP 0008).
 command = [
   "uv", "run", "--quiet",
-  "--project", "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/sensors/intel_rgbd",
+  "--project", "/home/bam/bam_ws/src/core/mdp/agent/sensors/intel_rgbd",
   "--extra", "real",
   "python", "-m", "intel_rgbd.diagnostics",
 ]
-cwd = "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/sensors/intel_rgbd"
+cwd = "/home/bam/bam_ws/src/core/mdp/agent/sensors/intel_rgbd"
 
 # Seconds per diagnose call. A live diagnose is uv start + one camera_info query (about 1-2 s per camera).
 timeout_s = 30

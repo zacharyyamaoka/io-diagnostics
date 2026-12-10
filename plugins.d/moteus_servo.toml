@@ -23,14 +23,15 @@ enabled = true
 exclusive = "rack-bus"
 
 # WHY uv run in the driver's own project: moteus and pyserial live in the driver's env, never in io-diagnostics'.
-# WHY the worktree path: the plugin lives on bam_ws branch claude/traj-tracking-sim-to-real-a3da60 until it is
-# merged; then both paths become /home/bam/bam_ws/src/core/mdp/agent/actuators/moteus_servo.
+# WHY bam_ws main (2026-12-10): the old worktree path (.claude/worktrees/traj-sim2real-rack) was swept, which made every
+# fdcanusb row read "could not start: FileNotFoundError". main's plugin has no --deployment-record yet, so Identify
+# (wiggle) refuses to move a board until it does: the safe side. Next home: driver_moteus (robotparts PEP 0008).
 # The options before the verb are this installation's: the rack inventory (last-known ids per adapter, so a
 # silent board is named), the firmware release cache (update check), the rack bus lock, and the period that
 # every status promises as expected_period_s (keep it equal to period_s).
 command = [
   "uv", "run", "--quiet",
-  "--project", "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/actuators/moteus_servo",
+  "--project", "/home/bam/bam_ws/src/core/mdp/agent/actuators/moteus_servo",
   "--extra", "hardware",
   "python", "-m", "moteus_servo.diagnostics",
   "--inventory", "/archive/datasets/bam_rig/rack_inventory",
@@ -38,10 +39,9 @@ command = [
   "--bus-lock", "/home/bam/.cache/rack-commissioning/bus.lock",
   "--expected-period", "300",
   "--loaded-ids", "1",
-  "--deployment-record", "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/dev/bam_rack_twin/records/one-dof-test-rack/deployment.json",
   "--moteus-tool", "/home/bam/.local/bin/moteus_tool",
 ]
-cwd = "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/actuators/moteus_servo"
+cwd = "/home/bam/bam_ws/src/core/mdp/agent/actuators/moteus_servo"
 # WHY --loaded-ids 1: CAN 1's joint has a hard stop and a gravity load, so its calibrate confirm says so.
 # WHY --deployment-record: Identify (wiggle) moves a board only when its live servo config equals this record's
 # (bam_rack_twin's config interlock), and reads the board's frame (CAN 1 still reports its rotor) from it. Loaded
