@@ -203,21 +203,35 @@ def test_the_twin_clamps_as_the_board_does(twin):
     # a target past servopos.position_max (1 rev): accepted, and the board's trajectory stops at the bound
     sent = twin.commands.line(twin.board, token, "d pos 5 0 2", stream=True)
     assert sent["ok"] and "the board holds it at 1" in sent["reply"][1]
-    sample = twin.hold_until(token, lambda s: s["t"] > 1.5, what="1.5 s of board time")
-    assert sample["mode"] == 10 and sample["cpos"] == 1.0 and sample["pos"] < 1.01, sample
+    sample = twin.hold_until(token, lambda s: s["mode"] == 10 and s["cpos"] == 1.0 and abs(s["vel"]) < 0.01 and s["pos"] > 0.9,
+                             timeout=15.0, what="the joint held at the bound")
+    assert sample["pos"] < 1.01, sample
     twin.commands.stop(twin.board, token)
     # the board's update callback: pwm rate even, 15-60 kHz (BldcServo::UpdateConfig)
     assert twin.commands.line(twin.board, token, "conf set servo.pwm_rate_hz 61001")["reply"] == ["OK", "# the board keeps servo.pwm_rate_hz = 60000"]
     assert twin.commands.line(twin.board, token, "conf get servo.pwm_rate_hz")["reply"] == ["60000"]
-    # PrepareCommand clamps the velocity to the command's own limit: 2 rev/s asked, 0.5 rev/s allowed (away from the +1 rev bound)
-    # b1: the stop left the joint a hair past +1 rev, where the board refuses to start (fault 39, as the next line shows) unless told
-    assert twin.commands.line(twin.board, token, "d pos nan -2 2 v0.5")["ok"]
-    twin.hold_until(token, lambda s: s["mode"] == 1 and s["fault"] == 39, what="fault 39, started outside the position limits")
-    twin.commands.stop(twin.board, token)
+    # PrepareCommand clamps the velocity to the command's own limit: 2 rev/s asked, 0.5 rev/s allowed. b1: the joint rests on the
+    # +1 rev bound, a hair either side, and outside it the board refuses to start (test_a_joint_outside_the_bounds_is_refused_until_b1)
     started = twin.latest(token)["t"]
     twin.commands.line(twin.board, token, "d pos nan -2 2 v0.5 b1", stream=True)
-    moving = twin.hold_until(token, lambda s: s["mode"] == 10 and s["t"] > started + 1.0, what="velocity mode")
+    moving = twin.hold_until(token, lambda s: s["mode"] == 10 and s["t"] > started + 1.0, timeout=15.0, what="velocity mode")
     assert moving["cvel"] == -0.5 and moving["vel"] < -0.3, moving  # the board's trajectory at the limit; the joint follows it
+
+
+@needs_twin
+def test_a_joint_outside_the_bounds_is_refused_until_b1(twin):
+    token = twin.open()
+    # b1 ignores servopos: take the joint past +1 rev, then stop there
+    twin.commands.line(twin.board, token, "d pos 1.2 0 2 b1", stream=True)
+    twin.hold_until(token, lambda s: s["pos"] > 1.1, timeout=15.0, what="the joint past +1 rev")
+    twin.commands.stop(twin.board, token)
+    twin.hold_until(token, lambda s: s["mode"] == 0, what="d stop")
+    # the firmware refuses to start a position command outside its bounds: Fault 39, left only by a stop
+    assert twin.commands.line(twin.board, token, "d pos 0 0 2", stream=True)["ok"]
+    twin.hold_until(token, lambda s: s["mode"] == 1 and s["fault"] == 39, what="fault 39, started outside the position limits")
+    twin.commands.stop(twin.board, token)
+    assert twin.commands.line(twin.board, token, "d pos 0 0 2 b1 v0.5 a2", stream=True)["ok"]
+    twin.hold_until(token, lambda s: s["mode"] == 10 and abs(s["pos"]) < 0.01, timeout=15.0, what="back to 0 with b1")
 
 
 @needs_twin
