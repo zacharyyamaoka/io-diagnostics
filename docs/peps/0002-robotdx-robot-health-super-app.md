@@ -1,3 +1,13 @@
+---
+type: decision
+id: "0002"
+title: "RobotDx is the robot-health super-app, layer by layer"
+package: io-diagnostics
+status: accepted
+date: 2026-10-29
+tags: [decision]
+---
+
 # 0002: RobotDx is the robot-health super-app, layer by layer
 
 - **Status:** decided by Zach, 2026-10-29. Seams and placeholders now; the layers get built out over time.

@@ -1,3 +1,13 @@
+---
+type: decision
+id: "0003"
+title: "A read answers from a published view, and a page never waits for the host"
+package: io-diagnostics
+status: accepted
+date: 2026-11-04
+tags: [decision]
+---
+
 # 0003: A read answers from a published view, and a page never waits for the host
 
 - **Status:** decided 2026-11-04, on Zach's report of the same day. Built as described, measured below. The first landing (9c5147b) had three races, found by the page suites the same day

@@ -1,3 +1,13 @@
+---
+type: decision
+id: "0001"
+title: "RobotDx on data-ui — inventory, stock parts, and what data-ui must learn to show live data"
+package: io-diagnostics
+status: proposed
+date: 2026-10-26
+tags: [decision]
+---
+
 # PEP 0001: RobotDx on data-ui — inventory, stock parts, and what data-ui must learn to show live data
 
 - **Status:** proposed 2026-10-26 (phase 1: inventory and design; no product code). The live API is deliberately open (§10).

@@ -1,3 +1,13 @@
+---
+type: decision
+id: "0004"
+title: "The stock diagnostics robot_metrics already computes take their metric from it"
+package: io-diagnostics
+status: accepted
+date: 2026-11-17
+tags: [decision]
+---
+
 # 0004: The stock diagnostics robot_metrics already computes take their metric from it
 
 - **Status:** decided 2026-11-17 and landed on main. The dispatcher's recommendation, taken by Zach's standing rule for reversible work;
