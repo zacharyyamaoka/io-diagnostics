@@ -98,6 +98,19 @@ the port lock and the rack bus lock taken shared), so a board plugged in shows w
 4 s, instead of at the next 300 s read. It stops about 10 s after the page stops asking: an experiment refuses to start while a pass
 holds the lock, so nothing polls when nobody looks.
 
+## Contract pages: every part drawn from its contract (docs/contract-pages.md)
+
+A driver sends its contract's page as data (robot_models PEP 0007: "describe the page, don't draw it") and a `reading` per entity;
+ONE renderer per panel kind draws it (`web/detail/contract-page.js`): each section a tab, children as nested entries with their
+own pages, units converted for a person (angles in degrees), a part's own Custom panel drawn only when RobotDx has its plugin.
+The Computer is the first: `plugins.d/computer.toml` runs `/home/bam/driver_computer` (robot_models COMPUTE), so the host row nests
+CPU, Memory, each GPU, fan, disk and network interface, the clock and the USB buses, and its `Parts` check rolls their health up.
+The fixture (the computer replaying its recording with a board fan in alarm, a servo and an RGBD camera; no hardware):
+
+```bash
+uv run --project /home/bam/io-diagnostics python /home/bam/io-diagnostics/io_diagnostics/cli.py serve --fixture F1 --plugins /home/bam/io-diagnostics/tests/fixtures/plugins-contract-pages --port 5413 --no-udev
+```
+
 ## Composites: an arm, a robot, a rack (docs/composition-v1.md)
 
 The same expected-setup file can say what a thing is made of: `[[composite]]` tables (an id, a kind word, the boards or other composites it

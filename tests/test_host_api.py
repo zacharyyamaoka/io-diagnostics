@@ -70,7 +70,7 @@ def same_keys(actual: dict, documented: dict, where: str) -> None:
 def test_every_documented_endpoint_answers(server):
     endpoints = re.findall(r"^\| `GET (/api/v1/[a-z]+)", DOC, re.M)
     assert endpoints == ["/api/v1/state", "/api/v1/node", "/api/v1/activity", "/api/v1/events", "/api/v1/live", "/api/v1/records", "/api/v1/plugins",
-                         "/api/v1/health", "/api/v1/history", "/api/v1/history", "/api/v1/history", "/api/v1/checks", "/api/v1/settings", "/api/v1/runs", "/api/v1/values",
+                         "/api/v1/health", "/api/v1/history", "/api/v1/history", "/api/v1/history", "/api/v1/checks", "/api/v1/settings", "/api/v1/runs", "/api/v1/reading", "/api/v1/values",
                          "/api/v1/frames", "/api/v1/arrangements", "/api/v1/dashboards",
                          "/api/v1/diagnostics", "/api/v1/diagnostics"]  # history and history/bar (2026-10-23); values, frames, arrangements, live and dashboards (2026-10-24); history/tree and checks (2026-10-27); diagnostics and diagnostics/config (2026-10-28)
     for endpoint in endpoints:
@@ -80,9 +80,9 @@ def test_every_documented_endpoint_answers(server):
                 assert response.status == 200 and response.headers["Content-Type"].startswith("text/event-stream")
                 assert response.readline().startswith(b"retry: ")
             continue
-        if endpoint in ("/api/v1/values", "/api/v1/frames"):  # an entity a plugin describes; no stream yet, so no frame
+        if endpoint in ("/api/v1/values", "/api/v1/frames", "/api/v1/reading"):  # an entity a plugin describes; no stream yet, so no frame
             device = "host/usb1/port-1-3/usb-1-3"
-            if endpoint.endswith("values"):
+            if endpoint.endswith(("values", "reading")):
                 assert get(server, f"{endpoint}?path={device}")[0] == 200
             else:
                 with pytest.raises(urllib.error.HTTPError) as refused:

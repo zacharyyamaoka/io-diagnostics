@@ -313,6 +313,29 @@ class Frame:
 
 
 @dataclass(frozen=True)
+class Reading:
+    """v0.2 addendum (2026-12-10, contract pages): an entity's reading as the part's contract types it, beside the page that
+    draws it (docs/contract-pages.md; robot_models docs/peps/0007, "describe the page, don't draw it").
+
+    ``value`` is the entity's slice of the contract message as plain JSON (robot_models' ``ComputerState`` for the Computer, one
+    ``GpuState`` for a GPU). ``page`` names the page it is drawn with: a key of the plugin's describe ``pages``, each a page
+    as JSON (``contract-page/0``). ``children`` maps each Children field of that page to its items' entity paths, in item order,
+    written like ``path`` (relative to the device). Like State it makes no health claim: no level, no code."""
+
+    path: str = ""
+    page: str = ""
+    stamp: float | None = None
+    received: float | None = None
+    expected_period_s: float | None = None
+    source: str = ""
+    value: Mapping[str, Any] = field(default_factory=dict)
+    children: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def __post_init__(self):
+        object.__setattr__(self, "children", {str(key): tuple(paths) for key, paths in dict(self.children).items()})
+
+
+@dataclass(frozen=True)
 class Action:
     """A utility the owner registers (printer-driver style); the host only shows it and the owner runs it.
 
@@ -387,7 +410,7 @@ class Fault:
 
 
 _KINDS = {"status": DiagnosticStatus, "entity": Entity, "event": Event, "fault": Fault, "action": Action,
-          "state": State, "config": Config, "frame": Frame}
+          "state": State, "config": Config, "frame": Frame, "reading": Reading}
 _KIND_OF = {cls: kind for kind, cls in _KINDS.items()}
 
 
@@ -689,6 +712,17 @@ def validate(record) -> list[str]:
             problems.append(f"{where}: range must be (low, high) with low <= high")
         if record.safety and not record.writable:
             problems.append(f"{where}: a safety key that is not writable has nothing to guard")
+    elif isinstance(record, Reading):
+        where = f"reading {record.path or '-'}"
+        if not isinstance(record.page, str) or not record.page:
+            problems.append(f"{where}: page is required (a key of the plugin's describe pages)")
+        if not isinstance(record.value, Mapping):
+            problems.append(f"{where}: value must be a JSON object")
+        if record.expected_period_s is not None and not (_finite(record.expected_period_s) and record.expected_period_s > 0):
+            problems.append(f"{where}: expected_period_s must be a positive number or None")
+        for key, paths in record.children.items():
+            if any(not isinstance(member, str) or not member for member in paths):
+                problems.append(f"{where}: children {key!r} must list entity paths (non-empty strings)")
     elif isinstance(record, Frame):
         where = f"frame {record.path or '?'} / {record.stream or '?'}"
         if not record.stream:
@@ -1136,7 +1170,7 @@ __all__ = [
     "SCHEMA", "RECORD_VERSION", "CAUSED_BY_KEY", "CAUSED_BY_SEPARATOR", "STANDARD_ACTIONS", "QUALIFIED_ACTIONS", "STANDARD_EVENT_CODES", "UNKNOWN", "OK", "WARN", "ERROR", "STALE", "LEVELS", "RANK", "ROS_LEVEL", "FROM_ROS_LEVEL", "MODES",
     "STALE_FACTOR", "STALE_FLOOR_S", "EVENT_SEVERITIES", "PENDING", "CONFIRMED", "HEALED", "CLEARED",
     "FAULT_STATUSES", "IDENTITY_KEYS", "PASSIVE", "TOUCHES", "CHANGES", "DANGERS",
-    "KeyValue", "Measurement", "SourceRef", "DiagnosticStatus", "Action", "Entity", "Event", "Fault",
+    "KeyValue", "Measurement", "SourceRef", "DiagnosticStatus", "Action", "Entity", "Event", "Fault", "Reading",
     "to_diagnostic_status", "from_diagnostic_status", "to_diagnostic_array", "from_diagnostic_array", "to_ros_log", "from_ros_log", "ROS_LOG_LEVEL",
     "to_dict", "from_dict", "validate", "effective_level", "restarted",
     "Rollup", "Summary", "summarize", "Debounce", "DEFAULT_DEBOUNCE", "FaultManager",

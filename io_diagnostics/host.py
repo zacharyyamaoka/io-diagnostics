@@ -736,7 +736,8 @@ def _frozen(job: Job) -> Job:
     cache = job.cache
     return dataclasses.replace(job, cache=dataclasses.replace(
         cache, entities=dict(cache.entities), order=list(cache.order), icons=dict(cache.icons), statuses=dict(cache.statuses), events=dict(cache.events),
-        states=dict(cache.states), configs=dict(cache.configs), frames=dict(cache.frames), series={}))
+        states=dict(cache.states), configs=dict(cache.configs), frames=dict(cache.frames), series={}, readings=dict(cache.readings),
+        reading_log={}))
 
 
 class _Blank(dict):
@@ -1978,10 +1979,14 @@ class Host:
             realsense_serials=serials, action_runs=action_runs, leaf_identity=leaf_identity, leaf_configs=leaf_configs)
 
     def _computer_temperature(self, now: float, span_s: float) -> list[dict]:
-        """The Computer plugin's CPU temperature status on the host entity, as the State series ``cpu_temp_c`` (rack.host), or []."""
+        """The Computer plugin's CPU temperature status, as the State series ``cpu_temp_c`` (rack.host), or [].
 
-        for key in self.history.keys(tree.HOST_PATH, health=True):
-            if key[0] == tree.HOST_PATH and key[1].startswith(stock_diagnostics_module.CPU_STATUS_PREFIX):
+        WHY the CPU part too and the name after "<who>: ": since 2026-12-10 the status sits on its part (``host/cpu``, named
+        "CPU: Temperature CPU (k10temp)"); it sat on the host row named "<who>: ..." since 2026-11-10, which the bare prefix missed."""
+
+        places = (tree.HOST_PATH, f"{tree.HOST_PATH}/cpu")
+        for key in self.history.keys(tree.HOST_PATH, below=True, health=True):
+            if key[0] in places and key[1].split(": ", 1)[-1].startswith(stock_diagnostics_module.CPU_STATUS_PREFIX):
                 found = stock_diagnostics_module.cpu_temperature(self.history.series(key, now - span_s, now))
                 if found:
                     return found
@@ -2501,7 +2506,8 @@ class Host:
         it, its Configuration, whether it can be watched, its declared image streams and the driver's extra tabs."""
 
         out = {"badge": self._badge(path, view), "config": [], "watch": self.watch_json(None, ""), "streams": [], "tabs": [],
-               "heard": {"received": None, "age_s": None}, "editable": False, "editing": self.config_editor.status(path)}
+               "heard": {"received": None, "age_s": None}, "editable": False, "editing": self.config_editor.status(path),
+               "contract_page": None}
         if target is None:
             return out
         job, rel = target
@@ -2517,6 +2523,8 @@ class Host:
         out["watch"] = self.watch_json(job, rel)
         out["streams"] = entity_state.stream_rows(describe_answer, cache, rel, view.now, lambda r, name: self._fps(job, r, name))
         out["tabs"] = entity_state.declared_tabs(describe_answer, rel)
+        device_path = path if not rel else path[: -(len(rel) + 1)]  # the device row's path now (it follows a re-plug)
+        out["contract_page"] = entity_state.contract_page(describe_answer, cache, rel, device_path, view.now)
         return out
 
     # --- the expected setup: what a row offers, and the edits (host-side file writes; never a device) -----------------
@@ -3147,8 +3155,10 @@ class Host:
         candidates = []
         for job in list(jobs.values()):
             device_path = layer.device_paths.get(str(job.device.get("id")), job.device_path)
-            # WHY the host's own row only: every path is below the host, and the computer plugin owns nothing below it
-            below = device_path != tree.HOST_PATH and path.startswith(device_path + "/")
+            # WHY the host's own row only, unless the host's plugin reported that entity: every path is below the host, and the
+            # computer plugin owns only its own parts there (contract pages, 2026-12-10: host/cpu, host/gpus/<name>, ...)
+            below = path.startswith(device_path + "/") and (device_path != tree.HOST_PATH
+                                                           or relative(path, device_path) in job.cache.entities)
             if path == device_path or below:
                 candidates.append((len(device_path), job))
         if not candidates:
@@ -3766,6 +3776,9 @@ class Host:
         for table in (cache.states, cache.configs, cache.frames):
             for key in [key for key in table if mine(key[0])]:
                 table.pop(key)
+        for table in (cache.readings, cache.reading_log):
+            for key in [key for key in table if mine(key)]:
+                table.pop(key)
 
     def _absorb_presence(self, watch: Watch, outcome: RunOutcome) -> None:
         """One line of a presence process. Entities and statuses go into the job's cache (an entity only when it is new or another
@@ -3947,6 +3960,22 @@ class Host:
         return {"path": path, "now": now, "cursor": cursor, "groups": groups, "streams": streams,
                 "heard": {"received": heard, "age_s": round(now - heard, 3) if heard is not None else None},
                 "watch": self.watch_json(job, rel)}
+
+    def reading_json(self, path: str, fields: list[str], since: float | None = None) -> dict | None:
+        """A contract page's live data (docs/contract-pages.md), cheap (no tree build): the latest reading of the entity at
+        ``path`` and, for each dotted field in ``fields`` (what its page plots), the recent values after ``since`` (host clock).
+        None: no such entity."""
+
+        target = self._watch_target(path)
+        now = self.clock.now()
+        if target is None:
+            return None
+        job, rel = target
+        with self.lock:
+            latest = job.cache.readings.get(rel)
+            log = list(job.cache.reading_log.get(rel, ()))
+        device_path = path if not rel else path[: -(len(rel) + 1)]
+        return {"path": path, "now": now, **entity_state.reading_series(latest, log, fields, device_path, now, since)}
 
     def series_paths(self) -> list[str]:
         """The entities (absolute paths) whose plugin holds State points: where ``values_json`` can answer with data."""

@@ -364,7 +364,9 @@ def test_describe_and_the_declaration_match_the_host():
     specs, problems = load_plugins(ROOT / "plugins.d")
     spec = next(spec for spec in specs if spec.name == "computer")
     assert spec.enabled and spec.period_s == computer.PERIOD_S and [match.text() for match in spec.matches] == ["host:*"]
-    assert spec.cwd == PLUGIN_DIR and not [problem for problem in problems if problem.startswith("computer.toml")]
+    # since 2026-12-10 the declaration runs the driver package (driver_computer), as the other drivers' declarations do
+    assert spec.cwd == Path("/home/bam/driver_computer") and "driver_computer.diagnostics" in spec.command
+    assert not [problem for problem in problems if problem.startswith("computer.toml")]
 
 
 # ----- host support: a plugin that matches THE host ----------------------------------------------------------------

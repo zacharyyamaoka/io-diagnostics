@@ -196,3 +196,73 @@ def declared_tabs(describe: dict | None, rel: str) -> list[dict]:
         if str(tab.get("path", "")).strip("/") in (rel, "host" if rel == "" else rel):
             out.append({key: tab[key] for key in ("id", "title", "kind", "status", "values", "description") if key in tab})
     return out
+
+
+# ----- contract pages (docs/contract-pages.md) --------------------------------------------------------------------
+PAGE_SCHEMA = "contract-page/0"
+
+
+def contract_page(describe: dict | None, cache: JobCache, rel: str, device_path: str, now: float) -> dict | None:
+    """The page an entity is drawn with and its latest reading, or None when its plugin sent no reading for it (the page then
+    keeps only the standard tabs). ``children`` come back as entity paths of the tree (absolute), so a page links straight to
+    each child's own page.
+
+    WHY the plugin declares the page and the host only passes it on (robot_models PEP 0007, "describe the page, don't draw it";
+    Zach, 2026-12-10): the contract owns what its page shows, the driver owns the data; RobotDx owns the drawing, ONE renderer
+    per panel kind (web/detail/contract-page.js), and never imports robot_models."""
+
+    reading = cache.readings.get(rel)
+    if reading is None:
+        return None
+    pages = (describe or {}).get("pages") or {}
+    page = pages.get(reading.page)
+    stale_after = max(STALE_FACTOR * reading.expected_period_s, STALE_FLOOR_S) if reading.expected_period_s else None
+    age = round(now - reading.received, 3) if reading.received is not None else None
+    return {"id": reading.page, "page": page if isinstance(page, dict) else None,
+            "problem": "" if isinstance(page, dict) else f"the plugin declares no page {reading.page!r} in its describe",
+            "contract": (describe or {}).get("contract", ""), "value": reading.value, "stamp": reading.stamp,
+            "received": reading.received, "age_s": age, "stale": bool(stale_after is not None and age is not None and age > stale_after),
+            "children": {key: [f"{device_path}/{member}" if member else device_path for member in members]
+                         for key, members in reading.children.items()}}
+
+
+def _at(value: Any, dotted: str) -> Any:
+    """The value at a dotted path of a reading (``cpu.load``), or None when any step is missing."""
+
+    for part in dotted.split(".") if dotted else ():
+        if not isinstance(value, dict) or part not in value:
+            return None
+        value = value[part]
+    return value
+
+
+def _plottable(value: Any) -> Any:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return value if math.isfinite(value) else None
+    if isinstance(value, list) and all(isinstance(item, (int, float)) and not isinstance(item, bool) or item is None for item in value):
+        return value
+    return None
+
+
+def reading_series(latest, log: list, fields: list[str], device_path: str, now: float, since: float | None = None) -> dict:
+    """``{"reading": <contract_page-like latest or None>, "series": {field: [[received, value]]}}``: each plotted field's
+    recent values (a number, or a list of them for an array field: one line per element), newer than ``since``."""
+
+    series: dict[str, list] = {}
+    for dotted in fields:
+        points = []
+        for received, reading in log:
+            if since is not None and received <= since:
+                continue
+            value = _plottable(_at(reading.value, dotted))
+            if value is not None:
+                points.append([received, value])
+        series[dotted] = points
+    if latest is None:
+        return {"reading": None, "series": series}
+    age = round(now - latest.received, 3) if latest.received is not None else None
+    return {"reading": {"id": latest.page, "value": latest.value, "stamp": latest.stamp, "received": latest.received, "age_s": age,
+                        "children": {key: [f"{device_path}/{member}" for member in members] for key, members in latest.children.items()}},
+            "series": series}

@@ -1,0 +1,8 @@
+# Fixture plugin for contract pages (docs/contract-pages.md): a servo (CAN 11, joint j2) behind the F1 fixture's fdcanusb, drawn
+# with robot_models' SERVO page. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-contract-pages --port 0 --no-udev
+name = "contract_servo"
+command = ["{python}", "{here}/contract_parts.py", "--role", "servo"]
+timeout_s = 10
+period_s = 5
+matches = ["usb:0483:5740"]

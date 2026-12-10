@@ -1,0 +1,7 @@
+# Fixture plugin for contract pages: the F1 RealSense drawn with robot_models' CAMERA_RGBD page plus a part's Custom panel that no
+# RobotDx plugin draws (skipped). Never touches hardware.
+name = "contract_camera"
+command = ["{python}", "{here}/contract_parts.py", "--role", "camera"]
+timeout_s = 10
+period_s = 30
+matches = ["usb:8086:0b5b"]

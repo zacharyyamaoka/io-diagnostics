@@ -188,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.host.runs_json())
             if parsed.path == "/api/v1/values":
                 return self._values(query)
+            if parsed.path == "/api/v1/reading":
+                return self._reading(query)
             if DASHBOARD_PATH.match(parsed.path):
                 return self._dashboard("GET", DASHBOARD_PATH.match(parsed.path)[1])
             if parsed.path == "/api/v1/arrangements":
@@ -514,6 +516,19 @@ class Handler(BaseHTTPRequestHandler):
         if not since.isdigit():
             return self._json({"error": f"since is a whole number (the cursor of the last answer), got {since!r}"}, 400)
         found = self.host.values_json(path, int(since))
+        return self._json(found) if found else self._json({"error": f"no entity {path!r} a plugin describes"}, 404)
+
+    def _reading(self, query: dict):
+        """A contract page's live data (docs/contract-pages.md): the latest reading and the plotted fields' recent values."""
+
+        path = (query.get("path") or [""])[0]
+        fields = [field for field in (query.get("fields") or [""])[0].split(",") if field]
+        since = (query.get("since") or [""])[0]
+        try:
+            after = float(since) if since else None
+        except ValueError:
+            return self._json({"error": f"since is a host time in seconds, got {since!r}"}, 400)
+        found = self.host.reading_json(path, fields, after)
         return self._json(found) if found else self._json({"error": f"no entity {path!r} a plugin describes"}, 404)
 
     def _frames(self, endpoint: str, query: dict):

@@ -38,7 +38,7 @@ from io_diagnostics.plugins import PluginSpec
 from io_diagnostics.probe import Blocked
 
 from contract.record import (ERROR, OK, RECORD_VERSION, SCHEMA, UNKNOWN, WARN, Config, DiagnosticStatus, Entity, Event, Frame, KeyValue,
-                             Measurement, State, from_dict, validate)
+                             Measurement, Reading, State, from_dict, validate)
 
 RUNNER_SOURCE = "io_diagnostics.runner"
 # WHY: a driver emits the record kinds and describe fields newer than a host (state, config, frame, watch, tabs, streams) only when this
@@ -86,8 +86,8 @@ def parse_lines(text: str, *, replay: bool = False) -> Parsed:
         if kind == "action":
             parsed.rejected.append((number, "a bare Action: actions travel inside their Entity's 'actions'"))
             continue
-        if kind not in ("entity", "status", "event", "state", "config", "frame"):
-            parsed.rejected.append((number, f"record {kind!r} is not entity, status, event, state, config or frame"))
+        if kind not in ("entity", "status", "event", "state", "config", "frame", "reading"):
+            parsed.rejected.append((number, f"record {kind!r} is not entity, status, event, state, config, frame or reading"))
             continue
         if data.get("schema", SCHEMA) != SCHEMA:
             parsed.rejected.append((number, f"schema {data.get('schema')!r} is not {SCHEMA!r}"))
@@ -708,6 +708,7 @@ def follow_status(spec: PluginSpec, follower: Follower, hardware_id: str, now: f
 
 SERIES_MAX_POINTS = 1200  # per measurement: the sparkline's recent past (about two minutes at 10 Hz)
 SERIES_MAX_AGE_S = 120.0
+READING_MAX_POINTS = 600  # per entity: a contract page's plots (two minutes at 5 Hz; the Computer's follow sends 1 Hz)
 HOST_SOURCES = "io_diagnostics."  # a record whose source starts with this is the host's own: never lifted into State
 
 
@@ -740,6 +741,9 @@ class JobCache:
     # (stock_diagnostics.py Inputs), not the 1 Hz history; metadata only, appended here, never an image read on the watch path
     arrivals: dict[tuple[str, str], collections.deque] = field(default_factory=dict)  # (path, group) -> each State record's received
     frame_log: dict[tuple[str, str], collections.deque] = field(default_factory=dict)  # (path, stream) -> its recent Frame records
+    # contract pages (docs/contract-pages.md): the latest Reading per entity, and its recent past for the page's plots
+    readings: dict[str, Reading] = field(default_factory=dict)
+    reading_log: dict[str, collections.deque] = field(default_factory=dict)  # path -> (received, Reading), SERIES_MAX_AGE_S
 
     @staticmethod
     def _ring(rings: dict, key, item, at: float) -> None:
@@ -762,6 +766,9 @@ class JobCache:
         times = [status.received for (status_path, _name), status in self.statuses.items()
                  if status_path == path and status.received is not None and not status.source.startswith(HOST_SOURCES)]
         times += [state.received for (state_path, _name), state in self.states.items() if state_path == path and state.received is not None]
+        reading = self.readings.get(path)
+        if reading is not None and reading.received is not None:
+            times.append(reading.received)
         return max(times) if times else None
 
     def apply(self, outcome: RunOutcome, received: float) -> tuple[list[DiagnosticStatus], list[Event]]:
@@ -799,6 +806,13 @@ class JobCache:
                     self._point(stamped.path, stamped.name, measurement, at)
             elif isinstance(record, Config):
                 self.configs[(record.path, record.key)] = dataclasses.replace(record, stamp=record.stamp if record.stamp is not None else at)
+            elif isinstance(record, Reading):
+                stamped = dataclasses.replace(record, received=at)
+                self.readings[stamped.path] = stamped
+                ring = self.reading_log.setdefault(stamped.path, collections.deque(maxlen=READING_MAX_POINTS))
+                ring.append((at, stamped))
+                while len(ring) > 1 and at - ring[0][0] > SERIES_MAX_AGE_S:
+                    ring.popleft()
             elif isinstance(record, Frame):
                 stamped = dataclasses.replace(record, received=at)
                 self.frames[(stamped.path, stamped.stream)] = stamped

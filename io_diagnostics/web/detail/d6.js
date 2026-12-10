@@ -322,7 +322,12 @@
   // --------------------------------------------------------------------------------- the tab bar ----
   const kindKey = (node) => KEYS.tab + (node.kind || 'device');
   function tabsFor(detail) {
-    return [...BASE_TABS, ...((detail && detail.tabs) || []).map((tab) => ({ id: tab.id, title: tab.title, driver: tab }))];
+    // contract pages (docs/contract-pages.md): one tab per Section of the part's contract page, right after Diagnostics. WHY the
+    // State tab goes when a page is there: the contract page IS the entity's state, drawn from its contract (robot_models PEP 0007)
+    const cp = detail && detail.contract_page;
+    const page = cp && root.IOContractPage ? root.IOContractPage.sections(cp).map((s) => ({ id: `page-${s.index}`, title: s.title, contract: s.index })) : [];
+    const base = page.length ? BASE_TABS.filter((tab) => tab.id !== 'state') : BASE_TABS;
+    return [base[0], ...page, ...base.slice(1), ...((detail && detail.tabs) || []).map((tab) => ({ id: tab.id, title: tab.title, driver: tab }))];
   }
   function activeTab(ctx, node, tabs) {
     const ids = tabs.map((tab) => tab.id);
@@ -994,8 +999,53 @@
       case 'config': return configPanel(node, detail, ctx);
       case 'log': return logPanel(node);
       case 'utilities': return utilitiesPanel(node, detail, ctx);
-      default: return driverPanel(node, detail, ctx, tabs.find((tab) => tab.id === active).driver);
+      default: {
+        const tab = tabs.find((item) => item.id === active);
+        return tab.contract !== undefined ? contractPanel(node, detail, ctx, tab.contract) : driverPanel(node, detail, ctx, tab.driver);
+      }
     }
+  }
+
+  // -------------------------------------------------------------------------------- contract pages ----
+  // The tab draws one Section of the part's contract page with the shared renderer (detail/contract-page.js); its live data is
+  // /api/v1/reading (the latest reading and the plotted fields' recent points), polled once a second while the tab shows.
+  const PageLive = { path: null, index: -1, data: null, timer: null, inflight: false, fields: '' };
+  const PAGE_POLL_MS = 1000;
+  function stopPageLive() {
+    if (PageLive.timer) clearInterval(PageLive.timer);
+    Object.assign(PageLive, { path: null, index: -1, data: null, timer: null, inflight: false, fields: '' });
+  }
+  function pageEnv(node, detail, ctx) {
+    return { byPath: ctx.byPath, shape: (level) => ctx.h.shape(level, level), path: node.path, streams: (detail && detail.streams) || [] };
+  }
+  function contractBody(node, detail, ctx, index) {
+    const live = PageLive.path === node.path && PageLive.index === index ? PageLive.data : null;
+    return root.IOContractPage.render(detail.contract_page, index, live, pageEnv(node, detail, ctx));
+  }
+  async function pollPage(path, index, fields) {
+    if (PageLive.inflight) return;
+    PageLive.inflight = true;
+    try {
+      const response = await fetch(`/api/v1/reading?path=${enc(path)}&fields=${enc(fields)}`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || data.error || PageLive.path !== path || PageLive.index !== index) return;
+      PageLive.data = data;
+      const body = typeof document !== 'undefined' && document.querySelector(`[data-cp-body="${root.CSS && root.CSS.escape ? root.CSS.escape(path) : path}"]`);
+      if (body && last && last.detail && last.detail.contract_page) body.innerHTML = contractBody(last.ctx.node, last.detail, last.ctx, index);
+    } catch (_) { /* the next tick asks again; the page keeps the last values */ } finally { PageLive.inflight = false; }
+  }
+  function startPageLive(path, index, detail) {
+    if (PageLive.path === path && PageLive.index === index) return;
+    stopPageLive();
+    const fields = root.IOContractPage.plotFields(detail.contract_page, index).join(',');
+    Object.assign(PageLive, { path, index, fields });
+    pollPage(path, index, fields);
+    PageLive.timer = setInterval(() => pollPage(path, index, fields), PAGE_POLL_MS);
+  }
+  function contractPanel(node, detail, ctx, index) {
+    if (!root.IOContractPage) return '<div class="muted">The contract-page renderer did not load (detail/contract-page.js).</div>';
+    root.IOContractPage.injectCss();
+    return `<div data-cp-body="${ctx.h.esc(node.path)}">${contractBody(node, detail, ctx, index)}</div>`;
   }
 
   // A page is never blank (Zach, 2026-11-04: "Pages are just there"): until its /node answers, the header, the tabs and the panel are drawn from the
@@ -1024,12 +1074,14 @@
     const h = ctx.h;
     if (ctx.group) { // a structure's grouping row: its members, no tabs
       stopLive();
+      stopPageLive();
       ctx.draw(`${p.head()}<div class="d-body" data-d6>${plain('members', `Members · ${ctx.counts.members}`, p.members())}${fold(ctx, 'links', 'Link health', p.links(), 'the computer diagnoses its own wires')}</div>`);
       return;
     }
     const node = ctx.node;
     if (!detail) {
       stopLive();
+      stopPageLive();
       if (Heard.path !== node.path) { const age = nodeAge(node); if (age !== null) setHeard(age); else Heard.base = null; }
       const tabs = tabsFor(null);
       const active = activeTab(ctx, node, tabs);
@@ -1056,6 +1108,8 @@
       Live.rendered = performance.now();
       if (Live.path !== node.path) startLive(node.path, Boolean(detail.watch && detail.watch.supported), (detail.streams || []).length ? Number((detail.watch || {}).period_s) || 0 : 0);
     } else if (Live.path) stopLive();
+    const pageTab = tabs.find((tab) => tab.id === active && tab.contract !== undefined);
+    if (pageTab) startPageLive(node.path, pageTab.contract, detail); else if (PageLive.path) stopPageLive();
     if (StateWindow.path !== node.path) {
       StateWindow.path = node.path; StateWindow.visible.clear(); StateWindow.heights.clear(); StateWindow.counts.clear();
     }
@@ -1287,8 +1341,8 @@
       Live.held = Live.loaded ? { path: Live.path, groups: Live.groups, streams: Live.streams, rings: Live.rings } : null;
       stopLive();
     },
-    pause() { stopLive(); if (LogView.inst) LogView.inst.stop(); },
+    pause() { stopLive(); stopPageLive(); if (LogView.inst) LogView.inst.stop(); },
     // for tests and the next lane
-    internals: { Live, U, Heard, tabsFor, headMessage },
+    internals: { Live, U, Heard, tabsFor, headMessage, PageLive },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

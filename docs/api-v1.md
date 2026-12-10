@@ -34,6 +34,7 @@ uv run --project /home/bam/io-diagnostics python /home/bam/io-diagnostics/io_dia
 | `GET /api/v1/checks` | The latest checks of every entity in one answer, keyed by entity path, each as `/node` gives it: a Diagnostics table across a rack without one `/node` per entity | 1-2 s |
 | `GET /api/v1/settings`, `POST /api/v1/settings` | The app-wide settings (the history window); the POST is the page's View options ONLY | on open / on change |
 | `GET /api/v1/runs` (and `/runs/<id>`, `/runs/<id>/stream`, `/runs/<id>/cast`; `POST /runs/<id>/input`, `/signal`, `/resize`, page-only) | Every real utility is a run on a terminal: the list, one run, its live output (SSE), its recording, and the page's typing and Stop. The whole contract is docs/runs-v1.md | stream / on open |
+| `GET /api/v1/reading?path=<entity path>&fields=a.b,c[&since=T]` | A contract page's live data: the entity's latest `reading` and each plotted field's recent values. Docs: docs/contract-pages.md | 1 s while a page tab shows |
 | `GET /api/v1/values?path=<entity path>[&since=N]` | The entity page's live numbers and images (State), cheap: no tree build. Docs: docs/state-config-v1.md | 250 ms while State shows |
 | `GET /api/v1/frames?path=&stream=` (and `/frames/stream`, MJPEG) | The latest image of a declared stream, and the live multipart stream | on show / stream |
 | `POST /api/v1/watch` | The entity page's heartbeat ONLY: keeps the plugin's `watch` running while a page looks at the entity | 3 s while shown |
@@ -305,6 +306,7 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   "streams": [{"name": "color", "kind": "image", "title": "Color", "colormap": null, "bands": null, "preview_band": null,
                "width": 640, "height": 480, "seq": 41, "stamp": 1761095510.3, "band": null, "age_s": 0.2, "fps": 5.0}],
   "tabs": [{"id": "processes", "title": "Processes", "kind": "table", "status": "Processes", "values": ["top_cpu", "top_memory"]}],
+  "contract_page": null,
   "entity": {"schema": "diagnostics-record/0", "record": "entity", "path": "...", "...": "contract to_dict(Entity)"},
   "setup": {"role": "device", "file": "/home/bam/.config/io-diagnostics/expected.toml", "note": "", "editable": true,
             "rigs": ["1-DOF test rack"], "rig": "1-DOF test rack", "expected": true, "retired": null,
