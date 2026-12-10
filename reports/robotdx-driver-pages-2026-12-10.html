@@ -21,7 +21,8 @@ svg .model{fill:none;stroke:var(--ok);stroke-width:2}svg .arrow{stroke:var(--fg)
 <h1>RobotDx driver pages</h1>
 <p style="color:var(--mut)">2026-12-10 · driver_moteus / driver_obsbot / driver_realsense · the twin↔model seam, and the Command tab</p>
 
-<div class="verdict"><b>The seam between the firmware twin and the physics model is already a swappable plug, but only the
+<div class="verdict" style="border-left-color:#2e9d5b"><b>Update, same day: landed.</b> The inside seam is now a robot_msgs <code>Contract</code> like the outside ones: robot_models 0.8.1 (main <code>22750a1</code>, CI green), decision record PEP 0011; all three twins moved onto it (driver_moteus <code>4f2bfc1</code>, driver_realsense <code>3af0a2d</code>, driver_obsbot <code>8e96c8d</code>). Measured: messages cost ~8.5 µs per joint tick, so a joint part also keeps a float shortcut (<code>part.step</code>, same result); cameras use the messages directly (~4% of a 30 fps frame). The Command page is still your pick (§4).</div>
+<div class="verdict" style="margin-top:8px;opacity:.8"><b>The seam between the firmware twin and the physics model is already a swappable plug, but only the
 camera half speaks robot_msgs.</b> The joint half is bare floats (<code>position_rad</code>, <code>velocity_rad_s</code>,
 <code>step(torque_nm, dt_s)</code>). Recommended: write the inside seam as a <code>Contract</code> exactly like the outside
 ones (<code>SERVO</code>, <code>CAMERA_RGBD</code>): robot_msgs <code>JointCommand(effort)</code> in, <code>JointState</code> out.
@@ -77,9 +78,9 @@ class JointModel(Protocol):
 <code>driver_moteus/tests/test_shared_mujoco_world.py</code>). What doesn't match your picture is the <i>vocabulary</i>: the
 joint seam is its own little float protocol, not robot_msgs, and it isn't a <code>Contract</code> like the outside.</p>
 
-<h2>3 · Proposed: the inside seam as a Contract over robot_msgs</h2>
+<h2>3 · The inside seam as a Contract over robot_msgs (proposed here, landed as robot_models PEP 0011)</h2>
 <pre>
-# robot_models/interfaces/joint_model.py (proposed)
+# robot_models/interfaces/joint_model.py (as proposed; landed with JointModelSettings and a robot_msgs CameraCommand = CameraSettings + Pose)
 JOINT_MODEL = Contract("joint_model", JointModel,
                        settings_type=JointModelParameters,      # inertia, damping, Coulomb, gravity (RigidJoint today)
                        read_type=JointState,                    # robot_msgs: position, velocity, effort
@@ -129,6 +130,7 @@ Pick B for every arm, plus A's ball wherever the arm's plugin has IK (robot_reac
 <ul>
 <li>These are mocks. Nothing is built in io-diagnostics yet: there is no Command tab, and Config is read only on the live pages.</li>
 <li>RobotDx still reaches each device through the diagnostics plugin directly, not through the like_keras component (<code>TODO(robotdx-via-like_keras)</code>).</li>
-<li>The JOINT_MODEL / CAMERA_MODEL contract (§3) is a proposal. It belongs to the robot-models-architecture lane.</li>
+<li>Done since: the JOINT_MODEL / CAMERA_MODEL contract (§3) landed in robot_models 0.8.1 and all three twins use it.</li>
+<li>Your pick of a Command page per device (§4); building it is the next step.</li>
 </ul>
 </main></body></html>
