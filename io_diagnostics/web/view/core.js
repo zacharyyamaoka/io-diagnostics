@@ -164,7 +164,7 @@
   // row now, which the status dot pulses for (web/status-dot.js).
   const API_FIELDS = ['kind', 'icon', 'edge', 'level', 'message', 'own', 'rollup', 'knock_on_of', 'stale', 'connected',
     'hardware_id', 'identity', 'owner', 'id_text', 'last_received', 'age_s', 'expected_period_s', 'stale_after_s',
-    'checks', 'actions', 'faults', 'presence', 'activity', 'claimed', 'usb', 'rate'];
+    'checks', 'actions', 'faults', 'presence', 'activity', 'claimed', 'default_hidden', 'usb', 'rate'];
 
   // A row for one API entity. `extra` may set key, children, defaultOpen, columns (and anything a structure adds).
   function entityRow(node, options = {}, extra = {}) {

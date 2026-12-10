@@ -9,6 +9,9 @@
 //     or something has been registered then likely it's not even needed". The API says so: node.claimed === false.
 //     If he wants one he brings it back here; "if you actually wanted to track it you should create a driver/diagnostics
 //     status thing".
+//   - Hidden BY DEFAULT too: the Computer's own parts (CPU, memory, GPU, drives, NICs), which the API marks
+//     node.default_hidden (Zach, 2026-12-10: "make the GPU, CPU, etc show up as a device under the computer? They can be
+//     hidden by default"; io-diagnostics PEP 0010). Same eye, same "Show N hidden", same surfacing on a problem.
 //   - Each group that has hidden rows ends in one quiet row, "Show N hidden"; open, it reads "Hide N hidden".
 //   - The control lives in the bottom status bar ("Visibility"): a mode in which every row shows an eye to hide or
 //     unhide it. "Not something I imagine doing that often", so it is not on every row at rest.
@@ -38,7 +41,7 @@
     return status.own === 'error' || status.own === 'warn' || (status.hint && status.hint.level === 'error')
       || (status.part && (status.part.level === 'error' || status.part.level === 'warn'));
   };
-  const defaultHidden = (row) => row.claimed === false && Boolean(row.entity);
+  const defaultHidden = (row) => (row.claimed === false || row.default_hidden === true) && Boolean(row.entity);
 
   // {hidden, surfaced}: hidden by the rules; surfaced = it would be hidden but is in error, so it shows.
   function isHidden(row, choices = state.choices) {

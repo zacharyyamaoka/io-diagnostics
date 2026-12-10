@@ -1,0 +1,828 @@
+{
+ "api": "io-diagnostics/1",
+ "chip": {
+  "icon": "ok",
+  "label": "IO \u2713",
+  "label_guide": "IO 00 \u26a0",
+  "menu": [
+   {
+    "text": "All 4 devices OK"
+   },
+   {
+    "sep": true
+   },
+   {
+    "text": "Recent"
+   },
+   {
+    "text": "   nothing yet"
+   },
+   {
+    "sep": true
+   },
+   {
+    "action": "quit",
+    "text": "Quit"
+   }
+  ],
+  "status": "ok",
+  "title": "RobotDx"
+ },
+ "clock": {
+  "iso": "1969-12-31T16:16:40-08:00",
+  "mode": "live",
+  "now": 1000.0,
+  "rank": [
+   "ok",
+   "warn",
+   "unknown",
+   "stale",
+   "error"
+  ],
+  "stale_factor": 3.0,
+  "stale_floor_s": 5.0,
+  "time": "16:16:40",
+  "utc_offset_s": -25200
+ },
+ "composition": {
+  "composites": [],
+  "file": null,
+  "problems": []
+ },
+ "expected_setup": {
+  "editable": false,
+  "file": null,
+  "note": "",
+  "retired": [],
+  "rigs": []
+ },
+ "fixture": null,
+ "host": {
+  "name": "bam-GPU",
+  "sources": [
+   {
+    "name": "fake",
+    "note": "7",
+    "state": "used"
+   }
+  ]
+ },
+ "recent": [],
+ "record_version": "0.2",
+ "runs": {
+  "active": 0,
+  "items": [],
+  "total": 0
+ },
+ "schema": "diagnostics-record/0",
+ "summary": {
+  "attention": [],
+  "counts": {},
+  "devices": 4,
+  "entities": 13,
+  "level": "ok"
+ },
+ "tree": {
+  "actions": 0,
+  "activity": null,
+  "age_s": 0.0,
+  "checks": 2,
+  "children": [
+   {
+    "actions": 0,
+    "activity": null,
+    "age_s": null,
+    "checks": 0,
+    "children": [
+     {
+      "actions": 0,
+      "activity": null,
+      "age_s": 0.0,
+      "checks": 1,
+      "children": [
+       {
+        "actions": 0,
+        "activity": null,
+        "age_s": 0.0,
+        "checks": 1,
+        "children": [],
+        "claimed": false,
+        "collapsed": false,
+        "connected": true,
+        "default_hidden": false,
+        "depth": 3,
+        "edge": "part_of",
+        "expected_period_s": null,
+        "faults": 0,
+        "hardware_id": "pci:10de:2702:1458:4140@0000:01:00.0",
+        "hint": null,
+        "icon": "pci",
+        "id_text": "",
+        "identity": {
+         "manufacturer": "maker",
+         "model": "AD103 [GeForce RTX 4080 SUPER]"
+        },
+        "kind": "device",
+        "knock_on_of": null,
+        "last_received": 1000.0,
+        "level": "ok",
+        "message": "no driver diagnostics",
+        "name": "AD103 [GeForce RTX 4080 SUPER]",
+        "not_run": 0,
+        "own": {
+         "level": "ok",
+         "message": "no driver diagnostics"
+        },
+        "owner": "io_facts.pci",
+        "parent": "host/gpu-0000-01-00-0",
+        "path": "host/pci-0000-00/pci-0000-01-00.0",
+        "presence": {
+         "age_s": 0.0,
+         "restored": false,
+         "state": "heard",
+         "text": ""
+        },
+        "rate": null,
+        "rollup": {
+         "counts": {},
+         "knock_on": [],
+         "level": "ok",
+         "message": "",
+         "origin": "",
+         "origin_name": ""
+        },
+        "stale": false,
+        "stale_after_s": null,
+        "usb": null
+       }
+      ],
+      "claimed": true,
+      "collapsed": false,
+      "connected": true,
+      "default_hidden": true,
+      "depth": 2,
+      "edge": "via",
+      "expected_period_s": 10,
+      "faults": 0,
+      "hardware_id": "pci:0000:01:00.0",
+      "hint": null,
+      "icon": "chip",
+      "id_text": "",
+      "identity": {
+       "model": "NVIDIA GeForce RTX 4080 SUPER"
+      },
+      "kind": "part",
+      "knock_on_of": null,
+      "last_received": 1000.0,
+      "level": "ok",
+      "message": "read",
+      "name": "NVIDIA GeForce RTX 4080 SUPER",
+      "not_run": 0,
+      "own": {
+       "level": "ok",
+       "message": "read"
+      },
+      "owner": "computer",
+      "parent": "host/pci-0000-00",
+      "path": "host/gpu-0000-01-00-0",
+      "presence": {
+       "age_s": 0.0,
+       "restored": false,
+       "state": "heard",
+       "text": ""
+      },
+      "rate": {
+       "expected_per_s": 0.1,
+       "received_per_s": null,
+       "window_s": null
+      },
+      "rollup": {
+       "counts": {},
+       "knock_on": [],
+       "level": "ok",
+       "message": "",
+       "origin": "",
+       "origin_name": ""
+      },
+      "stale": false,
+      "stale_after_s": 30.0,
+      "usb": null
+     },
+     {
+      "actions": 0,
+      "activity": null,
+      "age_s": 0.0,
+      "checks": 1,
+      "children": [
+       {
+        "actions": 0,
+        "activity": null,
+        "age_s": 0.0,
+        "checks": 1,
+        "children": [],
+        "claimed": false,
+        "collapsed": false,
+        "connected": true,
+        "default_hidden": false,
+        "depth": 3,
+        "edge": "part_of",
+        "expected_period_s": null,
+        "faults": 0,
+        "hardware_id": "pci:126f:2268:126f:2268@0000:02:00.0",
+        "hint": null,
+        "icon": "pci",
+        "id_text": "",
+        "identity": {
+         "manufacturer": "maker",
+         "model": "Non-Volatile memory controller"
+        },
+        "kind": "device",
+        "knock_on_of": null,
+        "last_received": 1000.0,
+        "level": "ok",
+        "message": "no driver diagnostics",
+        "name": "Non-Volatile memory controller",
+        "not_run": 0,
+        "own": {
+         "level": "ok",
+         "message": "no driver diagnostics"
+        },
+        "owner": "io_facts.pci",
+        "parent": "host/disk-nvme0n1",
+        "path": "host/pci-0000-00/pci-0000-02-00.0",
+        "presence": {
+         "age_s": 0.0,
+         "restored": false,
+         "state": "heard",
+         "text": ""
+        },
+        "rate": null,
+        "rollup": {
+         "counts": {},
+         "knock_on": [],
+         "level": "ok",
+         "message": "",
+         "origin": "",
+         "origin_name": ""
+        },
+        "stale": false,
+        "stale_after_s": null,
+        "usb": null
+       }
+      ],
+      "claimed": true,
+      "collapsed": false,
+      "connected": true,
+      "default_hidden": true,
+      "depth": 2,
+      "edge": "via",
+      "expected_period_s": 10,
+      "faults": 0,
+      "hardware_id": "block:nvme0n1",
+      "hint": null,
+      "icon": "chip",
+      "id_text": "",
+      "identity": {
+       "model": "FIKWOT FN960 4TB (nvme0n1)"
+      },
+      "kind": "part",
+      "knock_on_of": null,
+      "last_received": 1000.0,
+      "level": "ok",
+      "message": "read",
+      "name": "FIKWOT FN960 4TB (nvme0n1)",
+      "not_run": 0,
+      "own": {
+       "level": "ok",
+       "message": "read"
+      },
+      "owner": "computer",
+      "parent": "host/pci-0000-00",
+      "path": "host/disk-nvme0n1",
+      "presence": {
+       "age_s": 0.0,
+       "restored": false,
+       "state": "heard",
+       "text": ""
+      },
+      "rate": {
+       "expected_per_s": 0.1,
+       "received_per_s": null,
+       "window_s": null
+      },
+      "rollup": {
+       "counts": {},
+       "knock_on": [],
+       "level": "ok",
+       "message": "",
+       "origin": "",
+       "origin_name": ""
+      },
+      "stale": false,
+      "stale_after_s": 30.0,
+      "usb": null
+     },
+     {
+      "actions": 0,
+      "activity": null,
+      "age_s": 0.0,
+      "checks": 1,
+      "children": [
+       {
+        "actions": 0,
+        "activity": null,
+        "age_s": 0.0,
+        "checks": 1,
+        "children": [
+         {
+          "actions": 0,
+          "activity": null,
+          "age_s": 0.0,
+          "checks": 1,
+          "children": [],
+          "claimed": true,
+          "collapsed": false,
+          "connected": true,
+          "default_hidden": false,
+          "depth": 4,
+          "edge": "via",
+          "expected_period_s": null,
+          "faults": 0,
+          "hardware_id": "net:d8:5e:d3:e7:49:d4",
+          "hint": null,
+          "icon": "net",
+          "id_text": "",
+          "identity": {
+           "model": "enp6s0"
+          },
+          "kind": "device",
+          "knock_on_of": null,
+          "last_received": 1000.0,
+          "level": "ok",
+          "message": "present",
+          "name": "enp6s0",
+          "not_run": 0,
+          "own": {
+           "level": "ok",
+           "message": "present"
+          },
+          "owner": "io_facts.net",
+          "parent": "host/pci-0000-00/pci-0000-06-00.0",
+          "path": "host/pci-0000-00/pci-0000-06-00.0/enp6s0",
+          "presence": {
+           "age_s": 0.0,
+           "restored": false,
+           "state": "heard",
+           "text": ""
+          },
+          "rate": null,
+          "rollup": {
+           "counts": {},
+           "knock_on": [],
+           "level": "ok",
+           "message": "",
+           "origin": "",
+           "origin_name": ""
+          },
+          "stale": false,
+          "stale_after_s": null,
+          "usb": null
+         }
+        ],
+        "claimed": false,
+        "collapsed": false,
+        "connected": true,
+        "default_hidden": false,
+        "depth": 3,
+        "edge": "part_of",
+        "expected_period_s": null,
+        "faults": 0,
+        "hardware_id": "pci:10ec:8168:1458:e000@0000:06:00.0",
+        "hint": null,
+        "icon": "pci",
+        "id_text": "",
+        "identity": {
+         "manufacturer": "maker",
+         "model": "RTL8111/8168 Gigabit Ethernet Controller"
+        },
+        "kind": "device",
+        "knock_on_of": null,
+        "last_received": 1000.0,
+        "level": "ok",
+        "message": "no driver diagnostics",
+        "name": "RTL8111/8168 Gigabit Ethernet Controller",
+        "not_run": 0,
+        "own": {
+         "level": "ok",
+         "message": "no driver diagnostics"
+        },
+        "owner": "io_facts.pci",
+        "parent": "host/net-enp6s0",
+        "path": "host/pci-0000-00/pci-0000-06-00.0",
+        "presence": {
+         "age_s": 0.0,
+         "restored": false,
+         "state": "heard",
+         "text": ""
+        },
+        "rate": null,
+        "rollup": {
+         "counts": {},
+         "knock_on": [],
+         "level": "ok",
+         "message": "",
+         "origin": "",
+         "origin_name": ""
+        },
+        "stale": false,
+        "stale_after_s": null,
+        "usb": null
+       }
+      ],
+      "claimed": true,
+      "collapsed": false,
+      "connected": true,
+      "default_hidden": true,
+      "depth": 2,
+      "edge": "via",
+      "expected_period_s": 10,
+      "faults": 0,
+      "hardware_id": "net:enp6s0",
+      "hint": null,
+      "icon": "chip",
+      "id_text": "",
+      "identity": {
+       "model": "enp6s0"
+      },
+      "kind": "part",
+      "knock_on_of": null,
+      "last_received": 1000.0,
+      "level": "ok",
+      "message": "read",
+      "name": "enp6s0",
+      "not_run": 0,
+      "own": {
+       "level": "ok",
+       "message": "read"
+      },
+      "owner": "computer",
+      "parent": "host/pci-0000-00",
+      "path": "host/net-enp6s0",
+      "presence": {
+       "age_s": 0.0,
+       "restored": false,
+       "state": "heard",
+       "text": ""
+      },
+      "rate": {
+       "expected_per_s": 0.1,
+       "received_per_s": null,
+       "window_s": null
+      },
+      "rollup": {
+       "counts": {},
+       "knock_on": [],
+       "level": "ok",
+       "message": "",
+       "origin": "",
+       "origin_name": ""
+      },
+      "stale": false,
+      "stale_after_s": 30.0,
+      "usb": null
+     },
+     {
+      "actions": 0,
+      "activity": null,
+      "age_s": 0.0,
+      "checks": 1,
+      "children": [],
+      "claimed": false,
+      "collapsed": false,
+      "connected": true,
+      "default_hidden": false,
+      "depth": 2,
+      "edge": "via",
+      "expected_period_s": null,
+      "faults": 0,
+      "hardware_id": "pci:1022:43f6:1b21:1062@0000:0e:00.0",
+      "hint": null,
+      "icon": "pci",
+      "id_text": "",
+      "identity": {
+       "manufacturer": "maker",
+       "model": "600 Series Chipset SATA Controller"
+      },
+      "kind": "device",
+      "knock_on_of": null,
+      "last_received": 1000.0,
+      "level": "ok",
+      "message": "no driver diagnostics",
+      "name": "600 Series Chipset SATA Controller",
+      "not_run": 0,
+      "own": {
+       "level": "ok",
+       "message": "no driver diagnostics"
+      },
+      "owner": "io_facts.pci",
+      "parent": "host/pci-0000-00",
+      "path": "host/pci-0000-00/pci-0000-0e-00.0",
+      "presence": {
+       "age_s": 0.0,
+       "restored": false,
+       "state": "heard",
+       "text": ""
+      },
+      "rate": null,
+      "rollup": {
+       "counts": {},
+       "knock_on": [],
+       "level": "ok",
+       "message": "",
+       "origin": "",
+       "origin_name": ""
+      },
+      "stale": false,
+      "stale_after_s": null,
+      "usb": null
+     }
+    ],
+    "claimed": true,
+    "collapsed": false,
+    "connected": true,
+    "default_hidden": false,
+    "depth": 1,
+    "edge": "via",
+    "expected_period_s": null,
+    "faults": 0,
+    "hardware_id": "",
+    "hint": null,
+    "icon": "pci",
+    "id_text": "4 devices",
+    "identity": {},
+    "kind": "bus",
+    "knock_on_of": null,
+    "last_received": null,
+    "level": "ok",
+    "message": "",
+    "name": "PCI root bus 0000:00",
+    "not_run": 0,
+    "own": {
+     "level": null,
+     "message": ""
+    },
+    "owner": "io_facts.pci",
+    "parent": "host",
+    "path": "host/pci-0000-00",
+    "presence": {
+     "age_s": 0.0,
+     "restored": false,
+     "state": "heard",
+     "text": "its boards answer"
+    },
+    "rate": null,
+    "rollup": {
+     "counts": {},
+     "knock_on": [],
+     "level": "ok",
+     "message": "",
+     "origin": "",
+     "origin_name": ""
+    },
+    "stale": false,
+    "stale_after_s": null,
+    "usb": null
+   },
+   {
+    "actions": 0,
+    "activity": null,
+    "age_s": 0.0,
+    "checks": 1,
+    "children": [],
+    "claimed": true,
+    "collapsed": false,
+    "connected": true,
+    "default_hidden": true,
+    "depth": 1,
+    "edge": "via",
+    "expected_period_s": 10,
+    "faults": 0,
+    "hardware_id": "cpu:0",
+    "hint": null,
+    "icon": "chip",
+    "id_text": "",
+    "identity": {
+     "model": "AMD Ryzen 9 7900X"
+    },
+    "kind": "part",
+    "knock_on_of": null,
+    "last_received": 1000.0,
+    "level": "ok",
+    "message": "read",
+    "name": "AMD Ryzen 9 7900X",
+    "not_run": 0,
+    "own": {
+     "level": "ok",
+     "message": "read"
+    },
+    "owner": "computer",
+    "parent": "host",
+    "path": "host/cpu-0",
+    "presence": {
+     "age_s": 0.0,
+     "restored": false,
+     "state": "heard",
+     "text": ""
+    },
+    "rate": {
+     "expected_per_s": 0.1,
+     "received_per_s": null,
+     "window_s": null
+    },
+    "rollup": {
+     "counts": {},
+     "knock_on": [],
+     "level": "ok",
+     "message": "",
+     "origin": "",
+     "origin_name": ""
+    },
+    "stale": false,
+    "stale_after_s": 30.0,
+    "usb": null
+   },
+   {
+    "actions": 0,
+    "activity": null,
+    "age_s": 0.0,
+    "checks": 1,
+    "children": [],
+    "claimed": true,
+    "collapsed": false,
+    "connected": true,
+    "default_hidden": true,
+    "depth": 1,
+    "edge": "via",
+    "expected_period_s": 10,
+    "faults": 0,
+    "hardware_id": "memory:0",
+    "hint": null,
+    "icon": "chip",
+    "id_text": "",
+    "identity": {
+     "model": "Memory"
+    },
+    "kind": "part",
+    "knock_on_of": null,
+    "last_received": 1000.0,
+    "level": "ok",
+    "message": "read",
+    "name": "Memory",
+    "not_run": 0,
+    "own": {
+     "level": "ok",
+     "message": "read"
+    },
+    "owner": "computer",
+    "parent": "host",
+    "path": "host/memory-0",
+    "presence": {
+     "age_s": 0.0,
+     "restored": false,
+     "state": "heard",
+     "text": ""
+    },
+    "rate": {
+     "expected_per_s": 0.1,
+     "received_per_s": null,
+     "window_s": null
+    },
+    "rollup": {
+     "counts": {},
+     "knock_on": [],
+     "level": "ok",
+     "message": "",
+     "origin": "",
+     "origin_name": ""
+    },
+    "stale": false,
+    "stale_after_s": 30.0,
+    "usb": null
+   },
+   {
+    "actions": 0,
+    "activity": null,
+    "age_s": 0.0,
+    "checks": 1,
+    "children": [],
+    "claimed": true,
+    "collapsed": false,
+    "connected": true,
+    "default_hidden": true,
+    "depth": 1,
+    "edge": "via",
+    "expected_period_s": 10,
+    "faults": 0,
+    "hardware_id": "block:sda",
+    "hint": null,
+    "icon": "chip",
+    "id_text": "",
+    "identity": {
+     "model": "ST12000NT001 (sda)"
+    },
+    "kind": "part",
+    "knock_on_of": null,
+    "last_received": 1000.0,
+    "level": "ok",
+    "message": "read",
+    "name": "ST12000NT001 (sda)",
+    "not_run": 0,
+    "own": {
+     "level": "ok",
+     "message": "read"
+    },
+    "owner": "computer",
+    "parent": "host",
+    "path": "host/disk-sda",
+    "presence": {
+     "age_s": 0.0,
+     "restored": false,
+     "state": "heard",
+     "text": ""
+    },
+    "rate": {
+     "expected_per_s": 0.1,
+     "received_per_s": null,
+     "window_s": null
+    },
+    "rollup": {
+     "counts": {},
+     "knock_on": [],
+     "level": "ok",
+     "message": "",
+     "origin": "",
+     "origin_name": ""
+    },
+    "stale": false,
+    "stale_after_s": 30.0,
+    "usb": null
+   }
+  ],
+  "claimed": true,
+  "collapsed": false,
+  "connected": true,
+  "default_hidden": false,
+  "depth": 0,
+  "edge": null,
+  "expected_period_s": 10.0,
+  "faults": 0,
+  "hardware_id": "",
+  "hint": null,
+  "icon": "host",
+  "id_text": "4 devices",
+  "identity": {
+   "sw_version": "Ubuntu 24.04 \u00b7 kernel 6.8.0"
+  },
+  "kind": "host",
+  "knock_on_of": null,
+  "last_received": 1000.0,
+  "level": "ok",
+  "message": "0 USB ports \u00b7 0 PCIe links \u00b7 all OK",
+  "name": "bam-GPU",
+  "not_run": 0,
+  "own": {
+   "level": "ok",
+   "message": "0 USB ports \u00b7 0 PCIe links \u00b7 all OK"
+  },
+  "owner": "io_diagnostics",
+  "parent": null,
+  "path": "host",
+  "presence": {
+   "age_s": 0.0,
+   "restored": false,
+   "state": "heard",
+   "text": ""
+  },
+  "rate": {
+   "expected_per_s": 0.1,
+   "received_per_s": null,
+   "window_s": null
+  },
+  "rerun": {
+   "label": "Rerun cell view",
+   "live": true,
+   "url": "http://127.0.0.1:9090/?url=rerun%2Bhttp%3A%2F%2F127.0.0.1%3A9877%2Fproxy"
+  },
+  "rollup": {
+   "counts": {},
+   "knock_on": [],
+   "level": "ok",
+   "message": "",
+   "origin": "",
+   "origin_name": ""
+  },
+  "stale": false,
+  "stale_after_s": 30.0,
+  "usb": null
+ }
+}

@@ -225,7 +225,7 @@ Besides `IO_DIAGNOSTICS_DEVICE`, `_DEVICE_PATH`, `_NOW` and `_SCHEMA`, every plu
   "id_text": "272813EF",
   "last_received": 1761095510.0, "age_s": 0.0, "expected_period_s": null, "stale_after_s": null,
   "checks": 2, "not_run": 0, "actions": 1, "faults": 0, "collapsed": false,
-  "presence": {"state": "heard", "age_s": 0.0, "restored": false, "text": ""}, "activity": null, "claimed": true,
+  "presence": {"state": "heard", "age_s": 0.0, "restored": false, "text": ""}, "activity": null, "claimed": true, "default_hidden": false,
   "usb": {"version": "2.10", "speed_mbps": 480},
   "rate": {"received_per_s": 0.4967, "expected_per_s": 0.5, "window_s": 30.0},
   "children": []
@@ -259,6 +259,7 @@ Besides `IO_DIAGNOSTICS_DEVICE`, `_DEVICE_PATH`, `_NOW` and `_SCHEMA`, every plu
 | `usb` | A USB device row's own `version` (its bcdUSB as sysfs shows it, `"2.10"`) and the `speed_mbps` of the link it runs at, so a page can say "USB 2.1" instead of "480 Mb/s" (`web/usb.js`; the raw speed stays in the tooltip). `null` for any other row. |
 | `rate` | How fast the row's own PERIODIC records actually arrive, against what they promised (the Table's Rate column: "0.20 /s · expected 0.20"). `received_per_s` and `expected_per_s` are sums over the row's periodic records: arrivals per second over the last `max(30 s, 6 × period)` (at most the history window), and `1 / expected_period_s` each, so a board with three 2 s checks reads 1.5 against 1.5. A record is judged once the host has watched it for 3 of its periods; until then `received_per_s` and `window_s` are `null` (measuring) and `expected_per_s` is what is promised. A page shows a quiet note when `received_per_s` is under half of `expected_per_s`; it is not a level (staleness is the health signal). `null` for a row with no periodic record of its own (event-driven only, structure). Counted at the host's receive time (`history.py` `rates()`), so a replay re-stamps arrivals like everything else. |
 | `claimed` | Whether some driver plugin claims the row. An OS device nobody claims (a keyboard, a mouse, a webcam, a NIC) is `false`; the page hides those by default (the Visibility control). Plugin rows, the expected setup's devices and all structure are `true`. |
+| `default_hidden` | Whether the page hides the row by default although a driver claims it: `true` on the Computer's own parts (CPU, memory, GPU, drives, network interfaces; PEP 0010). Same Visibility control as `claimed` `false`: "Show N hidden" brings them back, and one with a WARN or ERROR of its own shows itself. |
 | `rerun` | Additive (2026-11-13), on an eligible node only (the host, a rig, a moteus board, a USB camera), absent elsewhere: the "Open in Rerun" link the recorder's discovery doc gives it, `{url, label, live}`, or `{absent: <why>[, start_cmd]}`. Its own section: "The `rerun` field". |
 | `children` | Child nodes, ordered: ports and groups by name, plugin entities in the order the plugin sent them. |
 

@@ -31,6 +31,7 @@ import dataclasses
 import importlib
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 from contract.record import (ERROR, OK, RANK, STALE, STALE_FACTOR, STALE_FLOOR_S, WARN, DiagnosticStatus, Entity,
@@ -471,6 +472,45 @@ class Merged:
     edge: dict[str, str | None]  # path -> "via" | "part_of" | None
     parent: dict[str, str | None]
     plugin_devices: set[str]  # device ids a plugin diagnoses
+    # the Computer's own parts (CPU, memory, GPU, drive, NIC: what a ``host``-matched plugin reports with kind ``part``): rows,
+    # hidden by default (PEP 0010). Empty for a frame with no computer plugin.
+    host_parts: set[str] = field(default_factory=set)
+    # an OS row folded into the part that is the same hardware: OS path -> part path (PEP 0010)
+    same_hardware: dict[str, str] = field(default_factory=dict)
+
+
+# ----- the same hardware, seen twice (PEP 0010) --------------------------------------------------------------------
+PCI_BDF = re.compile(r"@([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])$", re.I)
+NVM_CLASS = "0108"  # PCI class 01 (mass storage), subclass 08 (non-volatile memory): an NVMe drive's own controller
+
+
+def os_row_of(address: str, layer: OsLayer) -> str | None:
+    """The OS row that IS the hardware a part's robot_msgs address names, or None. WHY only these three: each names one physical
+    thing the OS skeleton already draws. ``pci:<bdf>``: that PCI function (a GPU). ``net:<ifname>``: the PCI function whose
+    interface it is (the NIC; its interface node stays under it). ``block:<name>``: an NVMe namespace's controller, which is on the
+    drive itself; a SATA drive's controller is on the board (another thing), so a SATA drive matches nothing and stays a row of
+    its own under the Computer. Read from the skeleton (``bdf``, ``net``, ``class_code``) and, for a block device, the
+    controller's own sysfs directory (``<pci>/nvme/nvme<N>/<name>``): passive, and a fixture frame simply finds nothing."""
+
+    kind, _, value = address.partition(":")
+    if not value:
+        return None
+    for device_id, device in layer.devices.items():
+        if device.get("bus") != "pci":
+            continue
+        attrs = device.get("attrs") or {}
+        bdf = str(attrs.get("bdf") or "") or (PCI_BDF.search(str(attrs.get("hardware_id") or "")) or [None, ""])[1]
+        if kind == "pci" and bdf and bdf.lower() == value.lower():
+            return layer.device_paths.get(device_id)
+        if kind == "net" and value in (attrs.get("net") or []):
+            return layer.device_paths.get(device_id)
+        if kind == "block" and str(attrs.get("class_code") or "").startswith(NVM_CLASS) and attrs.get("sysfs"):
+            try:
+                if any(Path(str(attrs["sysfs"]), "nvme").glob(f"nvme*/{value}")):
+                    return layer.device_paths.get(device_id)
+            except OSError:
+                continue
+    return None
 
 
 def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) -> Merged:
@@ -482,6 +522,7 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
     icons = dict(layer.icons)
     statuses: list[DiagnosticStatus] = list(extra_statuses)
     plugin_devices: set[str] = set()
+    host_parts: set[str] = set()
     for job in jobs:
         device_id = str(job.device.get("id"))
         device_path = layer.device_paths.get(device_id)
@@ -507,6 +548,8 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
                 entities[path] = dataclasses.replace(record, path=path, via=via, part_of=part_of,
                                                      owner=record.owner or job.spec.name,
                                                      assembly=moved_assembly(record.assembly, lambda rel: absolute_row(rel, device_path)))
+                if device_path == HOST_PATH and record.kind == "part":
+                    host_parts.add(path)
             if relative_path in cache.icons:
                 icons[path] = cache.icons[relative_path]
         for status in cache.statuses.values():
@@ -528,8 +571,24 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
             kind = "via"
             entities[path] = dataclasses.replace(entity, via=target, part_of=None)
         parent[path], edge[path] = target, kind
+    # WHY (PEP 0010, Zach 2026-12-10: one physical thing = one row): a Computer part whose address names an OS row (the GPU and its
+    # PCI function) takes that row's place in the connection tree, and the OS row folds into it as its part_of: the part's page on
+    # the row, the OS facts (PCI ids, kernel driver, link) one click away as its part. Paths never change, only the two edges.
+    same_hardware: dict[str, str] = {}
+    for path in sorted(host_parts):
+        entity = entities[path]
+        os_path = os_row_of(entity.hardware_id, layer) if entity.hardware_id and parent.get(path) == HOST_PATH else None
+        if os_path is None or os_path not in entities or os_path in same_hardware or parent.get(os_path) is None:
+            continue
+        same_hardware[os_path] = path
+        parent[path], edge[path] = parent[os_path], "via"
+        parent[os_path], edge[os_path] = path, "part_of"
+    # each part in its OS row's place (bus order), so the tree reads in slot order
+    order = [path for path in entities if path not in same_hardware.values()]
+    for os_path, part in same_hardware.items():
+        order.insert(order.index(os_path), part)
     children: dict[str, list[str]] = {path: [] for path in entities}
-    for path in entities:
+    for path in order:
         if parent[path] is not None:
             children[parent[path]].append(path)
     for siblings in children.values():  # ports in port order (an empty port is added after the occupied ones)
@@ -542,7 +601,7 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
     for path, entity in entities.items():
         if path not in icons:
             icons[path] = _plugin_icon(entity)
-    return Merged(entities, statuses, icons, children, edge, parent, plugin_devices)
+    return Merged(entities, statuses, icons, children, edge, parent, plugin_devices, host_parts, same_hardware)
 
 
 def _path_ancestors(path: str) -> list[str]:
@@ -865,6 +924,9 @@ def node_json(path: str, rows: Rows, layer: OsLayer, faults_by_path: dict[str, i
         # WHY separate from presence: presence is "alive", and a merely-connected idle row must not pulse; activity is only what the host knows is running
         "activity": (activity or {}).get(path),
         "claimed": is_claimed(path, entity, merged, layer) or path in expected_paths,
+        # WHY (Zach, 2026-12-10: "make the GPU, CPU, etc show up as a device under the computer? They can be hidden by default"):
+        # the page's eye-toggle hides these like an unclaimed device, and "Show N hidden" brings them back (web/visibility.js)
+        "default_hidden": path in merged.host_parts,
         "usb": usb_json(path, layer),
         "rate": (rates or {}).get(path),
     }

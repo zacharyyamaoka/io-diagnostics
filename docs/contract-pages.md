@@ -69,8 +69,8 @@ is gone; an old line carrying it still reads, the field ignored.)
 ## The Computer: a Part, and each sub-part a Part (PEP 0006)
 
 Zach, 2026-12-10: "the computer is a part just like any of the other parts. and really the computer also has its sub parts, RAM,
-GPU, etc each of these are actually their own Part. with their own page and everything." So driver_computer reports, flat under
-the host row (`part_of: ""`), one entity per part, each with its own reading and its own contract's page:
+GPU, etc each of these are actually their own Part. with their own page and everything." So driver_computer reports, under
+the host row (`via: ""` since PEP 0010; `part_of` before), one entity per part, each with its own reading and its own contract's page:
 
 | part | path | `hardware_id` (robot_msgs address) | page |
 |---|---|---|---|
@@ -88,6 +88,11 @@ the host row (`part_of: ""`), one entity per part, each with its own reading and
 - USB bandwidth is one status per bus, `usb<N>: USB Bandwidth` with path `usb<N>`: it lands on RobotDx's own OS bus row
   `host/usb<N>`. There is no second "USB buses" part.
 - How the parts connect (PCIe slot, fan header, NVMe, NIC) is RobotDx's tree; a contract and its page never encode it.
+- Each part is a row under the Computer, hidden by default (`default_hidden`, PEP 0010): the Computer's "Show N hidden" brings
+  them back. A part whose address names an OS row (`pci:` the GPU's PCI function, `net:` the NIC behind the interface, an NVMe
+  `block:` its controller) takes that row's place and the OS row folds into it: one physical thing, one row.
+- No board fans on bam-GPU: its fan controller (ITE IT8689) has no Linux driver loaded, so hwmon has no `fan*_input`; the
+  Computer's `Board: Fans` check says so. The GPU's own fans are read through NVML and shown on the GPU's page (duty, %).
 
 WHY a roll-up: an entity page lists only that entity's own records. So the Computer carries `<host>: Parts`: the worst level of
 its parts' statuses, one value line per part that is not OK, and `caused_by` naming them, so the chip counts each problem once at

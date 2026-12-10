@@ -47,6 +47,9 @@
   // ---------------------------------------------------------------------------- connection ----
   const SPEED = /\d\s*[kMG]?b\/s$/;
   const PCI_ADDRESS = /@([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])/i;
+  // The OS row folded into a Computer part that is the same hardware (PEP 0010: the GPU part and its PCI function): the part's
+  // connection is that function's slot, link width and interfaces, so the folded row still says where the part sits.
+  const osTwin = (node) => (node.children || []).find((child) => child.edge === 'part_of' && PCI_ADDRESS.test(String(child.hardware_id || '')));
   const PCI_WIDTH = /\bx\d+ of x\d+\b/;
 
   // "/dev/ttyACM0" -> "ttyACM0"; "/dev/video0 · capture" -> "video0"; a network interface keeps its whole name
@@ -77,7 +80,9 @@
     const bits = [];
     const port = [...trail].reverse().find((layer) => layer.kind === 'port');
     const viaUsb = trail.some((layer) => layer.icon === 'usb' && layer.kind === 'bus');
-    const pci = String(node.hardware_id || '').startsWith('pci:') ? PCI_ADDRESS.exec(node.hardware_id) : null;
+    const twin = osTwin(node);
+    const slot = twin || node;
+    const pci = String(slot.hardware_id || '').startsWith('pci:') ? PCI_ADDRESS.exec(slot.hardware_id) : null;
     const pluginBus = [...trail].reverse().find((layer) => layer.kind === 'bus' && !(layer.depth <= 1));
     if (port) {
       const name = String(port.name || '');
@@ -88,7 +93,7 @@
       else if (SPEED.test(String(port.id_text || ''))) bits.push(root.IOUsb ? root.IOUsb.relabel(port.id_text) : port.id_text);
     } else if (pci) {
       bits.push(`PCIe ${pci[1]}`);
-      const width = PCI_WIDTH.exec(String(node.message || ''));
+      const width = PCI_WIDTH.exec(String(slot.message || ''));
       if (width) bits.push(width[0]);
     } else if (pluginBus) {
       bits.push(pluginBus.name);
@@ -96,7 +101,7 @@
       const outer = [...trail].reverse().find((layer) => layer.kind !== 'host');
       if (outer) bits.push(outer.name);
     }
-    bits.push(...interfaceText((node.children || []).filter(isInterface)));
+    bits.push(...interfaceText([...(node.children || []), ...(twin ? twin.children || [] : [])].filter(isInterface)));
     return bits.filter(Boolean).join(' · ');
   }
 
