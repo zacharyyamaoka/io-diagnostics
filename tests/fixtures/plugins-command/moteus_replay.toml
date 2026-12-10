@@ -1,0 +1,16 @@
+# Fixture plugin for the Command tab (docs/command-v1.md): Pendulum M1's replayed moteus plugin (../plugins-pendulum-m1, CAN 11 on the F1
+# fixture's fdcanusb 272813EF) plus a console on every board. The console is the real one (io_diagnostics/consoles/moteus_console.py) in
+# driver_moteus' own env, on its FIRMWARE TWIN: nothing opens a port. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-command --port 0 --no-udev
+name = "moteus_replay"
+command = ["{python}", "{here}/../plugins-pendulum-m1/moteus_replay.py"]
+timeout_s = 10
+period_s = 5
+matches = ["usb:0483:5740"]
+
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_moteus", "python", "{root}/io_diagnostics/consoles/moteus_console.py"]
+entities = ["can/*"]
+backend = "firmware_twin"
+panel = "servo"      # web/detail/command.js: the dial, modes, jog, saved positions, signal generator
+verbs = "moteus"     # web/detail/verbs/moteus.js: the console's completion and hints

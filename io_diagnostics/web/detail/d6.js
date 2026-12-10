@@ -352,9 +352,14 @@
     // contract pages (docs/contract-pages.md): one tab per Section of the part's contract page, right after Diagnostics. WHY the
     // State tab goes when a page is there: the contract page IS the entity's state, drawn from its contract (robot_models PEP 0007)
     const cp = detail && detail.contract_page;
-    const page = cp && root.IOContractPage ? root.IOContractPage.sections(cp).map((s) => ({ id: `page-${s.index}`, title: s.title, contract: s.index })) : [];
+    // the Command tab (docs/command-v1.md): only where the host says the entity's plugin declares a console for it
+    const command = detail && detail.command && detail.command.supported ? [{ id: 'command', title: 'Command' }] : [];
+    // WHY the contract page's own "Command" section goes when the real tab is there: it is a read-only form that points at Utilities, and two
+    // tabs named Command on one page is one too many
+    const page = cp && root.IOContractPage ? root.IOContractPage.sections(cp).map((s) => ({ id: `page-${s.index}`, title: s.title, contract: s.index }))
+      .filter((s) => !(command.length && /^command$/i.test(s.title))) : [];
     const base = page.length ? BASE_TABS.filter((tab) => tab.id !== 'state') : BASE_TABS;
-    return [base[0], ...page, ...base.slice(1), ...((detail && detail.tabs) || []).map((tab) => ({ id: tab.id, title: tab.title, driver: tab }))];
+    return [base[0], ...page, ...base.slice(1), ...command, ...((detail && detail.tabs) || []).map((tab) => ({ id: tab.id, title: tab.title, driver: tab }))];
   }
   function activeTab(ctx, node, tabs) {
     const ids = tabs.map((tab) => tab.id);
@@ -660,6 +665,21 @@
     // bindLog, this same tick) changes its rows; an empty string here took the mounted log's own skeleton out from under it
     const keep = LogView.inst && LogView.el && LogView.el.isConnected ? LogView.el.innerHTML : '';
     return `<div class="d6-log" data-d6-log>${keep}</div>`;
+  }
+  // The Command tab (detail/command.js, window.IOCommandTab): like the Log, the panel hands back its own HTML on every redraw so morph
+  // keeps the console, the dial and the caret; leaving the tab unmounts it, which closes the session (the board gets d stop)
+  function commandPanel() {
+    if (!root.IOCommandTab) return '<div class="muted">The Command tab did not load (detail/command.js).</div>';
+    const el = typeof document !== 'undefined' && document.querySelector('[data-d6-cmd]');
+    const keep = el && root.IOCommandTab.mounted() ? el.innerHTML : '';
+    return `<div class="d6-cmd" data-d6-cmd>${keep}</div>`;
+  }
+  function bindCommand(container, node, active, detail) {
+    if (!root.IOCommandTab) return;
+    const el = active === 'command' ? container.querySelector('[data-d6-cmd]') : null;
+    if (!el) { root.IOCommandTab.unmount(); return; }
+    const command = (detail && detail.command) || {};
+    root.IOCommandTab.mount(el, { path: node.path, name: node.name, backend: command.backend, panel: command.panel, verbs: command.verbs });
   }
   function bindLog(container, node, active) {
     const el = active === 'log' ? container.querySelector('[data-d6-log]') : null;
@@ -1033,6 +1053,7 @@
       case 'config': return configPanel(node, detail, ctx);
       case 'log': return logPanel(node);
       case 'utilities': return utilitiesPanel(node, detail, ctx);
+      case 'command': return commandPanel();
       default: {
         const tab = tabs.find((item) => item.id === active);
         return tab.contract !== undefined ? contractPanel(node, detail, ctx, tab.contract) : driverPanel(node, detail, ctx, tab.driver);
@@ -1109,6 +1130,7 @@
     if (ctx.group) { // a structure's grouping row: its members, no tabs
       stopLive();
       stopPageLive();
+      if (root.IOCommandTab) root.IOCommandTab.unmount();
       ctx.draw(`${p.head()}<div class="d-body" data-d6>${plain('members', `Members · ${ctx.counts.members}`, p.members())}${fold(ctx, 'links', 'Link health', p.links(), 'the computer diagnoses its own wires')}</div>`);
       return;
     }
@@ -1116,6 +1138,7 @@
     if (!detail) {
       stopLive();
       stopPageLive();
+      if (root.IOCommandTab && !(root.IOCommandTab.mounted() && root.IOCommandTab.mounted().path === node.path)) root.IOCommandTab.unmount();
       if (Heard.path !== node.path) { const age = nodeAge(node); if (age !== null) setHeard(age); else Heard.base = null; }
       const tabs = tabsFor(null);
       const active = activeTab(ctx, node, tabs);
@@ -1158,6 +1181,7 @@
     bindStateWindow(container, node.path);
     afterDraw(container);
     bindLog(container, node, active);
+    bindCommand(container, node, active, detail);
     if (er) er.config.afterDraw(container);
     if (er && er.dx) er.dx.afterDraw(container);
   }
@@ -1375,7 +1399,7 @@
       Live.held = Live.loaded ? { path: Live.path, groups: Live.groups, streams: Live.streams, rings: Live.rings } : null;
       stopLive();
     },
-    pause() { stopLive(); stopPageLive(); if (LogView.inst) LogView.inst.stop(); },
+    pause() { stopLive(); stopPageLive(); if (LogView.inst) LogView.inst.stop(); if (root.IOCommandTab) root.IOCommandTab.unmount(); },
     // for tests and the next lane
     internals: { Live, U, Heard, tabsFor, headMessage, PageLive },
   };

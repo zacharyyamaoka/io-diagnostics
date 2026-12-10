@@ -1,0 +1,82 @@
+# The Command tab (v1)
+
+A device's Command tab drives it from the entity page: **the device's own GUI on the left, a console you type into on the
+right**, a draggable boundary between them (remembered; double-click resets). Every GUI action prints, in the console, the
+exact line it sent, tagged `GUI`, so the GUI teaches the syntax. The first one is the moteus servo's, proposal 1 "Dial +
+modes" of `reports/command-page-moteus-2026-12-10.html`, with proposal 2's jog keys and saved positions, a signal generator
+(Step | Square | Sine | Chirp) and a **commanded vs measured** strip (Zach, 2026-12-10). Proposal 3's step-response scope
+sits behind a Tune button, not built yet. Why the resend lives where it does: [PEP 0011](peps/0011-the-command-tab-s-50-hz-resend-lives.md).
+
+## Who declares it
+
+A plugin declares a console next to its verbs (`plugins.ConsoleSpec`); no console, no tab:
+
+```toml
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_moteus", "python", "{root}/io_diagnostics/consoles/moteus_console.py"]
+entities = ["can/*"]          # entity paths under the device, segment by segment
+backend = "firmware_twin"     # or "real"; no default (driving hardware is a word in this file)
+panel = "servo"               # web/detail/command.js registers it (window.IOCommandPanels)
+verbs = "moteus"              # web/detail/verbs/moteus.js: the console's completion, hints and help
+```
+
+The host starts `<command> --entity <rel> --device <id> --backend <backend>` (`--fdcanusb <serial>` for real) once per
+entity, in the driver's own env: no driver dependency enters io-diagnostics. `plugins.d/moteus_servo.toml` ships
+`backend = "firmware_twin"`; the real path exists but has not been run on hardware.
+
+## The endpoint
+
+`POST /api/v1/command`, page-only like `/act` (the `X-IO-Diagnostics: ui` header, same origin, a JSON body). `op`:
+
+| op | body | answer |
+|---|---|---|
+| `open` | `path`, `confirm: true` | `token`, `grace_s`, `backend`, `info` (bounds, gains, the board's conf keys, the torque the current limit allows) |
+| `line` | `path`, `token`, `line` | `reply` (the board's lines: `OK`, a value, `ERR ...`, `# notes`) |
+| `stream` | `path`, `token`, `line` (a `d pos`), `hz` | `reply`; the console process resends the line every `1/hz` s until replaced or stopped |
+| `poll` | `path`, `token`, `since` | `samples` after `since` (50 Hz: `t`, `pos`, `vel`, `tq`, `mode`, `fault`, `cpos`, `cvel`, `target`, `maxtq`, `timeout`, `stream`, `rt`), or `{note}` items |
+| `stop` | `path` (token optional) | stream off, then `d stop`. **Never refused for want of a session.** |
+| `close` | `path`, `token` | stream off, `d stop`, session over |
+
+A refusal is a 200 with `refused` (`UnknownCommand`, `BadArgument`, `OutOfRange`, `NotSupported`, `ConfirmRequired`,
+`Gated`, `ConsoleFailed`); a dead session is 403 `NoCommandSession`.
+
+**The lease.** The page's 10 Hz `poll` is its heartbeat. One second without one ends the session: the host sends the
+console `stop` and logs `CommandSessionEnded` (closing, hiding or leaving the tab all land here; leaving also sends `close`
+at once). The host beats the console process every 200 ms; the process stops the board itself after 1 s without a host
+line, and on stdin EOF.
+
+## The console's lines (moteus)
+
+tview's syntax, in the board's units (output revolutions, rev/s, N.m), parsed by `io_diagnostics/consoles/tview.py` in
+the host (refused there) and again in the console process:
+
+- `d pos <pos> <vel> <max_torque> [p d i f t v a b]`, `d stop`
+- `conf get <key>`, `conf set <key> <value>` (RAM; twin only; Save is the Configuration tab's), `conf enumerate`
+- `tel get servo_stats | servo_cmd`, `tel list`
+- `gen step|square|sine|chirp <amplitude rev> <frequency Hz> <max_torque> [c<centre rev>]`, `gen stop`: this console's
+  own verb, a signal the console process streams as `d pos` at 50 Hz (centre: where the joint is)
+- typed only in the page: `help`, `clear`
+
+Stricter than the board, each a refusal: an unparsable motion number, `inf`, a negative gain scale, a max torque <= 0, a
+position past +-32768 rev. Not in driver_moteus' API yet, refused with the reason: `d brake`, `d rezero`, `conf load`;
+`conf write` is the Configuration tab's. `tnan` is sent as a 3600 s watchdog (the lease still stops it).
+
+## The page
+
+- `web/detail/console.js` (`IOConsole.create`): the console every device reuses: input, history, Tab completion, live
+  hint, output, GUI echoes, and the POST of a typed line. It knows nothing about a device.
+- `web/detail/verbs/<device>.js` (`IOConsoleVerbs[<name>]`): a device's completion tree, hint and help. Never code in console.js.
+- `web/detail/command.js` (`IOCommandTab`): the frame (session, poll, the split, STOP / Esc) and the panels
+  (`IOCommandPanels`): `servo` = status strip, the commanded-vs-measured strip (target vs measured position, the board's
+  trajectory, torque against the command's max torque and the current limit, last 5 s), the dial and modes, the signal
+  generator, jog, saved positions.
+- A camera's panel next (realsense-viewer-style; OBSBOT adds a gimbal side panel) registers in `IOCommandPanels` and brings
+  its verb table; its console process is declared the same way.
+
+Run it on the firmware twin (nothing opens a port):
+
+```bash
+cd ~/io-diagnostics && env -u VIRTUAL_ENV /usr/bin/python3 -I /home/bam/arm_motion_bench/scripts/no_device_run.py -- uv run python io_diagnostics/cli.py serve --fixture F1 --plugins tests/fixtures/plugins-command --port 8871 --no-udev
+```
+
+then open `http://127.0.0.1:8871/?sel=host%2Fusb1%2Fport-1-3%2Fusb-1-3%2Fcan%2F11&page=command`.

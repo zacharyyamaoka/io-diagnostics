@@ -1,0 +1,404 @@
+"""The Command tab's host side (docs/command-v1.md): a console session per entity, its process, and the stop that ends it.
+
+A plugin that declares a ``[console]`` (``plugins.ConsoleSpec``) gets a Command tab on each entity its ``entities`` globs
+match. What the host guarantees, whatever the page does:
+
+- a **session** (``open`` -> token) starts only with the page's confirm (page-only, like an act) and lives only while the
+  page polls (its heartbeat): ``grace_s`` (1 s) of silence ends it, and ending it always sends the console ``stop``
+  (the GUI's stream off, then ``d stop``), logged as ``CommandStopped``;
+- a line is parsed here first (``consoles.tview``): an unknown, malformed or out-of-range line never reaches the process,
+  and is answered with its ``ERR`` line and a refusal code;
+- the **resend** of a streamed command is the console process's (docs/peps/0011), and the process stops the board itself
+  when this host goes quiet (it is beaten every ``beat_s``) or dies (its stdin closes);
+- STOP is never refused for want of a session: a page that lost its token can still stop the board;
+- a real backend starts only when the plugin's gates allow it (nobody else holds the port or the rack bus lock); the
+  firmware twin opens nothing;
+- every session start and end, every sent line (a stream once, not each resend) and every refusal is an Activity event.
+
+The process outlives its session by ``idle_s`` (stopped), so a person flipping tabs finds the twin where they left it.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import signal
+import subprocess
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+
+from contract.record import Event
+from io_diagnostics.consoles import tview
+
+COMMAND_SOURCE = "io_diagnostics.command"
+GRACE_S = 1.0  # WHY 1 s: ten missed 10 Hz polls; a person who closed the tab sees the board stop within about a second
+BEAT_S = 0.2  # the host's lease on the console process; it stops the board after its own --lease-s (1 s) of silence
+IDLE_S = 60.0
+READY_S = 90.0  # WHY this long: a first ``uv run`` of the driver's project may sync its environment
+REPLY_S = 10.0
+SAMPLES = 1500  # 30 s at 50 Hz
+POLL_MAX = 400
+MAX_EVENTS = 500
+GATES = ("port_free", "bus_lock_free")
+
+
+@dataclass
+class Session:
+    token: str
+    path: str
+    board: str
+    beat: float  # time.monotonic()
+    streaming: str = ""  # the stream's line while one runs (logged once per new stream, never per resend)
+
+
+class ConsoleProcess:
+    """One console process (``consoles/moteus_console.py`` for moteus) and what it said: ready, replies, samples, events."""
+
+    def __init__(self, argv: list[str], env: dict[str, str], cwd: Path):
+        self.argv = argv
+        self.process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                        bufsize=1, cwd=str(cwd), env=env, start_new_session=True)
+        self.ready: dict | None = None
+        self.ready_event = threading.Event()
+        self.samples: deque = deque(maxlen=SAMPLES)
+        self.seq = 0
+        self.replies: dict[int, dict] = {}
+        self.cond = threading.Condition()
+        self.write_lock = threading.Lock()
+        self.next_id = 0
+        self.idle_since: float | None = time.monotonic()
+        self.stderr: deque = deque(maxlen=20)
+        self.last_beat = 0.0
+        threading.Thread(target=self._read, name="command-console", daemon=True).start()
+        threading.Thread(target=self._read_err, name="command-console-err", daemon=True).start()
+
+    def _read(self) -> None:
+        for raw in self.process.stdout:
+            try:
+                message = json.loads(raw)
+            except ValueError:
+                self.stderr.append(raw.rstrip()[:300])
+                continue
+            if not isinstance(message, dict):
+                continue
+            with self.cond:
+                if "sample" in message:
+                    self.seq += 1
+                    self.samples.append({"seq": self.seq, **message["sample"]})
+                elif "ready" in message:
+                    self.ready = message["ready"]
+                    self.ready_event.set()
+                elif "id" in message:
+                    self.replies[message["id"]] = message
+                elif "event" in message:  # what the process said on its own (its lease ran out): in the samples' order
+                    self.seq += 1
+                    self.samples.append({"seq": self.seq, "note": str(message.get("message") or message["event"])})
+                self.cond.notify_all()
+        self.ready_event.set()  # WHY: a process that died before ready must not keep open() waiting
+        with self.cond:
+            self.cond.notify_all()
+
+    def _read_err(self) -> None:
+        for raw in self.process.stderr:
+            self.stderr.append(raw.rstrip()[:300])
+
+    def alive(self) -> bool:
+        return self.process.poll() is None
+
+    def send(self, message: dict) -> bool:
+        if not self.alive():
+            return False
+        try:
+            with self.write_lock:
+                self.process.stdin.write(json.dumps(message) + "\n")
+                self.process.stdin.flush()
+            return True
+        except (BrokenPipeError, OSError, ValueError):
+            return False
+
+    def request(self, op: str, timeout_s: float = REPLY_S, **fields) -> dict | None:
+        with self.cond:
+            self.next_id += 1
+            ident = self.next_id
+        if not self.send({"op": op, "id": ident, **fields}):
+            return None
+        deadline = time.monotonic() + timeout_s
+        with self.cond:
+            while ident not in self.replies:
+                left = deadline - time.monotonic()
+                if left <= 0 or not self.alive():
+                    return None
+                self.cond.wait(left)
+            return self.replies.pop(ident)
+
+    def since(self, seq: int) -> list[dict]:
+        with self.cond:
+            return [sample for sample in self.samples if sample["seq"] > seq][-POLL_MAX:]
+
+    def why_dead(self) -> str:
+        tail = " | ".join(list(self.stderr)[-3:])
+        return f"the console process exited ({self.process.poll()})" + (f": {tail}" if tail else "")
+
+    def kill(self) -> None:
+        if self.alive():
+            self.send({"op": "exit"})
+            try:
+                self.process.wait(2.0)
+            except subprocess.TimeoutExpired:
+                pass
+        if self.alive():
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            try:
+                self.process.wait(2.0)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+class CommandConsoles:
+    """Command sessions and console processes, one per entity path, and their Activity events. One per ``Host``."""
+
+    def __init__(self, host, grace_s: float = GRACE_S, beat_s: float = BEAT_S, idle_s: float = IDLE_S):
+        self.host, self.grace_s, self.beat_s, self.idle_s = host, grace_s, beat_s, idle_s
+        self.sessions: dict[str, Session] = {}
+        self.consoles: dict[str, ConsoleProcess] = {}
+        self.events: list[Event] = []
+        self._seq = 0
+        self._lock = threading.RLock()
+        self._stop = threading.Event()
+        self._sweeper: threading.Thread | None = None
+
+    # --- events --------------------------------------------------------------------------------------------------------
+    def _log(self, code: str, severity: str, message: str, path: str, **args) -> None:
+        with self._lock:
+            self._seq += 1
+            self.events.append(Event(code, self.host.clock.now(), severity, message, path=path,
+                                     args={"by": "page", **args}, seq=self._seq, source=COMMAND_SOURCE))
+            del self.events[:-MAX_EVENTS]
+        self.host.notify("command")
+
+    # --- which entity has a console ------------------------------------------------------------------------------------
+    def target(self, path: str):
+        """``(job, rel, console spec)`` for an entity whose plugin declares a console that accepts it, else None."""
+
+        found = self.host._watch_target(path)
+        if found is None:
+            return None
+        job, rel = found
+        spec = job.spec.console
+        if spec is None or not rel or not spec.accepts(rel):
+            return None
+        return job, rel, spec
+
+    def status_for(self, path: str, job, rel: str) -> dict:
+        """The node's ``command`` (the entity page draws a Command tab when ``supported``)."""
+
+        spec = job.spec.console if job is not None else None
+        if spec is None or not rel or not spec.accepts(rel):
+            return {"supported": False}
+        with self._lock:
+            session = self.sessions.get(path)
+        return {"supported": True, "backend": spec.backend, "panel": spec.panel, "verbs": spec.verbs, "active": session is not None,
+                "grace_s": self.grace_s}
+
+    # --- the session ---------------------------------------------------------------------------------------------------
+    def open(self, path: str, confirm: bool) -> dict:
+        target = self.target(path)
+        if target is None:
+            return {"ok": False, "refused": "NoConsole", "message": f"no plugin declares a console for {path!r}"}
+        job, rel, spec = target
+        if confirm is not True:
+            return {"ok": False, "refused": "ConfirmRequired", "message": "commanding a board needs the person's confirm naming it"}
+        entity = job.cache.entities.get(rel)
+        board = self.host._display_name(path, entity)
+        if spec.backend == "real":
+            gate = self.host._gate_for(job, list(GATES))
+            if gate is not None:
+                return {"ok": False, "refused": "Gated", "message": f"{board}: {gate['reason']}"}
+        console = self._console(path, job, rel, spec)
+        if not console.ready_event.wait(READY_S) or console.ready is None:
+            why = console.why_dead() if not console.alive() else f"the console did not answer within {READY_S:g} s"
+            with self._lock:
+                if self.consoles.get(path) is console:
+                    del self.consoles[path]
+            console.kill()
+            self._log("CommandRefused", "warn", f"{board}: the console did not start: {why}", path)
+            return {"ok": False, "refused": "ConsoleFailed", "message": why}
+        with self._lock:
+            old = self.sessions.get(path)
+            session = Session(secrets.token_urlsafe(18), path, board, time.monotonic())
+            self.sessions[path] = session
+            console.idle_since = None
+        self._start_sweeper()
+        self._log("CommandSessionStarted", "info", f"{board}: Command console opened ({spec.backend.replace('_', ' ')})", path,
+                  session=session.token[:6], backend=spec.backend, replaced=bool(old))
+        return {"ok": True, "token": session.token, "grace_s": self.grace_s, "board": board, "path": path,
+                "backend": spec.backend, "info": console.ready}
+
+    def _console(self, path: str, job, rel: str, spec) -> ConsoleProcess:
+        with self._lock:
+            console = self.consoles.get(path)
+            if console is not None and console.alive():
+                return console
+            device = dict(job.device)
+            argv = [*spec.command, "--entity", rel, "--device", str(device.get("id", "")), "--backend", spec.backend]
+            if spec.backend == "real":
+                argv += ["--fdcanusb", str(device.get("serial") or "")]
+            env = dict(os.environ)
+            env.pop("VIRTUAL_ENV", None)  # WHY: a uv-run host would otherwise leak its venv into the driver's own uv run
+            env.update(job.spec.env)
+            console = ConsoleProcess(argv, env, job.spec.cwd)
+            self.consoles[path] = console
+            return console
+
+    def _session(self, path: str, token: str):
+        with self._lock:
+            session = self.sessions.get(path)
+            if session is None or not secrets.compare_digest(session.token, str(token or "")):
+                return None, {"ok": False, "refused": "NoCommandSession",
+                              "message": "no Command session for this entity (it ended: the page went quiet, or another page took over)"}
+            session.beat = time.monotonic()
+            return session, None
+
+    def line(self, path: str, token: str, text: str, stream: bool = False, hz: float = 50.0) -> dict:
+        session, refused = self._session(path, token)
+        if refused:
+            return refused
+        try:
+            parsed = tview.parse(text)
+        except tview.Refused as error:
+            self._log("CommandRefused", "info", f"{session.board}: refused {text!r}: {error.message}", path, refused=error.code)
+            return {"ok": False, "refused": error.code, "message": error.message, "reply": error.reply(), "line": str(text)}
+        if stream and parsed.verb != "d pos":
+            return {"ok": False, "refused": "BadArgument", "message": "only d pos is streamed", "reply": ["ERR only d pos is streamed"]}
+        console = self.consoles.get(path)
+        if console is None or not console.alive():
+            return self._dead(path, session, console)
+        answer = console.request("stream" if stream else "line", line=parsed.text, hz=float(hz))
+        if answer is None:
+            return self._dead(path, session, console)
+        reply = [str(item) for item in answer.get("reply") or []]
+        if stream:
+            if not session.streaming:
+                self._log("CommandSent", "info", f"{session.board}: streaming {parsed.text} at {float(hz):g} Hz (resent by the console)", path,
+                          line=parsed.text, stream=True)
+            session.streaming = parsed.text
+        elif parsed.verb == "gen":
+            session.streaming = parsed.text
+            self._log("CommandSent", "info", f"{session.board}: {parsed.text} (a signal the console streams as d pos)", path,
+                      line=parsed.text, stream=True)
+        else:
+            session.streaming = ""
+            self._log("CommandSent", "info", f"{session.board}: {parsed.text} -> {' / '.join(reply[:2])}", path, line=parsed.text)
+        return {"ok": not any(item.startswith("ERR") for item in reply), "reply": reply, "line": parsed.text}
+
+    def stop(self, path: str, token: str = "", why: str = "STOP") -> dict:
+        """Stream off, then ``d stop``. WHY no token needed: a stop is never refused for want of a session."""
+
+        with self._lock:
+            console = self.consoles.get(path)
+            session = self.sessions.get(path)
+        if console is None or not console.alive():
+            return {"ok": False, "refused": "NoConsole", "message": "no console runs for this entity: nothing to stop"}
+        if session is not None:
+            session.streaming = ""
+            if token and secrets.compare_digest(session.token, str(token)):
+                session.beat = time.monotonic()
+        answer = console.request("stop", why=str(why)[:80])
+        board = session.board if session else path
+        self._log("CommandStopped", "info", f"{board}: d stop ({str(why)[:80] or 'STOP'})", path)
+        return {"ok": answer is not None, "reply": (answer or {}).get("reply") or ["ERR the console did not answer"], "line": "d stop"}
+
+    def poll(self, path: str, token: str, since: int = 0) -> dict:
+        session, refused = self._session(path, token)
+        if refused:
+            return refused
+        console = self.consoles.get(path)
+        if console is None or not console.alive():
+            return self._dead(path, session, console)
+        return {"ok": True, "seq": console.seq, "samples": console.since(int(since or 0)), "grace_s": self.grace_s}
+
+    def close(self, path: str, token: str) -> dict:
+        session, refused = self._session(path, token)
+        if refused:
+            return refused
+        self._end(path, session, "the page closed the console")
+        return {"ok": True}
+
+    def _end(self, path: str, session: Session, why: str) -> None:
+        with self._lock:
+            if self.sessions.get(path) is session:
+                del self.sessions[path]
+            console = self.consoles.get(path)
+        if console is not None and console.alive():
+            console.request("stop", timeout_s=2.0, why=why)
+            console.idle_since = time.monotonic()
+        self._log("CommandSessionEnded", "info", f"{session.board}: Command console closed ({why}); stream off, d stop sent", path,
+                  session=session.token[:6])
+
+    def _dead(self, path: str, session: Session, console: ConsoleProcess | None) -> dict:
+        why = console.why_dead() if console is not None else "no console process"
+        with self._lock:
+            if self.sessions.get(path) is session:
+                del self.sessions[path]
+            if self.consoles.get(path) is console:
+                del self.consoles[path]
+        self._log("CommandSessionEnded", "warn", f"{session.board}: Command console ended: {why}", path)
+        return {"ok": False, "refused": "ConsoleExited", "message": why}
+
+    # --- the lease -----------------------------------------------------------------------------------------------------
+    def _start_sweeper(self) -> None:
+        with self._lock:
+            if self._sweeper is None or not self._sweeper.is_alive():
+                self._sweeper = threading.Thread(target=self._sweep_loop, name="command-sweep", daemon=True)
+                self._sweeper.start()
+
+    def _sweep_loop(self) -> None:
+        while not self._stop.wait(0.1):
+            try:
+                self.sweep()
+            except Exception:  # noqa: BLE001 - the sweeper must outlive any one bad console
+                pass
+
+    def sweep(self) -> None:
+        """Sessions whose page went quiet end with a stop; live consoles get their lease beat; idle ones exit."""
+
+        now = time.monotonic()
+        with self._lock:
+            sessions = list(self.sessions.items())
+            consoles = list(self.consoles.items())
+        for path, session in sessions:
+            if now - session.beat > self.grace_s:
+                # WHY: the page's heartbeat is its poll; silence means the tab closed, hid or lost the host (docs/peps/0011)
+                self._end(path, session, f"no heartbeat from the page for {self.grace_s:g} s")
+        for path, console in consoles:
+            if not console.alive():
+                with self._lock:
+                    if self.consoles.get(path) is console:
+                        del self.consoles[path]
+                continue
+            with self._lock:
+                active = path in self.sessions
+            if active and now - console.last_beat >= self.beat_s:
+                console.last_beat = now
+                console.send({"op": "beat"})
+            elif not active and console.idle_since is not None and now - console.idle_since > self.idle_s:
+                with self._lock:
+                    if self.consoles.get(path) is console:
+                        del self.consoles[path]
+                console.kill()
+
+    def shutdown(self) -> None:
+        self._stop.set()
+        with self._lock:
+            consoles = list(self.consoles.values())
+            self.consoles.clear()
+            self.sessions.clear()
+        for console in consoles:
+            console.kill()

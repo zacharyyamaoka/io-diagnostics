@@ -77,3 +77,15 @@ act_timeout_s = 1800
 period_s = 300
 
 matches = ["usb:0483:5740", "by-id:*fdcanusb*"]
+
+# The Command tab (docs/command-v1.md, docs/peps/0011): a console per board, tview's lines in, telemetry out, the 50 Hz resend
+# owned by the console process. WHY uv run in the driver's project, as the plugin: moteus' deps never enter io-diagnostics.
+# WHY backend = "firmware_twin" (2026-12-10): the tab drives driver_moteus' firmware twin, seeded from CAN 11's 2026-11-15 dump;
+# nothing opens a port. The real path exists (backend = "real": the adapter by serial, behind the port_free / bus_lock_free
+# gates) but has not been run on hardware; flip it only after a slow first motion on the bench.
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_moteus", "python", "{root}/io_diagnostics/consoles/moteus_console.py"]
+entities = ["can/*"]
+backend = "firmware_twin"
+panel = "servo"      # web/detail/command.js: the dial, modes, jog, saved positions, signal generator
+verbs = "moteus"     # web/detail/verbs/moteus.js: the console's completion and hints

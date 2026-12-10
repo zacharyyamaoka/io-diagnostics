@@ -7,7 +7,9 @@ setup card's ``POST /api/v1/expect | forget | retire`` rewrite the person's rig 
 (no device is touched, so no dry run and no token), and ``POST /api/v1/settings`` (the View options: the history
 window, written to settings.toml) likewise, and ``POST /api/v1/watch`` (the entity page's heartbeat: it keeps the plugin's
 ``watch`` running while the page looks at an entity, docs/state-config-v1.md) and ``POST /api/v1/presence`` (Connected only's
-heartbeat: one ``presence`` process per adapter while the view shows, docs/api-v1.md "Presence"). ``PUT`` / ``DELETE /api/v1/dashboards/<name>.base``
+heartbeat: one ``presence`` process per adapter while the view shows, docs/api-v1.md "Presence"), and ``POST /api/v1/command`` (the
+Command tab: a console session per entity, its lines, its 10 Hz poll that is the page's heartbeat, and a stop that needs no session;
+docs/command-v1.md). ``PUT`` / ``DELETE /api/v1/dashboards/<name>.base``
 write the person's dashboard files under the same page-only rule (docs/api-v1.md "Dashboards as files"). Every other
 POST / PUT / DELETE / PATCH is 405. Binds to 127.0.0.1 by
 default; the page polls ``/api/v1/state`` once a second, and may listen to ``GET /api/v1/events`` (Server-Sent
@@ -55,6 +57,7 @@ CONFIG_WRITES = {"/api/v1/config/edit": "edit", "/api/v1/config/set": "set", "/a
                  "/api/v1/config/reset": "reset"}
 SETUP_EDITS = {"/api/v1/expect": "expect", "/api/v1/forget": "forget", "/api/v1/retire": "retire"}
 DESCRIPTION_WRITES = {f"{robot_description.API}/{op}": op for op in ("upload", "assign", "activate", "remove")}  # robot_library.py, the page's only
+COMMAND = "/api/v1/command"  # the Command tab: open | line | stream | stop | poll | close (command.py, docs/command-v1.md)
 DIAGNOSTICS_CONFIG = "/api/v1/diagnostics/config"  # GET reads an entity's stock diagnostics; POST writes one value (the page's only)
 # the POSTs that change what a read shows: each publishes a view before it answers, so a person's write is in their next read (Host.after_write)
 SHOWN_WRITES = frozenset({"/api/v1/act", *SETUP_EDITS, *CONFIG_WRITES})
@@ -217,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
                                                              robot_library.listing(directory)))
             if parsed.path.startswith(robot_description.FILES):
                 return self._robot_file(parsed.path[len(robot_description.FILES):])
-            if parsed.path in ("/api/v1/act", "/api/v1/watch", "/api/v1/presence") or parsed.path in SETUP_EDITS or parsed.path in CONFIG_WRITES or parsed.path in DESCRIPTION_WRITES:
+            if parsed.path in ("/api/v1/act", "/api/v1/watch", "/api/v1/presence", COMMAND) or parsed.path in SETUP_EDITS or parsed.path in CONFIG_WRITES or parsed.path in DESCRIPTION_WRITES:
                 return self._json({"error": "POST only, and only from the page (docs/api-v1.md)"}, 405, extra={"Allow": "POST"})
             if parsed.path.startswith("/api/"):
                 return self._json({"error": f"no endpoint {parsed.path!r} (see docs/api-v1.md)"}, 404)
@@ -248,7 +251,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._run_write(found[1], found[2])
             except Exception as error:  # noqa: BLE001 - show the failure, keep serving
                 return self._json({"error": f"{type(error).__name__}: {error}"}, 500)
-        if endpoint not in ("/api/v1/act", "/api/v1/settings", "/api/v1/watch", "/api/v1/presence", "/api/v1/arrangements", DIAGNOSTICS_CONFIG, *CONFIG_WRITES,
+        if endpoint not in ("/api/v1/act", "/api/v1/settings", "/api/v1/watch", "/api/v1/presence", "/api/v1/arrangements", DIAGNOSTICS_CONFIG, COMMAND, *CONFIG_WRITES,
                             *SETUP_EDITS, *DESCRIPTION_WRITES):
             return self._refuse()
         try:
@@ -264,6 +267,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._arrangements()
             if endpoint in CONFIG_WRITES:
                 return self._config(CONFIG_WRITES[endpoint])
+            if endpoint == COMMAND:
+                return self._command()
             if endpoint == DIAGNOSTICS_CONFIG:
                 return self._diagnostics_config()
             return self._act() if endpoint == "/api/v1/act" else self._setup_edit(SETUP_EDITS[endpoint])
@@ -635,6 +640,39 @@ class Handler(BaseHTTPRequestHandler):
         # missing or dead session (403) and a malformed request (400) are errors of the request itself
         refused = result.get("refused")
         return self._json(result, 403 if refused == "NoEditSession" else 400 if refused == "BadRequest" else 200)
+
+    def _command(self):
+        """The Command tab (docs/command-v1.md): page-only like /act. ``open`` needs the person's confirm and returns the session
+        token; ``line`` / ``stream`` / ``poll`` / ``close`` need it (``poll`` is the page's heartbeat: silence ends the session with
+        a stop); ``stop`` never needs it (a stop is never refused for want of a session). WHY the page-only rule: a line moves a motor."""
+
+        self.changed_nothing = True
+        body, answer = self._body()
+        if body is None:
+            return self._json(*answer)
+        op, path, token = body.get("op"), body.get("path"), body.get("token")
+        if not isinstance(path, str) or not path or op not in ("open", "line", "stream", "stop", "poll", "close"):
+            return self._json({"refused": "BadRequest", "error": "op is open | line | stream | stop | poll | close; path the entity's"}, 400)
+        consoles = self.host.commands
+        if op == "open":
+            result = consoles.open(path, body.get("confirm") is True)
+        elif op == "stop":
+            result = consoles.stop(path, str(token or ""), str(body.get("why") or "STOP"))
+        elif not isinstance(token, str):
+            return self._json({"refused": "BadRequest", "error": "token is the session's (from open)"}, 400)
+        elif op in ("line", "stream"):
+            hz = body.get("hz", 50)
+            if not isinstance(body.get("line"), str) or isinstance(hz, bool) or not isinstance(hz, (int, float)):
+                return self._json({"refused": "BadRequest", "error": "line is the console line (text); hz a number"}, 400)
+            result = consoles.line(path, token, body["line"], stream=op == "stream", hz=float(hz))
+        elif op == "poll":
+            since = body.get("since", 0)
+            result = consoles.poll(path, token, since if isinstance(since, int) and not isinstance(since, bool) else 0)
+        else:
+            result = consoles.close(path, token)
+        # WHY 200 for a refusal (as /config): the host answered ("unknown command", "out of range"); a dead session is 403
+        refused = result.get("refused")
+        return self._json(result, 403 if refused == "NoCommandSession" else 404 if refused == "NoConsole" and op == "open" else 200)
 
     def _diagnostics_config(self):
         """One value of a stock diagnostic, from the entity page's drill-in (docs/api-v1.md "Stock diagnostics")."""

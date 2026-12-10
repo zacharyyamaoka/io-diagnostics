@@ -46,9 +46,11 @@ KIND_LABEL = {"Booted": "boot", "ShutDown": "shutdown", "Plugged": "plugged", "U
               "PcieAerError": "PCIe AER error", "LevelChanged": "level changed", "RunStarted": "run started",
               "RunEnded": "run ended", "Run": "run", "FoundAtStart": "found at start", "ConfigSet": "setting changed",
               "ConfigRejected": "setting rejected", "ConfigPersisted": "settings saved", "ConfigReset": "settings reverted",
-              "ConfigEditStarted": "editing started", "ConfigEditEnded": "editing ended"}
+              "ConfigEditStarted": "editing started", "ConfigEditEnded": "editing ended",
+              "CommandSessionStarted": "command console opened", "CommandSessionEnded": "command console closed",
+              "CommandSent": "command sent", "CommandStopped": "command stop", "CommandRefused": "command refused"}
 # Every event's ``type`` (docs/api-v1.md "Activity"): what ``?types=`` filters on. Any code not listed is a plugin's.
-TYPES = ("usb", "link", "usb_error", "driver", "network", "pcie", "level", "fault", "boot", "run", "config", "plugin")
+TYPES = ("usb", "link", "usb_error", "driver", "network", "pcie", "level", "fault", "boot", "run", "config", "command", "plugin")
 EVENT_TYPES = {"Booted": "boot", "ShutDown": "boot",
                **{code: "usb" for code in ("Plugged", "Unplugged", "ReEnumerated", "Flapped", "Plugging", "Unplugging")},
                "LinkSpeed": "link", "LinkDowngraded": "link",
@@ -56,7 +58,9 @@ EVENT_TYPES = {"Booted": "boot", "ShutDown": "boot",
                "DriverBound": "driver", "DriverUnbound": "driver", "NetCarrierUp": "network", "NetCarrierDown": "network",
                "PcieAerError": "pcie", "FaultConfirmed": "fault", "FaultHealed": "fault", "FaultCleared": "fault",
                "LevelChanged": "level", "RunStarted": "run",
-               **{code: "config" for code in ("ConfigSet", "ConfigRejected", "ConfigPersisted", "ConfigReset", "ConfigEditStarted", "ConfigEditEnded")}, "RunEnded": "run", "Run": "run", "FoundAtStart": "fault"}
+               **{code: "config" for code in ("ConfigSet", "ConfigRejected", "ConfigPersisted", "ConfigReset", "ConfigEditStarted", "ConfigEditEnded")},
+               **{code: "command" for code in ("CommandSessionStarted", "CommandSessionEnded", "CommandSent", "CommandStopped", "CommandRefused")},
+               "RunEnded": "run", "Run": "run", "FoundAtStart": "fault"}
 DRIVER_CODES = ("DriverBound", "DriverUnbound")
 SUPERSPEED_MBPS = 5000.0
 MAX_LIVE_EVENTS = 500

@@ -49,7 +49,9 @@ DEFAULT_ACT_TIMEOUT_S = 900.0
 MATCH_KINDS = ("usb", "pci", "pci-class", "by-id", "tty", "v4l", "netdev", "host", "composite")
 KNOWN_KEYS = {"name", "command", "cwd", "timeout_s", "period_s", "timeout", "period", "matches", "enabled", "replay", "env",
               "description", "diagnose_args", "exclusive", "act_timeout_s", "act_timeout", "kind", "attach", "pause_while",
-              "pause_tail_s", "pause_tail_dirs", "pause_while_json"}
+              "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console"}
+CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs"}
+CONSOLE_BACKENDS = ("firmware_twin", "real")
 # WHY two kinds: a "driver" speaks describe | diagnose | act in JSON lines; a "check" is ANY command that speaks the
 # stock Monitoring Plugins API (exit 0/1/2/3, first stdout line, perfdata after "|"), so a simple check needs no code
 # (round 3 brief, "CLI as the seam"; https://www.monitoring-plugins.org/doc/guidelines.html). A check has no matches:
@@ -59,6 +61,34 @@ KINDS = ("driver", "check")
 # period_s. Both mean seconds; the _s spelling wins when a file has both.
 KEY_ALIASES = {"timeout_s": "timeout", "period_s": "period", "act_timeout_s": "act_timeout"}
 _NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+@dataclass(frozen=True)
+class ConsoleSpec:
+    """A plugin's Command-tab console (docs/command-v1.md): the process the host starts per entity, run with
+    ``--entity <relative path> --device <id> --backend <backend>``, and which of its entities get the tab.
+
+    WHY declared beside the plugin and not a verb of it: a console is a long-lived process that holds the device and
+    owns the board's resend loop (docs/peps/0011), while the plugin's verbs are short, query-first runs. WHY ``backend``
+    has no default: driver_moteus' ``Servo`` has none either; driving real hardware must be a word in this file."""
+
+    command: tuple[str, ...]
+    entities: tuple[str, ...]
+    backend: str
+    # the page's pieces (docs/command-v1.md): the GUI beside the console (web/detail/command.js registers "servo"; a camera's
+    # viewer-style panel is the next) and the console's verb table (web/detail/verbs/<verbs>.js)
+    panel: str = "servo"
+    verbs: str = ""
+
+    def accepts(self, rel: str) -> bool:
+        """``rel`` (an entity's path under its device) matches one of ``entities``, segment by segment (``can/*``)."""
+
+        parts = rel.split("/") if rel else []
+        for pattern in self.entities:
+            wanted = pattern.split("/")
+            if len(wanted) == len(parts) and all(fnmatch.fnmatchcase(part, glob) for part, glob in zip(parts, wanted)):
+                return True
+        return False
 
 
 class PluginConfigError(ValueError):
@@ -242,6 +272,7 @@ class PluginSpec:
     pause_tail_s: float = 0.0
     pause_tail_dirs: tuple[str, ...] = ()
     pause_while_json: tuple["JsonPause", ...] = ()
+    console: ConsoleSpec | None = None
 
     def accepts(self, device: dict) -> bool:
         return self.enabled and self.kind == "driver" and any(match.accepts(device) for match in self.matches)
@@ -369,6 +400,7 @@ def load_plugin(path: Path) -> tuple[PluginSpec, list[str]]:
                                     f"reason = \"...\"}} with plain values, got {rule!r}")
         [glob_text] = _absolute_paths(path, "pause_while_json glob", [rule.get("glob")])
         json_rules.append(JsonPause(glob_text, tuple(rule["match"].items()), rule.get("reason", "")))
+    console = _console(path, data.get("console"), here, cwd)
     spec = PluginSpec(name=name, command=tuple(argv), cwd=cwd, file=path.resolve(), matches=matches,
                       enabled=data.get("enabled", True), replay=data.get("replay", False),
                       env={key: _expand(value, here) for key, value in env.items()},
@@ -376,8 +408,33 @@ def load_plugin(path: Path) -> tuple[PluginSpec, list[str]]:
                       diagnose_args=tuple(_expand(part, here) for part in diagnose_args), exclusive=exclusive, kind=kind,
                       attach=str(attach).strip(), pause_while=tuple(pause_while),
                       pause_tail_s=float(tail_s or 0.0), pause_tail_dirs=tuple(tail_dirs or ()), pause_while_json=tuple(json_rules),
-                      **numbers)
+                      console=console, **numbers)
     return spec, notes
+
+
+def _console(path: Path, table: Any, here: Path, cwd: Path) -> ConsoleSpec | None:
+    """The ``[console]`` table, checked; None when the plugin declares none. Raises PluginConfigError."""
+
+    if table is None:
+        return None
+    if not isinstance(table, dict) or set(table) - CONSOLE_KEYS:
+        raise PluginConfigError(f"{path.name}: console is a table of {sorted(CONSOLE_KEYS)}, got {table!r}")
+    command = table.get("command")
+    if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command):
+        raise PluginConfigError(f"{path.name}: console.command must be a non-empty argv list")
+    entities = table.get("entities")
+    if not isinstance(entities, list) or not entities or not all(isinstance(item, str) and item for item in entities):
+        raise PluginConfigError(f"{path.name}: console.entities must be a list of entity path globs (\"can/*\")")
+    backend = table.get("backend")
+    if backend not in CONSOLE_BACKENDS:
+        raise PluginConfigError(f"{path.name}: console.backend must be one of {CONSOLE_BACKENDS} (no default), got {backend!r}")
+    argv = [_expand(part, here) for part in command]
+    if "/" in argv[0] and not Path(argv[0]).is_absolute():
+        argv[0] = str((cwd / argv[0]).resolve())
+    panel, verbs = table.get("panel", "servo"), table.get("verbs", "")
+    if not isinstance(panel, str) or not _NAME.match(panel) or not isinstance(verbs, str) or (verbs and not _NAME.match(verbs)):
+        raise PluginConfigError(f"{path.name}: console.panel and console.verbs are names ([A-Za-z0-9_.-])")
+    return ConsoleSpec(tuple(argv), tuple(entities), backend, panel, verbs)
 
 
 def shown_path(path: str) -> str:

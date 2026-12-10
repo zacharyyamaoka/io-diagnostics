@@ -33,6 +33,7 @@ from io_diagnostics import entity_state
 from io_diagnostics.arrangements import ARRANGEMENTS_FILE, Arrangements
 from io_diagnostics.dashboards import DASHBOARDS_DIR, DashboardStore
 from io_diagnostics.live import LiveFeed
+from io_diagnostics.command import CommandConsoles
 from io_diagnostics.config_edit import ConfigEditor
 from io_diagnostics import expected as expected_module
 from io_diagnostics import history as history_module
@@ -893,6 +894,7 @@ class Host:
         # the Configuration tab: edit sessions, each setting's edit state, every write's Activity event (config_edit.py), and the
         # person's pins / order / folded folders (arrangements.py: beside settings.toml; memory only without one)
         self.config_editor = ConfigEditor(self, self.watch_grace_s)
+        self.commands = CommandConsoles(self)  # the Command tab's sessions and console processes (command.py, docs/command-v1.md)
         self.arrangements = Arrangements(Path(settings_file).parent / ARRANGEMENTS_FILE if settings_file else None)
         # the person's dashboards as files (dashboards.py), beside settings.toml; none without one (a host built by hand)
         self.dashboards = DashboardStore(Path(settings_file).parent / DASHBOARDS_DIR) if settings_file else None
@@ -2085,6 +2087,7 @@ class Host:
         self.followers.clear()
         for watch in list(self.watches.values()):
             self._watch_stop(watch)
+        self.commands.shutdown()  # WHY first among the processes: each console sends d stop on its way out
         if self._frames_owned and self._frames_dir is not None:
             shutil.rmtree(self._frames_dir, ignore_errors=True)
         self.runs.shutdown()
@@ -2161,6 +2164,7 @@ class Host:
             events += self.faults.events
             events += self.runs.events()  # RunStarted / RunEnded (docs/runs-v1.md section 5)
             events += self.config_editor.events  # every configuration write, accepted or not (config_edit.py)
+            events += self.commands.events  # Command sessions, sent lines and stops (command.py)
             events += self.plugin_events  # PluginReloaded: a driver's code changed and describe was read again
             # WHY not a check that did not run: "<check>: ok → unknown" about a row that was never judged is not a change in the entity
             idle = {key for key, status in self.stock_results.items() if not_run_module.is_not_run(status)}
@@ -2530,10 +2534,11 @@ class Host:
 
         out = {"badge": self._badge(path, view), "config": [], "watch": self.watch_json(None, ""), "streams": [], "tabs": [],
                "heard": {"received": None, "age_s": None}, "editable": False, "editing": self.config_editor.status(path),
-               "contract_page": None}
+               "contract_page": None, "command": {"supported": False}}
         if target is None:
             return out
         job, rel = target
+        out["command"] = self.commands.status_for(path, job, rel)
         describe_answer = self.describes.get(job.spec.name)
         cache = job.cache  # WHY no lock: this is the view's own copy
         heard = cache.heard(rel)

@@ -302,6 +302,7 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
               "unsaved": false, "edit": null}],
   "editable": true,
   "editing": {"active": false, "grace_s": 10.0, "board": ""},
+  "command": {"supported": true, "backend": "firmware_twin", "panel": "servo", "verbs": "moteus", "active": false, "grace_s": 1.0},
   "watch": {"supported": true, "state": "idle", "reason": "", "holders": [], "pid": null, "since": null, "grace_s": 10.0,
             "period_s": 0.1, "gates": ["port_free"]},
   "streams": [{"name": "color", "kind": "image", "title": "Color", "colormap": null, "bands": null, "preview_band": null,
@@ -321,6 +322,9 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   "composite": null
 }
 ```
+
+- `command` (additive, 2026-12-10, docs/command-v1.md): `{"supported": false}` unless the entity's plugin declares a `[console]` that
+  accepts it; then the page draws a Command tab, driven through `POST /api/v1/command` (open / line / stream / poll / stop / close).
 
 - `links` (additive, 2026-12-10, docs/peps/0008): for each name a contract page's Link panel shows (`"<to>:<name>"`, e.g. the servo's
   `joint:can11_hinge`), the row of that kind and name, nearest this one; `{}` when nothing resolves (the page then draws a label).
@@ -805,6 +809,14 @@ all N runs at once, runs of one `exclusive` group going one at a time in the lis
 [{...}, ...], "batch": {...}}`. Every refusal above applies; a leaf's own refusal (`Busy`, `ConfirmRequired`, ...) refuses the whole batch, and
 the plan itself can be refused `ChildLacksAction`, `ChildMissing` (`batch = "all"`), `NotBatchable`, `TooFew` or `NoSuchComposite`.
 `io-diagnostics act` runs a batch's dry run but never the real thing (`BatchFromPage`).
+
+## The Command tab: `POST /api/v1/command` (2026-12-10)
+
+Page-only like `/act`. `op` is `open` (with `confirm: true`; returns the session `token`), `line`, `stream` (a `d pos` the console
+process resends at `hz`), `poll` (the page's heartbeat: one second without one ends the session with a stop), `stop` (no token
+needed: a stop is never refused for want of a session) or `close`. A line is parsed by the host first and refused there when
+unknown, malformed or out of range. Everything else: [command-v1.md](command-v1.md); why the resend lives in the console
+process: [PEP 0011](peps/0011-the-command-tab-s-50-hz-resend-lives.md).
 
 ## Editing the expected setup: `POST /api/v1/expect`, `/forget`, `/retire`
 
