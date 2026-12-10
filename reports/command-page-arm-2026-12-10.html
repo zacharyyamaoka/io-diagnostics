@@ -1,0 +1,1306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arm Command Page</title>
+<!-- RobotDx · Command tab for a robot arm (a composite of moteus joints): 3 proposals, each a working in-page mock.
+     2026-12-10. Self-contained: three.js r128 from cdnjs is the only external file; no server, no network calls, no hardware. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/* Tokens: RobotDx's own (io_diagnostics/web/tokens.css names, skins/claude.css values), light and dark. */
+:root {
+  color-scheme: light;
+  --io-bg: #e9e6dc; --io-surface: #faf9f5; --io-surface-2: #f4f2eb; --io-surface-alt: #f5f3ec; --io-field: #ffffff; --io-popover: #ffffff;
+  --io-text: #3d3c37; --io-text-strong: #141413; --io-muted: #5f5d56; --io-faint: #6e6c64; --io-off: #828078; --io-icon: #85837b;
+  --io-border: #e0ddd2; --io-border-soft: #ebe9e1; --io-hover: #f1efe8; --io-selected: #e8e5db; --io-selected-line: #c5c1b4;
+  --io-accent: #c96442; --io-accent-text: #a8502f; --io-focus: #d97757;
+  --io-warn: #ad7019; --io-error: #c83e32; --io-stale: #827f75; --io-unknown: #7466b8; --io-on-status: #ffffff; --io-ok: #5e8c4a; --io-info: #3f6fa8; --io-shadow: #3d3929;
+  --arm-body: #b4b1a7; --arm-joint: #8f8c83; --grid-a: #c9c5b8; --grid-b: #dedbd0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --io-bg: #1f1e1d; --io-surface: #262624; --io-surface-2: #2b2a27; --io-surface-alt: #232321; --io-field: #1f1e1d; --io-popover: #30302e;
+    --io-text: #cfccc2; --io-text-strong: #f5f4ee; --io-muted: #aeaba2; --io-faint: #9d9a91; --io-off: #75726c; --io-icon: #9a978d;
+    --io-border: #3a3935; --io-border-soft: #31302d; --io-hover: #2f2e2b; --io-selected: #383733; --io-selected-line: #5a5852;
+    --io-accent: #d97757; --io-accent-text: #e39a7c; --io-focus: #d97757;
+    --io-warn: #e3a33a; --io-error: #e5594e; --io-stale: #9d9a90; --io-unknown: #a497e0; --io-on-status: #1f1e1d; --io-ok: #7fb069; --io-info: #78a6da; --io-shadow: #000000;
+    --arm-body: #8a877f; --arm-joint: #6c6a63; --grid-a: #45433f; --grid-b: #34332f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --io-bg: #1f1e1d; --io-surface: #262624; --io-surface-2: #2b2a27; --io-surface-alt: #232321; --io-field: #1f1e1d; --io-popover: #30302e;
+  --io-text: #cfccc2; --io-text-strong: #f5f4ee; --io-muted: #aeaba2; --io-faint: #9d9a91; --io-off: #75726c; --io-icon: #9a978d;
+  --io-border: #3a3935; --io-border-soft: #31302d; --io-hover: #2f2e2b; --io-selected: #383733; --io-selected-line: #5a5852;
+  --io-accent: #d97757; --io-accent-text: #e39a7c; --io-focus: #d97757;
+  --io-warn: #e3a33a; --io-error: #e5594e; --io-stale: #9d9a90; --io-unknown: #a497e0; --io-on-status: #1f1e1d; --io-ok: #7fb069; --io-info: #78a6da; --io-shadow: #000000;
+  --arm-body: #8a877f; --arm-joint: #6c6a63; --grid-a: #45433f; --grid-b: #34332f;
+}
+:root {
+  --io-font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Ubuntu, Inter, sans-serif;
+  --io-font-mono: "JetBrains Mono", "Ubuntu Mono", ui-monospace, monospace;
+  --io-font-display: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --io-radius: 8px; --io-radius-sm: 6px; --io-radius-lg: 12px;
+  --io-warn-text: color-mix(in srgb, var(--io-warn) 72%, var(--io-text-strong));
+  --io-error-text: color-mix(in srgb, var(--io-error) 72%, var(--io-text-strong));
+  --io-ok-text: color-mix(in srgb, var(--io-ok) 72%, var(--io-text-strong));
+  --io-info-text: color-mix(in srgb, var(--io-info) 72%, var(--io-text-strong));
+  --io-warn-soft: color-mix(in srgb, var(--io-warn) 15%, transparent);
+  --io-error-soft: color-mix(in srgb, var(--io-error) 16%, transparent);
+  --io-info-soft: color-mix(in srgb, var(--io-info) 16%, transparent);
+  --io-accent-soft: color-mix(in srgb, var(--io-accent) 16%, transparent);
+  --io-accent-line: color-mix(in srgb, var(--io-accent) 55%, transparent);
+  --io-control: color-mix(in srgb, var(--io-text) 7%, var(--io-surface));
+  --io-control-hover: color-mix(in srgb, var(--io-text) 12%, var(--io-surface));
+  --io-pressed: color-mix(in srgb, var(--io-text) 14%, var(--io-surface));
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--io-bg); color: var(--io-text); font: 13px/1.45 var(--io-font-ui); }
+code, .mono { font-family: var(--io-font-mono); font-size: 12px; }
+a { color: var(--io-accent-text); text-decoration: none; }
+.page { padding: 16px; display: flex; flex-direction: column; gap: 14px; max-width: 1680px; margin: 0 auto; }
+.card { background: var(--io-surface); border: 1px solid var(--io-border); border-radius: var(--io-radius); }
+h1 { font: 600 22px/1.2 var(--io-font-display); color: var(--io-text-strong); margin: 0 0 6px; }
+h2 { font: 600 15px/1.3 var(--io-font-display); color: var(--io-text-strong); margin: 0 0 6px; }
+.muted { color: var(--io-muted); } .faint { color: var(--io-faint); }
+
+/* ---- header ---- */
+.head { padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px 24px; }
+.head p { margin: 0 0 8px; }
+.verdict { font-size: 14px; color: var(--io-text-strong); }
+.verdict b { color: var(--io-accent-text); }
+.prior { background: var(--io-surface-2); border: 1px solid var(--io-border-soft); border-radius: var(--io-radius-sm); padding: 10px 12px; }
+.prior div { margin: 3px 0; } .prior b { color: var(--io-text-strong); }
+.rules { margin: 6px 0 0; padding-left: 18px; color: var(--io-muted); } .rules li { margin: 2px 0; }
+
+/* ---- the entity page frame ---- */
+.entity { overflow: hidden; }
+.ent-top { display: flex; align-items: center; gap: 10px; padding: 10px 14px 0; flex-wrap: wrap; }
+.ent-title { font: 600 17px var(--io-font-display); color: var(--io-text-strong); }
+.ent-id { font-family: var(--io-font-mono); font-size: 11.5px; color: var(--io-faint); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--io-ok); display: inline-block; }
+.etabs { display: flex; gap: 2px; padding: 8px 14px 0; border-bottom: 1px solid var(--io-border); overflow-x: auto; }
+.etab { padding: 6px 12px; border: 1px solid transparent; border-bottom: none; border-radius: var(--io-radius-sm) var(--io-radius-sm) 0 0; color: var(--io-faint); cursor: default; white-space: nowrap; }
+.etab.on { background: var(--io-surface-alt); border-color: var(--io-border); color: var(--io-text-strong); margin-bottom: -1px; font-weight: 600; }
+.ptabs { display: flex; gap: 8px; padding: 10px 14px; background: var(--io-surface-alt); border-bottom: 1px solid var(--io-border-soft); flex-wrap: wrap; }
+.ptab { flex: 1 1 240px; text-align: left; background: var(--io-control); border: 1px solid var(--io-border); border-radius: var(--io-radius); padding: 7px 10px; color: var(--io-text); cursor: pointer; font: inherit; }
+.ptab:hover { background: var(--io-control-hover); }
+.ptab[aria-selected="true"] { background: var(--io-surface); border-color: var(--io-accent-line); box-shadow: inset 0 -2px 0 var(--io-accent); }
+.ptab .t { font-weight: 600; color: var(--io-text-strong); } .ptab .d { color: var(--io-muted); font-size: 12px; margin-top: 2px; }
+.ptab .k { font-family: var(--io-font-mono); color: var(--io-accent-text); margin-right: 4px; }
+.prop { display: none; height: 660px; background: var(--io-surface-alt); }
+.prop.on { display: flex; }
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.grow { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.pane { background: var(--io-surface); border: 1px solid var(--io-border); border-radius: var(--io-radius); overflow: hidden; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pad { padding: 8px; }
+.pane-h { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--io-border-soft); background: var(--io-surface-2); font-weight: 600; color: var(--io-text-strong); font-size: 12px; min-height: 32px; }
+.pane-h .sp { flex: 1; }
+.pane-h .faint { font-weight: 400; }
+
+/* splitters: every boundary draggable, width remembered, double-click resets */
+.split { flex: 0 0 8px; position: relative; cursor: col-resize; touch-action: none; }
+.split.y { cursor: row-resize; }
+.split::after { content: ""; position: absolute; inset: 0 3px; border-radius: 2px; }
+.split.y::after { inset: 3px 0; }
+.split:hover::after, .split.drag::after { background: var(--io-accent-line); }
+
+/* ---- 3D viewport ---- */
+.viewport { user-select: none; position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--io-surface-alt); }
+.viewport canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; outline: none; }
+.hud { position: absolute; pointer-events: none; font-size: 12px; }
+.hud.tl { top: 8px; left: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hud.tr { top: 8px; right: 8px; text-align: right; color: var(--io-faint); max-width: 60%; }
+.hud.bl { bottom: 8px; left: 8px; font-family: var(--io-font-mono); color: var(--io-muted); background: color-mix(in srgb, var(--io-surface) 80%, transparent); padding: 3px 7px; border-radius: var(--io-radius-sm); }
+.hud.bc { bottom: 40px; left: 50%; transform: translateX(-50%); max-width: 86%; }
+.banner { padding: 5px 10px; border-radius: var(--io-radius-sm); background: var(--io-error-soft); color: var(--io-error-text); border: 1px solid color-mix(in srgb, var(--io-error) 40%, transparent); }
+.banner.okb { background: var(--io-accent-soft); color: var(--io-text-strong); border-color: var(--io-accent-line); }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font: 600 11px var(--io-font-mono); background: var(--io-control); border: 1px solid var(--io-border); color: var(--io-text); }
+.chip.hold { } .chip.moving { background: var(--io-info-soft); color: var(--io-info-text); border-color: color-mix(in srgb, var(--io-info) 40%, transparent); }
+.chip.off { color: var(--io-faint); } .chip.brake { background: var(--io-warn-soft); color: var(--io-warn-text); }
+.wplabel { position: absolute; font: 600 11px var(--io-font-mono); color: var(--io-text-strong); background: color-mix(in srgb, var(--io-surface) 85%, transparent); border: 1px solid var(--io-border); padding: 0 5px; border-radius: 4px; transform: translate(-50%, -150%); pointer-events: none; white-space: nowrap; }
+.no3d { position: absolute; inset: 0; display: grid; place-items: center; color: var(--io-faint); text-align: center; padding: 20px; }
+
+/* ---- terminal ---- */
+.term { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; background: var(--io-field); }
+.term .out { flex: 1 1 auto; overflow: auto; padding: 8px 10px; font: 12px/1.5 var(--io-font-mono); white-space: pre-wrap; word-break: break-word; }
+.term .ln { padding: 0 0 1px; }
+.term .echo { color: var(--io-text-strong); margin-top: 5px; }
+.term .echo .p { color: var(--io-accent-text); }
+.term .badge { display: inline-block; margin-left: 8px; padding: 0 5px; border-radius: 4px; font-size: 10.5px; background: var(--io-accent-soft); color: var(--io-accent-text); vertical-align: 1px; }
+.term .badge.s { background: var(--io-info-soft); color: var(--io-info-text); }
+.term .cnt { color: var(--io-faint); margin-left: 6px; }
+.term .ok { color: var(--io-text); } .term .done { color: var(--io-ok-text); }
+.term .map { color: var(--io-faint); }
+.term .warn { color: var(--io-warn-text); } .term .err { color: var(--io-error-text); }
+.term .data { color: var(--io-muted); }
+.term .hint { border-top: 1px solid var(--io-border-soft); padding: 4px 10px; font: 11.5px var(--io-font-mono); color: var(--io-faint); min-height: 24px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: var(--io-surface-2); }
+.term .hint .sig { color: var(--io-muted); margin-right: 6px; }
+.term .hint button { font: inherit; padding: 0 6px; border-radius: 4px; border: 1px solid var(--io-border); background: var(--io-control); color: var(--io-text); cursor: pointer; }
+.term .inrow { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--io-border); padding: 5px 10px; background: var(--io-field); position: relative; }
+.term .inrow .p { font: 600 12px var(--io-font-mono); color: var(--io-accent-text); }
+.term .inwrap { position: relative; flex: 1; }
+.term input:focus-visible { outline: none; }
+.term input { width: 100%; border: none; outline: none; background: transparent; color: var(--io-text-strong); font: 12.5px var(--io-font-mono); padding: 3px 0; position: relative; z-index: 1; }
+.term .ghost { position: absolute; left: 0; top: 0; padding: 3px 0; font: 12.5px var(--io-font-mono); color: transparent; white-space: pre; pointer-events: none; }
+.term .ghost span { color: var(--io-faint); }
+.term:focus-within .inrow { box-shadow: inset 0 2px 0 var(--io-focus); }
+
+/* ---- controls ---- */
+button.b, select.b { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: var(--io-radius-sm); border: 1px solid var(--io-border); background: var(--io-control); color: var(--io-text); cursor: pointer; }
+button.b:hover { background: var(--io-control-hover); }
+button.b.acc { border-color: var(--io-accent-line); color: var(--io-accent-text); }
+button.b.on { background: var(--io-pressed); color: var(--io-text-strong); border-color: var(--io-selected-line); }
+button.b.danger { background: var(--io-error); color: var(--io-on-status); border-color: var(--io-error); font-weight: 600; }
+button.b:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--io-focus); outline-offset: 1px; }
+.row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.strip { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 7px 10px; border-top: 1px solid var(--io-border-soft); background: var(--io-surface-2); }
+.lbl { color: var(--io-faint); font-size: 11.5px; }
+.pad3 { display: grid; grid-template-columns: repeat(3, 34px); gap: 3px; }
+.pad3 button { padding: 3px 0; font-family: var(--io-font-mono); font-size: 11.5px; }
+label.tg { display: inline-flex; gap: 5px; align-items: center; color: var(--io-muted); font-size: 12px; cursor: pointer; }
+
+/* pendant (B) */
+.jrows { overflow: auto; padding: 6px 10px; }
+.jrow { display: grid; grid-template-columns: 118px 28px minmax(80px, 1fr) 28px 74px; gap: 6px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--io-border-soft); }
+.jrow:last-child { border-bottom: 0; }
+.jname { font: 600 12px var(--io-font-mono); color: var(--io-text-strong); }
+.jname small { display: block; font-weight: 400; color: var(--io-faint); font-size: 10.5px; }
+.jrow .lim { grid-column: 3 / 4; display: flex; justify-content: space-between; font: 10.5px var(--io-font-mono); color: var(--io-faint); margin-top: -4px; }
+.track { position: relative; height: 26px; }
+.track .bar { position: absolute; left: 0; right: 0; top: 11px; height: 4px; border-radius: 2px; background: var(--io-pressed); }
+.track .near { position: absolute; top: 11px; height: 4px; background: var(--io-warn-soft); }
+.track .tgt { position: absolute; top: 4px; width: 2px; height: 18px; background: var(--io-accent); opacity: .0; transition: opacity .15s; }
+.track .tgt.show { opacity: 1; }
+.track input[type=range] { position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.track input[type=range]::-webkit-slider-runnable-track { height: 26px; background: transparent; }
+.track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 22px; margin-top: 2px; border-radius: 4px; background: var(--io-surface); border: 2px solid var(--io-text-strong); }
+.track input[type=range]::-moz-range-thumb { width: 12px; height: 20px; border-radius: 4px; background: var(--io-surface); border: 2px solid var(--io-text-strong); }
+.track.nearlim input[type=range]::-webkit-slider-thumb { border-color: var(--io-warn); }
+.jrow input.num { width: 74px; font: 12px var(--io-font-mono); padding: 3px 5px; border-radius: var(--io-radius-sm); border: 1px solid var(--io-border); background: var(--io-field); color: var(--io-text-strong); text-align: right; }
+.jog { padding: 3px 0 !important; font-weight: 700; font-family: var(--io-font-mono) !important; touch-action: none; user-select: none; }
+.modes { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* program (C) */
+.wplist { overflow: auto; flex: 1; }
+.wp { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; padding: 6px 10px; border-bottom: 1px solid var(--io-border-soft); }
+.wp:hover { background: var(--io-hover); }
+.wp .n { font: 600 12px var(--io-font-mono); color: var(--io-text-strong); }
+.wp .x { font: 11px var(--io-font-mono); color: var(--io-faint); grid-column: 1 / 2; }
+.wp .acts { grid-row: 1 / 3; grid-column: 2; display: flex; gap: 3px; align-items: center; }
+.wp .acts button { padding: 2px 6px; font-size: 11px; }
+.editor { display: flex; flex: 1 1 auto; min-height: 0; background: var(--io-field); font: 12.5px/20px var(--io-font-mono); }
+.gutter { flex: 0 0 44px; overflow: hidden; color: var(--io-faint); text-align: right; padding: 6px 4px 6px 0; border-right: 1px solid var(--io-border-soft); background: var(--io-surface-2); user-select: none; }
+.gutter div { height: 20px; position: relative; padding-right: 2px; }
+.gutter .m { position: absolute; left: 4px; top: 0; font-weight: 700; }
+.gutter .ok .m { color: var(--io-ok); } .gutter .err { background: var(--io-error-soft); } .gutter .err .m { color: var(--io-error); }
+.gutter .run { background: var(--io-info-soft); color: var(--io-text-strong); } .gutter .run .m { color: var(--io-info); }
+.gutter .note .m { color: var(--io-faint); }
+textarea.code { flex: 1; resize: none; border: 0; outline: none; padding: 6px 8px; background: transparent; color: var(--io-text-strong); font: inherit; white-space: pre; overflow: auto; tab-size: 2; }
+.lint { padding: 4px 10px; font: 11.5px var(--io-font-mono); color: var(--io-faint); border-top: 1px solid var(--io-border-soft); min-height: 24px; background: var(--io-surface-2); }
+.lint.bad { color: var(--io-error-text); background: var(--io-error-soft); }
+
+/* reference */
+.ref { padding: 14px 16px; }
+.ref table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.ref th { text-align: left; font-weight: 600; color: var(--io-muted); padding: 5px 8px; border-bottom: 1px solid var(--io-border); background: var(--io-surface-2); }
+.ref td { padding: 5px 8px; border-bottom: 1px solid var(--io-border-soft); vertical-align: top; }
+.ref td:first-child { font-family: var(--io-font-mono); color: var(--io-text-strong); white-space: nowrap; }
+.ref td.m { font-family: var(--io-font-mono); color: var(--io-faint); font-size: 11.5px; }
+.tablewrap { overflow-x: auto; }
+
+.corner { position: fixed; right: 12px; bottom: 12px; display: flex; gap: 2px; background: var(--io-popover); border: 1px solid var(--io-border); border-radius: 999px; padding: 2px; box-shadow: 0 4px 16px color-mix(in srgb, var(--io-shadow) 25%, transparent); z-index: 10; }
+.corner button { font: 11.5px var(--io-font-ui); border: 0; background: transparent; color: var(--io-muted); padding: 3px 9px; border-radius: 999px; cursor: pointer; }
+.corner button.on { background: var(--io-pressed); color: var(--io-text-strong); }
+
+@media (max-width: 900px) {
+  .head { grid-template-columns: 1fr; }
+  .prop.on { flex-direction: column; height: auto; }
+  .prop .split { display: none; }
+  .prop > .col, .prop > .pane, .prop .col > .pane { flex: 0 0 auto !important; width: 100% !important; }
+  .prop .viewport { min-height: 300px; height: 300px; flex: 0 0 300px; }
+  .prop .term .out { min-height: 200px; max-height: 260px; }
+  .prop .editor { min-height: 220px; }
+  .jrow { grid-template-columns: 96px 28px minmax(60px, 1fr) 28px 64px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <section class="card head">
+    <div>
+      <h1>Command tab for a robot arm: three proposals</h1>
+      <p class="verdict"><b>Recommendation: B, the teach pendant, as the Command tab every arm gets; add A's drag ball on top when the arm's plugin can do IK.</b>
+        B maps one to one onto what the arm is made of: one row per joint, one moteus board per row. That is everything RobotDx is allowed to know about a
+        composite (composition-v1: <i>"RobotDx never interprets what a composite is"</i>). The ball needs inverse kinematics (IK: tool position in, joint angles
+        out). IK belongs to the arm plugin (robot_reach), so A's ball shows up when the plugin offers it. C (program it) is worth building later. It is a recipe
+        editor that writes a <code>JointCommandSequence</code>, and it overlaps with Utilities and runs.</p>
+      <p><b>State and Config next to it.</b> <b>State</b> (read only) uses the same 3D view without handles. It draws the measured arm solid and the last
+        commanded target as a ghost. Under it is one row per joint: position in °, speed in °/s, torque in N·m and temperature. Each value carries a
+        <code>↳ CAN 13</code> link to that joint's own page (composition §5). <b>Config</b> (read and edit) follows tview's config tree, laid out across
+        the joints. It shows each board's settings side by side (<code>servopos.position_min/max</code>, <code>servo.max_velocity</code>, gains), so a
+        board that differs stands out. It also shows the arm's own limits from robot_joint_limits, each with its source. Edits are staged and shown as a
+        diff, then written the way tview's <code>conf write</code> does. Command never edits config: when a command hits a limit, its refusal names the
+        Config row that set the limit.</p>
+    </div>
+    <div>
+      <div class="prior">
+        <h2>Prior art</h2>
+        <div><b>tview (moteus):</b> a terminal (<code>d pos</code>, <code>d stop</code>, <code>conf set</code>) next to a live telemetry tree. Taken: the
+          typed line is the source of truth, and <code>raw &lt;joint&gt; d …</code> passes a line straight to one board.</div>
+        <div><b>UR PolyScope + URScript:</b> a Move tab with a ± jog per joint and a tool pad; <code>movej</code> / <code>movel</code> / <code>stopj</code>
+          in programs. Taken: the verbs, the split between joint moves and straight-line moves, and the speed slider.</div>
+        <div><b>RViz MoveIt Motion Planning:</b> drag a marker on the tool, see the IK result as a ghost, then execute. Taken: the ball, and a ghost that
+          turns red with a reason before anything moves.</div>
+      </div>
+      <h2 style="margin-top:12px">What the fake arm enforces</h2>
+      <ul class="rules">
+        <li><b>Refuses</b> a <code>movej</code> or <code>movel</code> that ends past a joint limit, below the table, out of reach, or behind the base. The
+          whole move is refused before it starts, as the five-bar's IK admit check does.</li>
+        <li><b>Clamps</b> a <code>jog</code> or <code>raw … d pos</code> at the joint limit (the board saturates the setpoint at
+          <code>servopos.position_min/max</code>: driver_moteus firmware.py:376). It also clamps any speed above <code>servo.max_velocity</code> = 180 °/s
+          (<code>prepare_command</code>).</li>
+        <li>Wrist limits are ±167.9°, the five-bar's <code>WRIST_COMMAND_LIMIT_RAD</code>. The arm is 5 joints with UR5e link lengths (425 / 392 mm). The
+          default speed is 25 % (the real-arm cap, Zach 2026-11-22). With drives off, a move is refused until <code>enable</code> (decided for the mock).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card entity">
+    <div class="ent-top">
+      <span class="dot" title="ok: all 5 children ok"></span>
+      <span class="ent-title">Robot 1 · arm</span>
+      <span class="ent-id">composite · kind arm · lab/robot-1/arm · 5 joints (CAN 11–15) · plugin state_arm</span>
+    </div>
+    <div class="etabs" role="tablist">
+      <span class="etab" title="Read only: see the note above">State</span>
+      <span class="etab" title="Read + edit: see the note above">Config</span>
+      <span class="etab" title="Not part of this mock">Log</span>
+      <span class="etab" title="Not part of this mock">Utilities</span>
+      <span class="etab on">Command</span>
+    </div>
+    <div class="ptabs" role="tablist" id="ptabs">
+      <button class="ptab" role="tab" data-p="A"><div class="t"><span class="k">A</span>Drag the tool</div>
+        <div class="d">Drag a ball in 3D; a ghost shows the IK answer. Fastest way to aim, but hides which joint is about to hit its limit.</div></button>
+      <button class="ptab" role="tab" data-p="B"><div class="t"><span class="k">B</span>Teach pendant</div>
+        <div class="d">A slider and ± jog per joint. Exact and one to one with the boards; aiming the tool in space is slow.</div></button>
+      <button class="ptab" role="tab" data-p="C"><div class="t"><span class="k">C</span>Program it</div>
+        <div class="d">Waypoints plus a script, checked dry before it moves. Repeatable and reviewable; slowest for a quick poke.</div></button>
+    </div>
+
+    <!-- A · Drag the tool -->
+    <div class="prop" data-p="A" id="propA">
+      <div class="col grow" style="padding:8px 0 8px 8px">
+        <div class="pane grow">
+          <div class="viewport" data-vp="A">
+            <div class="hud tl"><span class="chip" data-mode></span><span class="chip" data-speed></span></div>
+            <div class="hud tr">drag the ball: moves in the floor plane · <b>Shift</b>: up / down · <b>Esc</b> cancels<br>blue ghost: where the arm would go · red: refused, with the reason<br>drag elsewhere: orbit · right-drag: pan · wheel: zoom</div>
+            <div class="hud bc" data-banner></div>
+            <div class="hud bl" data-tcp></div>
+          </div>
+          <div class="strip">
+            <span class="lbl">nudge the tool</span>
+            <div class="pad3" id="padA">
+              <button class="b" data-d="dyaw=+">⟲</button><button class="b" data-d="dx=+">+X</button><button class="b" data-d="dz=+">+Z</button>
+              <button class="b" data-d="dy=+">+Y</button><button class="b" data-d="dx=-">−X</button><button class="b" data-d="dy=-">−Y</button>
+              <button class="b" data-d="dyaw=-">⟳</button><span></span><button class="b" data-d="dz=-">−Z</button>
+            </div>
+            <label class="lbl">step <select class="b" id="stepA"><option>1</option><option selected>10</option><option>50</option></select> mm or °</label>
+            <label class="tg"><input type="checkbox" id="followA"> follow while dragging</label>
+            <label class="tg"><input type="checkbox" id="shellA" checked> show reach</label>
+            <span class="sp" style="flex:1"></span>
+            <button class="b" data-cmd="movej ready">READY</button>
+            <button class="b danger" data-cmd="stop">Stop</button>
+          </div>
+        </div>
+      </div>
+      <div class="split" data-split="A1"></div>
+      <div class="col" style="padding:8px 8px 8px 0; flex:0 0 420px" data-pane="A1">
+        <div class="pane grow">
+          <div class="pane-h">Terminal <span class="faint">arm&gt; · URScript-style verbs, degrees and mm · <code>help</code></span></div>
+          <div class="term" data-term="A"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- B · Teach pendant -->
+    <div class="prop" data-p="B" id="propB">
+      <div class="col" style="padding:8px 0 8px 8px; flex:0 0 520px" data-pane="B1">
+        <div class="pane grow">
+          <div class="pane-h">Joints <span class="faint">· drag to preview, release to send · hold ± to jog</span></div>
+          <div class="strip" style="border-top:0;border-bottom:1px solid var(--io-border-soft)">
+            <div class="modes" id="modesB">
+              <button class="b" data-cmd="enable" data-m="hold">Enable</button>
+              <button class="b" data-cmd="disable" data-m="off">Disable</button>
+              <button class="b" data-cmd="brake" data-m="brake">Brake</button>
+              <button class="b danger" data-cmd="stop">Stop</button>
+            </div>
+            <label class="lbl">jog step <select class="b" id="stepB"><option>0.1</option><option>1</option><option selected>5</option><option>15</option></select> °</label>
+            <label class="lbl">speed <input type="range" id="speedB" min="1" max="100" value="25" style="width:90px;vertical-align:middle"> <span id="speedBv" class="mono">25 %</span></label>
+          </div>
+          <div class="jrows grow" id="jrowsB"></div>
+          <div class="strip"><button class="b" data-cmd="movej ready">Go to READY</button><button class="b" data-cmd="get joints">Read joints</button><button class="b" data-cmd="get tcp">Read tool pose</button></div>
+        </div>
+      </div>
+      <div class="split" data-split="B1"></div>
+      <div class="col grow" style="padding:8px 8px 8px 0">
+        <div class="pane grow" style="flex:1 1 50%" data-pane="B2">
+          <div class="viewport" data-vp="B">
+            <div class="hud tl"><span class="chip" data-mode></span><span class="chip" data-speed></span></div>
+            <div class="hud tr">amber joint: within 10° of its limit<br>blue ghost: the slider's target · red: it would be refused</div>
+            <div class="hud bl" data-tcp></div>
+          </div>
+        </div>
+        <div class="split y" data-split="B2"></div>
+        <div class="pane grow" style="flex:1 1 50%">
+          <div class="pane-h">Terminal <span class="faint">arm&gt; · every button echoes its line here</span></div>
+          <div class="term" data-term="B"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- C · Program it -->
+    <div class="prop" data-p="C" id="propC">
+      <div class="col" style="padding:8px 0 8px 8px; flex:0 0 250px" data-pane="C1">
+        <div class="pane grow">
+          <div class="pane-h">Waypoints <span class="sp"></span><button class="b acc" id="captureC" style="padding:2px 8px">+ Capture here</button></div>
+          <div class="wplist" id="wplistC"></div>
+          <div class="strip"><span class="lbl">hover: ghost · <b>Go</b>: movej · <b>+</b>: add to the script</span></div>
+        </div>
+      </div>
+      <div class="split" data-split="C1"></div>
+      <div class="col grow" style="padding:8px 0">
+        <div class="pane grow">
+          <div class="viewport" data-vp="C">
+            <div class="hud tl"><span class="chip" data-mode></span><span class="chip" data-speed></span></div>
+            <div class="hud tr">accent line: the script's tool path (dry run)<br>labels: waypoints · hover a waypoint: its ghost</div>
+            <div class="hud bl" data-tcp></div>
+          </div>
+        </div>
+      </div>
+      <div class="split" data-split="C2"></div>
+      <div class="col" style="padding:8px 8px 8px 0; flex:0 0 440px" data-pane="C2">
+        <div class="pane" style="flex:1 1 55%" data-pane="C3">
+          <div class="pane-h" style="flex-wrap:wrap">Script<span class="sp"></span>
+            <button class="b acc" id="runC" title="Ctrl+Enter">▶ Run</button><button class="b" id="stepC">Step</button><button class="b" id="compileC" title="show the JointCommandSequence it becomes">Compile</button><button class="b danger" id="stopC">Stop</button></div>
+          <div class="editor"><div class="gutter" id="gutterC"></div><textarea class="code" id="codeC" spellcheck="false"></textarea></div>
+          <div class="lint" id="lintC"></div>
+        </div>
+        <div class="split y" data-split="C3"></div>
+        <div class="pane grow" style="flex:1 1 45%">
+          <div class="pane-h">Terminal <span class="faint">arm&gt; · the script's lines run here too</span></div>
+          <div class="term" data-term="C"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card ref">
+    <h2>The command language (one language for all three)</h2>
+    <p class="muted" style="margin:0 0 8px">URScript's verbs (<code>movej</code>, <code>movel</code>, <code>stop</code>), because that is what an arm
+      programmer already types. Units follow RobotDx (degrees, mm, °/s) instead of URScript's radians and metres. Each line becomes a robot_msgs call
+      (in SI), printed under the reply as <code>→ …</code>. <code>raw</code> is the escape hatch to one board in tview's own syntax.</p>
+    <div class="tablewrap"><table id="refTable"><thead><tr><th>Syntax</th><th>What it does</th><th>Becomes (robot_msgs, SI)</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</div>
+
+<div class="corner" id="themeCorner" title="Theme"><button data-t="auto">Auto</button><button data-t="light">Light</button><button data-t="dark">Dark</button></div>
+
+<script>
+'use strict';
+// ───────────────────────────── small helpers ─────────────────────────────
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('robotdx.armcmd.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('robotdx.armcmd.' + k, JSON.stringify(v)); } catch (e) { /* private window: fine */ } },
+};
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const wrap = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return a === -180 ? 180 : a; };
+const f1 = v => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
+const deg = v => f1(v) + '°';
+const rad = v => (v * D2R).toFixed(4);
+const mm = m => Math.round(m * 1000);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ───────────────────────────── the arm: joints, limits, kinematics ─────────────────────────────
+// WHY 5 joints with UR5e link lengths: a stick arm whose IK is exact and short enough to read; the limits are real ones
+// (wrist ±167.9° = the five-bar's WRIST_COMMAND_LIMIT_RAD 2.9295, robot_joint_limits examples/bam_fivebar.py).
+const JOINTS = [
+  { name: 'shoulder_pan', alias: ['j1', 'pan'], min: -170, max: 170, can: 11, effort: 150 },
+  { name: 'shoulder_lift', alias: ['j2', 'lift'], min: 0, max: 180, can: 12, effort: 150 },
+  { name: 'elbow', alias: ['j3'], min: -165, max: 0, can: 13, effort: 150 },
+  { name: 'wrist_pitch', alias: ['j4', 'pitch'], min: -167.9, max: 167.9, can: 14, effort: 28 },
+  { name: 'wrist_roll', alias: ['j5', 'roll'], min: -167.9, max: 167.9, can: 15, effort: 28 },
+];
+const JN = JOINTS.map(j => j.name);
+const K = { H: 0.1625, L1: 0.425, L2: 0.3922, L3: 0.18 };
+const VMAX = 180;    // °/s: servo.max_velocity (0.5 rev/s at the output); UR5e's rated joint speed
+const LMAX = 1000;   // mm/s: UR5e's tool speed limit
+const READY = [0, 75, -115, -50, 0];
+
+function fk(q) {
+  const [p, l, e, w, r] = q.map(v => v * D2R);
+  const a1 = l, a2 = l + e, a3 = l + e + w;
+  const rz = [[0, 0], [0, K.H]];
+  let R = 0, Z = K.H;
+  R += K.L1 * Math.cos(a1); Z += K.L1 * Math.sin(a1); rz.push([R, Z]);
+  R += K.L2 * Math.cos(a2); Z += K.L2 * Math.sin(a2); rz.push([R, Z]);
+  R += K.L3 * Math.cos(a3); Z += K.L3 * Math.sin(a3); rz.push([R, Z]);
+  const c = Math.cos(p), s = Math.sin(p);
+  const pts = rz.map(([R, Z]) => [R * c, R * s, Z]);
+  return { pts, tip: pts[4], pitch: a3 * R2D, yaw: wrap((p + r) * R2D) };
+}
+// IK with the tool pointing straight down (elbow up): the arm plugin's job on the real page (robot_reach).
+function ik(x, y, z, yaw) {
+  const rr = Math.hypot(x, y);
+  if (rr < 0.06) return { err: `too close to the base axis (${mm(rr)} mm out): the tool cannot point down there` };
+  const p = Math.atan2(y, x);
+  const dx = rr, dz = z + K.L3 - K.H, D = Math.hypot(dx, dz), reach = K.L1 + K.L2;
+  if (D > reach) {
+    // the nearest reachable pose along the same direction, so the red ghost points where the person aimed
+    const k = reach * 0.995 / D, near = ik(dx * k * Math.cos(p), dx * k * Math.sin(p), dz * k + K.H - K.L3, yaw);
+    return { err: `out of reach: the wrist would be ${mm(D)} mm from the shoulder; the arm reaches ${mm(reach)} mm`, q: near.q };
+  }
+  if (D < Math.abs(K.L1 - K.L2) + 0.02) return { err: 'too close to the shoulder: the elbow cannot fold that far' };
+  const cE = (D * D - K.L1 * K.L1 - K.L2 * K.L2) / (2 * K.L1 * K.L2);
+  const eAbs = Math.acos(Math.max(-1, Math.min(1, cE)));
+  const l = Math.atan2(dz, dx) + Math.atan2(K.L2 * Math.sin(eAbs), K.L1 + K.L2 * Math.cos(eAbs));
+  const e = -eAbs, w = -Math.PI / 2 - l - e;
+  const q = [p, l, e, w, 0].map(v => v * R2D);
+  q[4] = wrap(yaw - q[0]);
+  return { q };
+}
+function violations(q) {
+  const out = [];
+  JOINTS.forEach((j, i) => {
+    if (q[i] < j.min - 1e-6) out.push(`${j.name} ${deg(q[i])} is past its ${deg(j.min)} limit`);
+    if (q[i] > j.max + 1e-6) out.push(`${j.name} ${deg(q[i])} is past its ${deg(j.max)} limit`);
+  });
+  if (out.length && q[0] !== undefined && (q[0] > JOINTS[0].max || q[0] < JOINTS[0].min)) out.push('(behind the base: shoulder_pan cannot turn that far)');
+  return out;
+}
+function tableHit(q) {
+  const f = fk(q), names = ['elbow', 'wrist', 'tool'];
+  let worst = null;
+  f.pts.slice(2).forEach((p, i) => { if (p[2] < 0 && (!worst || p[2] < worst.z)) worst = { z: p[2], n: names[i] }; });
+  return worst ? `the ${worst.n} would be ${mm(-worst.z)} mm below the table (z < 0)` : null;
+}
+function ikChecked(x, y, z, yaw) {
+  const r = ik(x, y, z, yaw);
+  if (r.err) return r;
+  const v = violations(r.q); if (v.length) return { err: v.join('; '), q: r.q };
+  const t = tableHit(r.q); if (t) return { err: t, q: r.q };
+  return r;
+}
+
+// ───────────────────────────── the command language ─────────────────────────────
+const CMDS = {
+  movej: { sig: 'movej <5 angles °> | <joint>=<°> … | <waypoint>  [v=<°/s>]', what: 'Move every joint together to a target; they all arrive at once (joint space).', to: 'at_once(move_to(joint, rad, max_vel, max_effort), …)' },
+  movel: { sig: 'movel x= y= z= [yaw=] | dx= dy= dz= dyaw=  (mm, °)  [v=<mm/s>]', what: 'Move the tool in a straight line, pointing down. IK by the arm plugin; the whole line is checked first.', to: 'robot_reach IK on Pose.from_xyz_rpy(…) → follow(JointTrajectory)' },
+  jog: { sig: 'jog <joint> <±°>  [v=<°/s>]', what: 'Nudge one joint. Stops at its limit (clamped, like the board).', to: 'verbs.jog(hw, joint, delta_rad, speed=rad_s)' },
+  speed: { sig: 'speed <1–100 %>', what: 'Scale the default speeds (the pendant slider). Real arm: about 25 %.', to: 'host-side scale; nothing is sent to the boards' },
+  enable: { sig: 'enable', what: 'Drives on, holding where the arm is.', to: 'verbs.enable(hw)' },
+  disable: { sig: 'disable', what: 'Drives off (moteus stop; also clears a fault). A real arm falls under gravity.', to: 'verbs.disable(hw)' },
+  brake: { sig: 'brake', what: 'Windings shorted: passive damping, no holding.', to: 'verbs.brake(hw)' },
+  stop: { sig: 'stop', what: 'Stop now and hold where it is; drops anything queued (URScript stopj).', to: 'hold(joint, max_effort) for every joint' },
+  get: { sig: 'get joints | tcp | limits', what: 'Read the measured joints, the tool pose, or the limits.', to: 'hw.read() → JointState; FK → Pose' },
+  wp: { sig: 'wp save <name> | go <name> | del <name> | list', what: 'Named joint poses (waypoints). READY comes from the arm plugin.', to: 'a stored JointState; go = movej' },
+  wait: { sig: 'wait <s>', what: 'Wait, holding the last command (for scripts).', to: 'wait(seconds)' },
+  raw: { sig: 'raw <joint> d pos <rev> [<rev/s> <N·m>] | d stop | d brake', what: "tview's own line to one board. Skips the arm's checks; the board still clamps.", to: 'driver_moteus · CAN <id> · the same line' },
+  help: { sig: 'help [command]', what: 'This list.', to: '–' },
+  history: { sig: 'history', what: 'The last 20 lines typed (↑ / ↓ walk them).', to: '–' },
+  clear: { sig: 'clear', what: 'Clear this terminal.', to: '–' },
+};
+const resolveJoint = tok => { const t = String(tok || '').toLowerCase(); return JOINTS.findIndex(j => j.name === t || j.alias.includes(t)); };
+const num = tok => { if (tok == null) return NaN; const s = String(tok).trim().replace(/(°|deg|mm\/s|mm|%|s)$/i, ''); return s === '' ? NaN : Number(s); };
+function kvParse(tokens) {
+  const pos = [], kv = {};
+  for (const t of tokens) { const m = t.match(/^([a-z_0-9]+)=(.*)$/i); if (m) kv[m[1].toLowerCase()] = m[2]; else pos.push(t); }
+  return { pos, kv };
+}
+
+// exec: one line against a plan state S = {q (where the arm will be once its queue is done), mode, speed, wps, off}.
+// live=false is a dry run (the script lint, the path preview); it never touches the arm.
+function exec(line, S, live) {
+  const R = { ok: true, out: [], map: null, motion: null, cmd: '' };
+  const say = (cls, text) => R.out.push([cls, text]);
+  const fail = text => { R.ok = false; say('err', text); return R; };
+  const toks = line.trim().split(/\s+/), cmd = (toks[0] || '').toLowerCase(), args = toks.slice(1);
+  R.cmd = cmd;
+  const drivesOff = () => {
+    if (S.mode === 'off') return 'drives are off (disable): type enable first';
+    if (S.mode === 'brake') return 'brake is on: type enable first';
+    const k = S.off.findIndex(Boolean); if (k >= 0) return `${JN[k]} is off (raw d stop): type enable first`;
+    return null;
+  };
+  const speedArg = (raw, max, unit) => {
+    if (raw == null) return max * S.speed / 100;
+    const v = num(raw);
+    if (!(v > 0)) { fail(`refused: v=${raw} is not a positive speed in ${unit}`); return null; }
+    if (v > max) { say('warn', `clamped: v=${v} → ${max} ${unit}` + (unit === '°/s' ? ' (servo.max_velocity: the board caps a command\'s velocity limit, driver_moteus firmware.py prepare_command)' : ' (the arm\'s tool speed limit)')); return max; }
+    return v;
+  };
+  switch (cmd) {
+    case '': return R;
+    case 'help': {
+      if (args[0] && CMDS[args[0]]) { const c = CMDS[args[0]]; say('data', c.sig + '\n  ' + c.what + '\n  → ' + c.to); return R; }
+      say('data', Object.entries(CMDS).map(([k, c]) => c.sig.padEnd(58) + '  ' + c.what.split('.')[0]).join('\n'));
+      say('data', 'joints: ' + JOINTS.map(j => `${j.name} (${j.alias[0]}, CAN ${j.can})`).join(' · '));
+      return R;
+    }
+    case 'movej': {
+      const off = drivesOff(); if (off) return fail('refused: ' + off);
+      const { pos, kv } = kvParse(args);
+      let target = [...S.q];
+      if (pos.length === 1 && S.wps[pos[0]]) target = [...S.wps[pos[0]]];
+      else if (pos.length === 1 && isNaN(num(pos[0]))) return fail(`refused: no waypoint named "${pos[0]}" (wp list)`);
+      else if (pos.length === 5) { target = pos.map(num); if (target.some(isNaN)) return fail('refused: movej angles are numbers in degrees'); }
+      else if (pos.length) return fail(`refused: movej takes 5 angles in degrees (got ${pos.length}), joint=angle pairs, or a waypoint name`);
+      const named = Object.keys(kv).filter(k => k !== 'v');
+      for (const k of named) {
+        const i = resolveJoint(k); if (i < 0) return fail(`refused: no joint "${k}" (joints: ${JN.join(', ')})`);
+        const n = num(kv[k]); if (isNaN(n)) return fail(`refused: ${k}=${kv[k]} is not an angle in degrees`);
+        target[i] = n;
+      }
+      if (!pos.length && !named.length) return fail('refused: movej needs a target: ' + CMDS.movej.sig);
+      const bad = violations(target);
+      if (bad.length) return fail('refused: ' + bad.join('; ') + '. A move that ends past a limit is refused whole (limit set in Config › ' + JN[target.findIndex((t, i) => t < JOINTS[i].min - 1e-6 || t > JOINTS[i].max + 1e-6)] + ').');
+      const tb = tableHit(target); if (tb) return fail('refused: ' + tb);
+      const v = speedArg(kv.v, VMAX, '°/s'); if (v == null) return R;
+      const dq = target.map((t, i) => Math.abs(t - S.q[i])), big = Math.max(...dq);
+      const dur = Math.max(0.15, Math.PI / 2 * big / v);
+      const moved = target.map((t, i) => [t, i]).filter(([, i]) => dq[i] > 1e-6);
+      const parts = moved.map(([t, i]) => `move_to("${JN[i]}", ${rad(t)}, ${rad(dq[i] / dur * Math.PI / 2)}, ${JOINTS[i].effort})`);
+      R.map = parts.length ? `at_once(${parts.slice(0, 2).join(', ')}${parts.length > 2 ? `, … ${parts.length - 2} more` : ''})` : 'nothing to do: already there';
+      R.motion = { kind: 'j', from: [...S.q], to: target, dur, label: 'movej' };
+      if (parts.length) R.step = `at_once(\n      ${parts.join(',\n      ')})`;
+      say('ok', big < 0.05 ? 'already there' : `moving ${moved.length} joint${moved.length > 1 ? 's' : ''} · ${dur.toFixed(1)} s at up to ${v.toFixed(0)}°/s`);
+      S.q = target; return R;
+    }
+    case 'movel': {
+      const off = drivesOff(); if (off) return fail('refused: ' + off);
+      const { pos, kv } = kvParse(args);
+      if (pos.length) return fail('refused: movel takes key=value pairs: ' + CMDS.movel.sig);
+      const f = fk(S.q);
+      if (Math.abs(f.pitch + 90) > 1) return fail(`refused: the tool points ${f.pitch.toFixed(0)}°, not straight down; movel keeps it pointing down. movej to such a pose first (e.g. movej ready).`);
+      const a = [...f.tip], b = [...a]; const ya = f.yaw; let yb = ya; let any = false;
+      for (const [k, v] of Object.entries(kv)) {
+        if (k === 'v') continue;
+        const n = num(v); if (isNaN(n)) return fail(`refused: ${k}=${v} is not a number`);
+        const ax = { x: 0, y: 1, z: 2 }, dax = { dx: 0, dy: 1, dz: 2 };
+        if (k in ax) b[ax[k]] = n / 1000; else if (k in dax) b[dax[k]] += n / 1000;
+        else if (k === 'yaw') yb = n; else if (k === 'dyaw') yb = ya + n;
+        else return fail(`refused: movel does not know ${k}= (${CMDS.movel.sig})`);
+        any = true;
+      }
+      if (!any) return fail('refused: movel needs a target: ' + CMDS.movel.sig);
+      const dyaw = yb - ya, N = 48; let prev = S.q, qEnd = null;
+      const end = ikChecked(b[0], b[1], b[2], yb); if (end.err) return fail('refused: the target: ' + end.err);
+      for (let s = 1; s <= N; s++) {
+        const u = s / N, p = a.map((v, i) => v + (b[i] - v) * u);
+        const r = ikChecked(p[0], p[1], p[2], ya + dyaw * u);
+        if (r.err) return fail(`refused: ${s === N ? 'the target: ' : `the line leaves the workspace ${Math.round(u * 100)} % of the way: `}${r.err}`);
+        if (r.q.some((v, i) => Math.abs(v - prev[i]) > 25)) return fail('refused: the line passes too close to the base axis (shoulder_pan would flip); go around it with two movel');
+        prev = r.q; qEnd = r.q;
+      }
+      const v = speedArg(kv.v, LMAX, 'mm/s'); if (v == null) return R;
+      const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const dur = Math.max(0.15, Math.PI / 2 * dist * 1000 / v, Math.PI / 2 * Math.abs(dyaw) / (VMAX * S.speed / 100));
+      R.motion = { kind: 'l', a, b, ya, yb, dur, to: qEnd, label: 'movel' };
+      R.step = `follow(JointTrajectory(<${N} IK samples over ${dur.toFixed(2)} s to Pose.from_xyz_rpy(${b.map(x => x.toFixed(3)).join(', ')}, 3.1416, 0, ${rad(wrap(yb))})>))`;
+      R.map = `robot_reach IK on Pose.from_xyz_rpy(${b.map(x => x.toFixed(3)).join(', ')}, 3.1416, 0, ${rad(wrap(yb))}) → follow(JointTrajectory, ${N} samples)`;
+      say('ok', `straight line ${mm(dist)} mm${Math.abs(dyaw) > 0.05 ? `, turn ${f1(dyaw)}°` : ''} · ${dur.toFixed(1)} s at ${v.toFixed(0)} mm/s`);
+      S.q = qEnd; return R;
+    }
+    case 'jog': {
+      const off = drivesOff(); if (off) return fail('refused: ' + off);
+      const i = resolveJoint(args[0]); if (i < 0) return fail(`refused: no joint "${args[0] || ''}" (joints: ${JN.join(', ')})`);
+      const d = num(args[1]); if (isNaN(d)) return fail('refused: jog needs a signed angle, e.g. jog elbow +5');
+      const { kv } = kvParse(args.slice(2)); const j = JOINTS[i];
+      let t = S.q[i] + d, side = null;
+      if (t > j.max) { t = j.max; side = 'max'; } if (t < j.min) { t = j.min; side = 'min'; }
+      if (side && Math.abs(t - S.q[i]) < 1e-6) { say('warn', `${j.name} is at its ${deg(t)} limit already: did not move (jog the other way)`); R.map = `verbs.jog(hw, "${j.name}", 0.0, …) — nothing to send`; return R; }
+      if (side) say('warn', `clamped: ${j.name} stops at ${deg(t)}, its limit (the board saturates the setpoint at servopos.position_${side}, driver_moteus firmware.py:376; Config › ${j.name})`);
+      const target = [...S.q]; target[i] = t;
+      const tb = tableHit(target); if (tb) return fail('refused: ' + tb);
+      const v = speedArg(kv.v, VMAX, '°/s'); if (v == null) return R;
+      const dur = Math.max(0.08, Math.PI / 2 * Math.abs(t - S.q[i]) / v);
+      R.map = `verbs.jog(hw, "${j.name}", ${rad(t - S.q[i])}, speed=${rad(v)})`;
+      R.step = `move_to("${j.name}", ${rad(t)}, ${rad(v)}, ${j.effort})`;
+      R.motion = { kind: 'j', from: [...S.q], to: target, dur, label: 'jog' };
+      say('ok', `${j.name} ${deg(S.q[i])} → ${deg(t)}`);
+      S.q = target; return R;
+    }
+    case 'speed': {
+      if (!args.length) { say('ok', `speed ${S.speed} %: movej ${(VMAX * S.speed / 100).toFixed(0)}°/s, movel ${(LMAX * S.speed / 100).toFixed(0)} mm/s`); return R; }
+      let n = num(args[0]); if (isNaN(n)) return fail('refused: speed takes a percentage, 1–100');
+      if (n > 100 || n < 1) { const c = Math.min(100, Math.max(1, n)); say('warn', `clamped: speed ${n} → ${c} %`); n = c; }
+      S.speed = Math.round(n * 10) / 10;
+      say('ok', `speed ${S.speed} %: movej ${(VMAX * S.speed / 100).toFixed(0)}°/s, movel ${(LMAX * S.speed / 100).toFixed(0)} mm/s` + (S.speed > 25 ? ' · note: the real arm runs at about 25 % (Zach, 2026-11-22)' : ''));
+      R.map = 'host-side speed scale (not sent to the boards)'; return R;
+    }
+    case 'enable': S.mode = 'hold'; S.off = S.off.map(() => false); R.map = 'verbs.enable(hw)  # ServoCommand mode=position at the measured position'; say('ok', 'drives on: holding where it is'); return R;
+    case 'disable': S.mode = 'off'; R.map = 'verbs.disable(hw)  # ServoCommand mode=stop'; say('ok', 'drives off (moteus stop; also clears a fault)'); say('warn', 'on the real arm a limp arm falls under gravity; brake slows the fall'); return R;
+    case 'brake': S.mode = 'brake'; R.map = 'verbs.brake(hw)  # ServoCommand mode=brake'; say('ok', 'brake: windings shorted, the arm is damped but not held'); return R;
+    case 'stop': R.map = JN.map(n => `hold("${n}", …)`).slice(0, 2).join(', ') + ', … for every joint'; say('ok', S.mode === 'hold' ? 'stopped: holding where it is' : 'nothing moving'); return R;
+    case 'get': {
+      const what = (args[0] || '').toLowerCase();
+      if (what === 'joints') {
+        say('data', JOINTS.map((j, i) => `${j.name.padEnd(14)} ${deg(S.q[i]).padStart(8)}   limits ${deg(j.min)} … ${deg(j.max)}   CAN ${j.can}`).join('\n'));
+        R.map = `JointState(name=(${JN.map(n => `"${n}"`).slice(0, 2).join(', ')}, …), position=[${S.q.map(rad).join(', ')}])`; return R;
+      }
+      if (what === 'tcp') {
+        const f = fk(S.q); say('data', `tool  x ${mm(f.tip[0])} mm  y ${mm(f.tip[1])} mm  z ${mm(f.tip[2])} mm  ·  yaw ${deg(f.yaw)}  pitch ${deg(f.pitch)}`);
+        R.map = `Pose.from_xyz_rpy(${f.tip.map(v => v.toFixed(3)).join(', ')}, …)`; return R;
+      }
+      if (what === 'limits') { say('data', JOINTS.map(j => `${j.name.padEnd(14)} ${deg(j.min)} … ${deg(j.max)}   max ${VMAX}°/s   effort ${j.effort} N·m`).join('\n')); return R; }
+      return fail('refused: get joints | tcp | limits');
+    }
+    case 'wp': {
+      const sub = (args[0] || '').toLowerCase(), name = args[1];
+      if (sub === 'list' || !sub) { say('data', Object.entries(S.wps).map(([n, q]) => `${n.padEnd(10)} [${q.map(f1).join(', ')}]`).join('\n') || '(no waypoints)'); return R; }
+      if (!name) return fail('refused: ' + CMDS.wp.sig);
+      if (sub === 'save') {
+        if (!/^[a-z][\w-]{0,15}$/i.test(name)) return fail('refused: a waypoint name is a word (letters, digits, - and _)');
+        if (name === 'ready') return fail('refused: ready is the arm plugin\'s READY pose; pick another name');
+        S.wps[name] = [...S.q]; say('ok', `saved ${name} = [${S.q.map(f1).join(', ')}]°`); R.map = `JointState(position=[${S.q.map(rad).join(', ')}])`; R.wpChanged = true; return R;
+      }
+      if (sub === 'del') {
+        if (name === 'ready') return fail('refused: ready belongs to the arm plugin');
+        if (!S.wps[name]) return fail(`refused: no waypoint named "${name}"`);
+        delete S.wps[name]; say('ok', `deleted ${name}`); R.wpChanged = true; return R;
+      }
+      if (sub === 'go') { const r = exec('movej ' + name, S, live); r.map = r.map && ('movej ' + name + ' → ' + r.map); return r; }
+      return fail('refused: ' + CMDS.wp.sig);
+    }
+    case 'wait': {
+      const n = num(args[0]); if (!(n >= 0)) return fail('refused: wait takes seconds, e.g. wait 0.5');
+      R.motion = { kind: 'wait', dur: n, label: 'wait' }; R.map = `wait(${n})`; say('ok', `waiting ${n} s`); return R;
+    }
+    case 'raw': {
+      const i = resolveJoint(args[0]); if (i < 0) return fail(`refused: raw needs a joint first (joints: ${JN.join(', ')})`);
+      const j = JOINTS[i], rest = args.slice(1).join(' ').toLowerCase();
+      R.map = `driver_moteus · CAN ${j.can} · ${args.slice(1).join(' ')}`;
+      if (rest === 'd stop') { S.off[i] = true; say('ok', 'OK'); say('warn', `${j.name} is off; the arm refuses moves until enable`); return R; }
+      if (rest === 'd brake') { S.off[i] = true; say('ok', 'OK'); return R; }
+      const m = rest.match(/^d pos (\S+)(?: (\S+))?(?: (\S+))?$/);
+      if (!m) return fail(`refused: raw ${j.name} d pos <rev> [<rev/s> <N·m>] | d stop | d brake  (tview syntax, output revolutions)`);
+      if (m[1] === 'nan') return fail('refused: velocity mode (d pos nan …) is not in this mock');
+      const rev = Number(m[1]); if (isNaN(rev)) return fail('refused: d pos takes a position in revolutions');
+      let t = rev * 360;
+      say('warn', 'raw goes straight to the board: the arm\'s own checks (table, reach) are skipped');
+      if (t > j.max) { say('warn', `board: setpoint ${deg(t)} saturated at servopos.position_max ${deg(j.max)} (firmware.py:376)`); t = j.max; }
+      if (t < j.min) { say('warn', `board: setpoint ${deg(t)} saturated at servopos.position_min ${deg(j.min)} (firmware.py:376)`); t = j.min; }
+      let vrev = m[2] == null || m[2] === 'nan' ? VMAX * S.speed / 100 / 360 : Number(m[2]);
+      if (vrev * 360 > VMAX) { say('warn', `board: velocity ${vrev} rev/s capped at servo.max_velocity ${VMAX / 360} rev/s`); vrev = VMAX / 360; }
+      S.off[i] = false;
+      const target = [...S.q]; target[i] = t;
+      const dur = Math.max(0.1, Math.PI / 2 * Math.abs(t - S.q[i]) / Math.max(1, vrev * 360));
+      R.motion = { kind: 'j', from: [...S.q], to: target, dur, label: 'raw' };
+      say('ok', 'OK'); S.q = target; return R;
+    }
+    default: return fail(`unknown command "${cmd}": type help`);
+  }
+}
+
+// ───────────────────────────── the fake arm (shared by all three proposals) ─────────────────────────────
+const arm = {
+  q: [...READY], queue: [], cur: null, listeners: [],
+  S: { q: [...READY], mode: 'hold', speed: 25, wps: Object.assign({ ready: [...READY] }, store.get('wps', {})), off: JOINTS.map(() => false) },
+  busy() { return !!this.cur || this.queue.length > 0; },
+  cancel() { this.queue = []; this.cur = null; this.S.q = [...this.q]; },
+  enqueue(m, term, line) { if (this.busy() && term && line) term.print('faint', `queued (${this.queue.length + (this.cur ? 1 : 0)} ahead)`); this.queue.push({ m, term, line }); },
+  mode() { return this.S.mode !== 'hold' ? this.S.mode : this.busy() ? 'moving' : 'hold'; },
+  tick(dt) {
+    if (!this.cur && this.queue.length) {
+      this.cur = this.queue.shift(); this.cur.t = 0;
+      const m = this.cur.m; if (m.kind === 'j') m.from = [...this.q];
+    }
+    const c = this.cur; if (!c) return;
+    c.t += dt; const m = c.m, u = Math.min(1, c.t / m.dur), s = 0.5 - 0.5 * Math.cos(Math.PI * u);
+    if (m.kind === 'j') this.q = m.from.map((a, i) => a + (m.to[i] - a) * s);
+    else if (m.kind === 'l') {
+      const p = m.a.map((v, i) => v + (m.b[i] - v) * s), r = ik(p[0], p[1], p[2], m.ya + (m.yb - m.ya) * s);
+      if (r.q) this.q = r.q;
+    }
+    if (u >= 1) {
+      if (m.to) this.q = [...m.to];
+      if (c.term && c.line && m.kind !== 'wait') c.term.print('done', `✓ ${c.line.length > 40 ? c.line.slice(0, 40) + '…' : c.line} · ${m.dur.toFixed(1)} s`);
+      this.cur = null;
+    }
+  },
+};
+function saveWps() { const w = Object.assign({}, arm.S.wps); delete w.ready; store.set('wps', w); renderWps(); }
+
+// send: what every terminal and every GUI control goes through. GUI lines are echoed exactly as sent.
+let history = store.get('history', []);
+function send(line, term, source = 'typed', opt = {}) {
+  line = String(line).trim(); if (!line) return null;
+  if (source === 'typed') { if (history[history.length - 1] !== line) history.push(line); history = history.slice(-200); store.set('history', history); }
+  const cmd = line.split(/\s+/)[0].toLowerCase();
+  const grouped = !!opt.group && term.lastGroup === opt.group;
+  term.echo(line, source, opt.group, opt.badge);
+  if (cmd === 'clear') { term.clear(); return null; }
+  if (cmd === 'history') { term.print('data', history.slice(-20).map((h, i) => String(i + 1).padStart(3) + '  ' + h).join('\n') || '(empty)'); return null; }
+  if (opt.replace || ['stop', 'disable', 'brake'].includes(cmd)) arm.cancel();
+  const R = exec(line, arm.S, true);
+  for (const [cls, text] of R.out) {
+    if (grouped && cls !== 'err' && cls !== 'warn') continue;
+    if (grouped && term.lastText === text) continue;
+    term.print(cls, text);
+  }
+  if (R.map && !grouped) term.print('map', '→ ' + R.map);
+  if (R.motion) arm.enqueue(R.motion, term, opt.quiet || opt.group ? null : line);
+  if (R.wpChanged) saveWps();
+  return R;
+}
+
+// ───────────────────────────── terminal ─────────────────────────────
+function completions(text) {
+  const parts = text.replace(/^\s+/, '').split(/\s+/), n = parts.length, cur = parts[n - 1] || '', c = (parts[0] || '').toLowerCase();
+  let pool = [];
+  if (n === 1) pool = Object.keys(CMDS);
+  else if (c === 'movej') pool = [...Object.keys(arm.S.wps), ...JN.map(j => j + '='), 'v='];
+  else if (c === 'movel') pool = ['x=', 'y=', 'z=', 'yaw=', 'dx=', 'dy=', 'dz=', 'dyaw=', 'v='];
+  else if (c === 'jog') pool = n === 2 ? JN : n === 3 ? ['+5', '-5'] : ['v='];
+  else if (c === 'raw') pool = n === 2 ? JN : n === 3 ? ['d'] : n === 4 ? ['pos', 'stop', 'brake'] : [];
+  else if (c === 'get') pool = n === 2 ? ['joints', 'tcp', 'limits'] : [];
+  else if (c === 'wp') pool = n === 2 ? ['save', 'go', 'del', 'list'] : n === 3 && ['go', 'del'].includes(parts[1]) ? Object.keys(arm.S.wps) : [];
+  else if (c === 'help') pool = n === 2 ? Object.keys(CMDS) : [];
+  const items = pool.filter(p => p.toLowerCase().startsWith(cur.toLowerCase()) && p !== cur);
+  let common = items[0] || '';
+  for (const it of items) { let k = 0; while (k < common.length && k < it.length && common[k] === it[k]) k++; common = common.slice(0, k); }
+  const sig = CMDS[c] && n > 1 ? CMDS[c].sig : (n === 1 && CMDS[c] ? CMDS[c].sig : (n === 1 ? 'Tab completes · ↑↓ history · help' : 'unknown command'));
+  return { sig, items: items.slice(0, 9), ghost: common.slice(cur.length), cur };
+}
+function makeTerminal(root, id) {
+  root.innerHTML = `<div class="out" tabindex="-1"></div><div class="hint"></div><div class="inrow"><span class="p">arm&gt;</span><div class="inwrap"><div class="ghost"></div><input autocomplete="off" spellcheck="false" aria-label="arm command"></div></div>`;
+  const out = $('.out', root), hint = $('.hint', root), input = $('input', root), ghost = $('.ghost', root);
+  let hi = history.length;
+  const T = {
+    id, lastGroup: null, lastText: null, lastEcho: null, count: 1,
+    print(cls, text) {
+      const d = document.createElement('div'); d.className = 'ln ' + cls; d.textContent = text; out.appendChild(d);
+      T.lastText = text; trim(); out.scrollTop = out.scrollHeight;
+    },
+    echo(line, source, group, badge) {
+      if (group && T.lastGroup === group && T.lastEcho) {
+        T.count++; T.lastEcho.querySelector('.txt').textContent = line;
+        T.lastEcho.querySelector('.cnt').textContent = '×' + T.count; out.scrollTop = out.scrollHeight; return;
+      }
+      const d = document.createElement('div'); d.className = 'ln echo';
+      const b = source === 'gui' ? '<span class="badge">GUI</span>' : source === 'script' ? `<span class="badge s">${esc(badge || 'script')}</span>` : '';
+      d.innerHTML = `<span class="p">arm&gt; </span><span class="txt">${esc(line)}</span>${b}<span class="cnt"></span>`;
+      out.appendChild(d); T.lastEcho = d; T.lastGroup = group || null; T.count = 1; T.lastText = null; trim(); out.scrollTop = out.scrollHeight;
+    },
+    clear() { out.innerHTML = ''; T.lastEcho = null; T.lastGroup = null; },
+    input, refreshHint,
+  };
+  function trim() { while (out.childElementCount > 500) out.firstElementChild.remove(); }
+  function refreshHint() {
+    const c = completions(input.value);
+    ghost.innerHTML = esc(input.value) + `<span>${esc(c.ghost)}</span>`;
+    hint.innerHTML = `<span class="sig">${esc(c.sig)}</span>` + c.items.map(it => `<button type="button" data-it="${esc(it)}">${esc(it)}</button>`).join('');
+  }
+  hint.addEventListener('click', e => {
+    const b = e.target.closest('button[data-it]'); if (!b) return;
+    const parts = input.value.split(/(\s+)/); parts[parts.length - 1] = b.dataset.it; input.value = parts.join('') + (b.dataset.it.endsWith('=') ? '' : ' ');
+    input.focus(); refreshHint();
+  });
+  input.addEventListener('input', refreshHint);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const v = input.value; input.value = ''; send(v, T, 'typed'); hi = history.length; refreshHint(); }
+    else if (e.key === 'Tab') { e.preventDefault(); const c = completions(input.value); if (c.ghost) input.value += c.ghost; else if (c.items.length === 1) input.value += ''; refreshHint(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (hi > 0) { hi--; input.value = history[hi] || ''; refreshHint(); } }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); if (hi < history.length) { hi++; input.value = history[hi] || ''; refreshHint(); } }
+    else if (e.key === 'Escape') { input.value = ''; refreshHint(); }
+  });
+  out.addEventListener('click', () => { if (!getSelection().toString()) input.focus(); });
+  T.print('faint', `RobotDx · arm lab/robot-1/arm · 5 joints on CAN 11–15 (mock, no hardware) · type help`);
+  refreshHint();
+  return T;
+}
+const terms = {};
+$$('[data-term]').forEach(el => { terms[el.dataset.term] = makeTerminal(el, el.dataset.term); });
+const activeTerm = () => terms[currentP] || terms.A;
+
+// ───────────────────────────── 3D view (one renderer, moved between proposals) ─────────────────────────────
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const View = (() => {
+  if (!window.THREE) {
+    $$('[data-vp]').forEach(v => { const d = document.createElement('div'); d.className = 'no3d'; d.textContent = '3D needs three.js from cdnjs (offline?). The terminal and every other control still work.'; v.appendChild(d); });
+    return { attach() {}, setGhost() {}, setPath() {}, setMarkers() {}, theme() {}, frame() {} };
+  }
+  const T3 = THREE;
+  const renderer = new T3.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  const canvas = renderer.domElement; canvas.tabIndex = 0;
+  const scene = new T3.Scene();
+  const camera = new T3.PerspectiveCamera(38, 1, 0.01, 50);
+  scene.add(new T3.HemisphereLight(0xffffff, 0x666055, 0.85));
+  const key = new T3.DirectionalLight(0xffffff, 0.75); key.position.set(2, 3, 1.5); scene.add(key);
+  const fill = new T3.DirectionalLight(0xffffff, 0.25); fill.position.set(-2, 1, -1); scene.add(fill);
+  const V = ([x, y, z]) => new T3.Vector3(x, z, -y);       // robot (z up) → three (y up)
+  const toRobot = v => [v.x, -v.z, v.y];
+  // r is a zoom factor over a distance that fits the arm's ~1 m working box to the viewport's aspect
+  const orbit = { az: 38 * D2R, el: 22 * D2R, zoom: 1, target: new T3.Vector3(0.22, 0.3, 0) };
+  function placeCamera() {
+    const { az, el, target } = orbit, r = 1.5 * Math.max(1, 1.25 / Math.max(0.2, camera.aspect)) * orbit.zoom;
+    camera.position.set(target.x + r * Math.cos(el) * Math.cos(az), target.y + r * Math.sin(el), target.z + r * Math.cos(el) * Math.sin(az));
+    camera.lookAt(target);
+  }
+  placeCamera();
+  let grid = null;
+  const mats = {
+    body: new T3.MeshStandardMaterial({ color: 0xaaaaaa, roughness: 0.65, metalness: 0.1 }),
+    joint: new T3.MeshStandardMaterial({ color: 0x888888, roughness: 0.5 }),
+    ghost: new T3.MeshStandardMaterial({ color: 0xc96442, transparent: true, opacity: 0.28, depthWrite: false }),
+    ball: new T3.MeshStandardMaterial({ color: 0xc96442, emissive: 0x331100, roughness: 0.3 }),
+  };
+  const UP = new T3.Vector3(0, 1, 0);
+  function place(mesh, a, b) {
+    const d = new T3.Vector3().subVectors(b, a), L = d.length();
+    mesh.position.copy(a).addScaledVector(d, 0.5);
+    mesh.quaternion.setFromUnitVectors(UP, d.clone().normalize()); mesh.scale.set(1, Math.max(L, 1e-4), 1);
+  }
+  function makeArm(body, joint) {
+    const g = new T3.Group();
+    const base = new T3.Mesh(new T3.CylinderGeometry(0.075, 0.095, K.H, 32), body); base.position.y = K.H / 2; g.add(base);
+    const segs = [0.048, 0.04, 0.026].map(r => { const m = new T3.Mesh(new T3.CylinderGeometry(r, r, 1, 24), body); g.add(m); return m; });
+    const joints = [0.066, 0.056, 0.044].map(r => { const m = new T3.Mesh(new T3.SphereGeometry(r, 24, 16), joint.clone()); g.add(m); return m; });
+    const palm = new T3.Mesh(new T3.BoxGeometry(0.09, 0.016, 0.03), body); g.add(palm);
+    const fingers = [0, 1].map(() => { const m = new T3.Mesh(new T3.BoxGeometry(0.012, 0.06, 0.026), body); g.add(m); return m; });
+    function update(q) {
+      const f = fk(q), P = f.pts.map(V);
+      const tipBase = P[3].clone().lerp(P[4], 0.62);
+      place(segs[0], P[1], P[2]); place(segs[1], P[2], P[3]); place(segs[2], P[3], tipBase);
+      joints[0].position.copy(P[1]); joints[1].position.copy(P[2]); joints[2].position.copy(P[3]);
+      const yaw = (q[0] + q[4]) * D2R;
+      const dir = new T3.Vector3().subVectors(P[4], P[3]).normalize();
+      const spread = new T3.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));   // robot (−sin, cos) → three
+      palm.position.copy(tipBase); palm.quaternion.setFromUnitVectors(new T3.Vector3(1, 0, 0), spread);
+      fingers.forEach((m, k) => {
+        const s = k ? 1 : -1;
+        place(m, tipBase.clone().addScaledVector(spread, s * 0.038), P[4].clone().addScaledVector(spread, s * 0.038));
+        m.scale.set(1, m.scale.y, 1);
+      });
+      return f;
+    }
+    return { group: g, update, joints, base, fingers };
+  }
+  const solid = makeArm(mats.body, mats.joint); scene.add(solid.group);
+  const ghost = makeArm(mats.ghost, mats.ghost); ghost.group.visible = false; scene.add(ghost.group);
+  // base frame axes: x red, y green, z blue (RViz convention)
+  const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(d => {
+    const l = new T3.Line(new T3.BufferGeometry().setFromPoints([V([0, 0, 0.002]), V([d[0] * 0.16, d[1] * 0.16, d[2] * 0.16 + 0.002])]), new T3.LineBasicMaterial({ color: 0x888888 }));
+    scene.add(l); return l;
+  });
+  // ball + its floor marker
+  const ball = new T3.Mesh(new T3.SphereGeometry(0.03, 32, 20), mats.ball); scene.add(ball);
+  const ring = new T3.Mesh(new T3.RingGeometry(0.022, 0.03, 32), new T3.MeshBasicMaterial({ color: 0xc96442, transparent: true, opacity: 0.6, side: T3.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; scene.add(ring);
+  const stemGeo = new T3.BufferGeometry().setFromPoints([new T3.Vector3(), new T3.Vector3(0, 1, 0)]);
+  const stem = new T3.Line(stemGeo, new T3.LineDashedMaterial({ color: 0xc96442, dashSize: 0.015, gapSize: 0.01 })); scene.add(stem);
+  const shell = new T3.Mesh(new T3.SphereGeometry(K.L1 + K.L2, 36, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), new T3.MeshBasicMaterial({ color: 0x888888, wireframe: true, transparent: true, opacity: 0.07 }));
+  shell.position.set(0, K.H, 0); scene.add(shell);
+  // path (C)
+  const pathGeo = new T3.BufferGeometry(); const path = new T3.Line(pathGeo, new T3.LineBasicMaterial({ color: 0xc96442 })); scene.add(path);
+  const markerGroup = new T3.Group(); scene.add(markerGroup);
+  let markers = [];   // {name, p:[x,y,z], label el}
+
+  let host = null, mode = 'A', ghostQ = null, ghostOk = true, drag = null, ballTarget = null;
+  function theme() {
+    scene.background = new T3.Color(css('--io-surface-alt'));
+    mats.body.color.set(css('--arm-body')); mats.joint.color.set(css('--arm-joint'));
+    const acc = css('--io-accent');
+    mats.ball.color.set(acc); ring.material.color.set(acc); stem.material.color.set(acc); path.material.color.set(acc);
+    shell.material.color.set(css('--io-faint'));
+    ['--io-error', '--io-ok', '--io-info'].forEach((t, k) => axes[k].material.color.set(css(t)));
+    if (grid) scene.remove(grid);
+    grid = new T3.GridHelper(2.4, 24, css('--grid-a'), css('--grid-b')); grid.position.set(0.2, 0, 0); scene.add(grid);
+  }
+  theme();
+  function attach(el, m) {
+    host = el; mode = m; el.insertBefore(canvas, el.firstChild);
+    markers.forEach(mk => mk.el && el.appendChild(mk.el));
+  }
+  function setGhost(q, ok = true) { ghostQ = q; ghostOk = ok; }
+  function setPath(points) {
+    if (!points || points.length < 2) { path.visible = false; return; }
+    pathGeo.setFromPoints(points.map(V)); path.computeLineDistances(); path.visible = true;
+  }
+  function setMarkers(list) {
+    markers.forEach(mk => mk.el && mk.el.remove()); markerGroup.clear();
+    markers = list.map(({ name, p }) => {
+      const s = new T3.Mesh(new T3.SphereGeometry(0.014, 16, 10), mats.ball); s.position.copy(V(p)); markerGroup.add(s);
+      const el = document.createElement('div'); el.className = 'wplabel'; el.textContent = name; if (host) host.appendChild(el);
+      return { name, p, el };
+    });
+  }
+  // pointer: drag the ball (A), otherwise orbit / pan; wheel zooms
+  const ray = new T3.Raycaster(), ndc = new T3.Vector2();
+  function pointerRay(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ndc, camera); }
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    canvas.focus(); canvas.setPointerCapture(e.pointerId);
+    pointerRay(e);
+    if (mode === 'A' && e.button === 0 && ray.intersectObject(ball).length) {
+      const f = fk(arm.q);
+      drag = { kind: 'ball', start: [...f.tip], yaw: f.yaw, p: [...f.tip], last: 0 };
+      ApiA.dragStart(); return;
+    }
+    drag = { kind: e.button === 0 ? 'orbit' : 'pan', x: e.clientX, y: e.clientY };
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) {
+      if (mode === 'A') { pointerRay(e); canvas.style.cursor = ray.intersectObject(ball).length ? 'grab' : 'default'; }
+      return;
+    }
+    if (drag.kind === 'orbit') {
+      orbit.az += (e.clientX - drag.x) * 0.008; orbit.el = Math.max(-0.1, Math.min(1.45, orbit.el + (e.clientY - drag.y) * 0.008));
+      drag.x = e.clientX; drag.y = e.clientY; placeCamera();
+    } else if (drag.kind === 'pan') {
+      const dx = (e.clientX - drag.x) * camera.position.distanceTo(orbit.target) * 0.0012, dy = (e.clientY - drag.y) * camera.position.distanceTo(orbit.target) * 0.0012;
+      const right = new T3.Vector3().setFromMatrixColumn(camera.matrix, 0), up = new T3.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      orbit.target.addScaledVector(right, -dx).addScaledVector(up, dy); drag.x = e.clientX; drag.y = e.clientY; placeCamera();
+    } else if (drag.kind === 'ball') {
+      pointerRay(e);
+      const P = V(drag.p);
+      let plane;
+      if (e.shiftKey) { const n = new T3.Vector3().subVectors(camera.position, P); n.y = 0; n.normalize(); plane = new T3.Plane().setFromNormalAndCoplanarPoint(n, P); }
+      else plane = new T3.Plane(new T3.Vector3(0, 1, 0), -P.y);
+      const hit = new T3.Vector3(); if (!ray.ray.intersectPlane(plane, hit)) return;
+      const r = toRobot(hit);
+      drag.p = e.shiftKey ? [drag.p[0], drag.p[1], r[2]] : [r[0], r[1], drag.p[2]];
+      ApiA.dragMove(drag.p, drag.yaw);
+    }
+  });
+  const endDrag = (e, cancel) => {
+    if (drag && drag.kind === 'ball') ApiA.dragEnd(drag.p, drag.yaw, cancel);
+    drag = null;
+  };
+  canvas.addEventListener('pointerup', e => endDrag(e, false));
+  canvas.addEventListener('pointercancel', e => endDrag(e, true));
+  window.addEventListener('keydown', e => { if (e.key === 'Escape' && drag && drag.kind === 'ball') { ApiA.dragEnd(drag.p, drag.yaw, true); drag = null; } });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); orbit.zoom = Math.max(0.3, Math.min(4, orbit.zoom * Math.exp(e.deltaY * 0.001))); placeCamera(); }, { passive: false });
+
+  function nearLimit(i, q) { const j = JOINTS[i]; return q[i] - j.min < 10 || j.max - q[i] < 10; }
+  function frame() {
+    if (!host) return;
+    const w = host.clientWidth, h = host.clientHeight;
+    if (w < 2 || h < 2) return;
+    if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); placeCamera(); }
+    const f = solid.update(arm.q);
+    const warn = css('--io-warn'), jcol = css('--arm-joint');
+    [1, 2, 3].forEach((qi, k) => solid.joints[k].material.color.set(nearLimit(qi, arm.q) ? warn : jcol));
+    solid.base.material = nearLimit(0, arm.q) ? (solid._warnMat || (solid._warnMat = new T3.MeshStandardMaterial({ color: warn }))) : mats.body;
+    if (ghostQ) { ghost.group.visible = true; ghost.update(ghostQ); mats.ghost.color.set(ghostOk ? css('--io-info') : css('--io-error')); }
+    else ghost.group.visible = false;
+    const showBall = mode === 'A';
+    ball.visible = ring.visible = stem.visible = showBall;
+    const bp = drag && drag.kind === 'ball' ? drag.p : f.tip;
+    ball.position.copy(V(bp)); ring.position.set(ball.position.x, 0.002, ball.position.z);
+    stem.position.set(ball.position.x, 0, ball.position.z); stem.scale.set(1, Math.max(0.001, ball.position.y), 1); stem.computeLineDistances();
+    shell.visible = mode === 'A' && $('#shellA').checked;
+    path.visible = path.visible && mode === 'C'; markerGroup.visible = mode === 'C';
+    renderer.render(scene, camera);
+    // waypoint labels
+    markers.forEach(mk => {
+      if (!mk.el) return;
+      if (mode !== 'C') { mk.el.style.display = 'none'; return; }
+      const v = V(mk.p).project(camera);
+      mk.el.style.display = v.z < 1 ? '' : 'none';
+      mk.el.style.left = ((v.x + 1) / 2 * w) + 'px'; mk.el.style.top = ((1 - v.y) / 2 * h) + 'px';
+    });
+  }
+  // where the ball is on screen (client px): for headless checks that drag it with real pointer events
+  function ballScreen() { const r = canvas.getBoundingClientRect(), v = V(fk(arm.q).tip).project(camera); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }
+  return { attach, setGhost, setPath, setMarkers, theme, frame, ballScreen };
+})();
+
+// ───────────────────────────── HUDs (every proposal) ─────────────────────────────
+function hud() {
+  const f = fk(arm.q), m = arm.mode();
+  $$('[data-mode]').forEach(e => { e.className = 'chip ' + m; e.textContent = { hold: 'HOLD', moving: 'MOVING', off: 'DRIVES OFF', brake: 'BRAKE' }[m]; });
+  $$('[data-speed]').forEach(e => { e.textContent = 'speed ' + arm.S.speed + ' %'; });
+  $$('[data-tcp]').forEach(e => { e.textContent = `tool x ${mm(f.tip[0])}  y ${mm(f.tip[1])}  z ${mm(f.tip[2])} mm · yaw ${deg(f.yaw)} · pitch ${deg(f.pitch)}`; });
+}
+
+// ───────────────────────────── A · Drag the tool ─────────────────────────────
+const ApiA = (() => {
+  const banner = $('#propA [data-banner]');
+  let lastSent = 0;
+  const line = (p, yaw) => `movel x=${mm(p[0])} y=${mm(p[1])} z=${mm(p[2])}`;
+  function preview(p, yaw) {
+    const r = ikChecked(p[0], p[1], p[2], yaw);
+    View.setGhost(r.q || null, !r.err);
+    banner.innerHTML = r.err ? `<div class="banner">✗ ${esc(r.err)}</div>` : `<div class="banner okb">${esc(line(p, yaw))} · release to send</div>`;
+    return r;
+  }
+  return {
+    dragStart() { banner.innerHTML = ''; },
+    dragMove(p, yaw) {
+      const r = preview(p, yaw);
+      if ($('#followA').checked && !r.err && performance.now() - lastSent > 140) { lastSent = performance.now(); send(line(p, yaw), terms.A, 'gui', { group: 'drag', replace: true }); }
+    },
+    dragEnd(p, yaw, cancel) {
+      View.setGhost(null); banner.innerHTML = '';
+      if (cancel) { terms.A.print('faint', '(drag cancelled: nothing sent)'); return; }
+      const f = fk(arm.q);
+      if (Math.hypot(p[0] - f.tip[0], p[1] - f.tip[1], p[2] - f.tip[2]) < 0.002 && !$('#followA').checked) return;
+      send(line(p, yaw), terms.A, 'gui', $('#followA').checked ? { group: 'drag', replace: true } : {});
+      terms.A.lastGroup = null;
+    },
+    preview,
+  };
+})();
+$('#padA').addEventListener('click', e => {
+  const b = e.target.closest('button[data-d]'); if (!b) return;
+  send(`movel ${b.dataset.d}${$('#stepA').value}`, terms.A, 'gui');
+});
+
+// ───────────────────────────── B · Teach pendant ─────────────────────────────
+const rowsB = [];
+JOINTS.forEach((j, i) => {
+  const row = document.createElement('div'); row.className = 'jrow';
+  const span = j.max - j.min, nearL = 10 / span * 100;
+  row.innerHTML = `<div class="jname">${j.name}<small>${j.alias[0]} · CAN ${j.can}</small></div>
+    <button class="b jog" data-s="-1" title="hold to keep jogging">−</button>
+    <div class="track"><div class="bar"></div><div class="near" style="left:0;width:${nearL}%"></div><div class="near" style="right:0;width:${nearL}%"></div><div class="tgt"></div>
+      <input type="range" min="${j.min}" max="${j.max}" step="0.1" value="${arm.q[i]}" aria-label="${j.name} target"></div>
+    <button class="b jog" data-s="1" title="hold to keep jogging">+</button>
+    <input class="num" type="text" inputmode="decimal" aria-label="${j.name} angle">
+    <div></div><div></div><div class="lim"><span>${deg(j.min)}</span><span>${deg(j.max)}</span></div>`;
+  $('#jrowsB').appendChild(row);
+  const range = $('input[type=range]', row), numIn = $('input.num', row), tgt = $('.tgt', row), track = $('.track', row);
+  const R = { row, range, numIn, tgt, track, dragging: false };
+  rowsB.push(R);
+  const previewTo = v => { const q = [...arm.S.q]; q[i] = v; View.setGhost(q, !violations(q).length && !tableHit(q)); tgt.classList.add('show'); tgt.style.left = ((v - j.min) / span * 100) + '%'; };
+  range.addEventListener('pointerdown', () => { R.dragging = true; });
+  range.addEventListener('input', () => { R.dragging = true; previewTo(Number(range.value)); numIn.value = f1(Number(range.value)); });
+  range.addEventListener('change', () => {
+    R.dragging = false; View.setGhost(null); tgt.classList.remove('show');
+    send(`movej ${j.name}=${f1(Number(range.value))}`, terms.B, 'gui');
+  });
+  numIn.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { send(`movej ${j.name}=${numIn.value.trim()}`, terms.B, 'gui'); numIn.blur(); }
+    if (e.key === 'Escape') numIn.blur();
+  });
+  // hold-to-jog: one line per tick, collapsed in the terminal as ×N
+  $$('.jog', row).forEach(btn => {
+    let timer = null;
+    const once = () => { const st = Number($('#stepB').value) * Number(btn.dataset.s); send(`jog ${j.name} ${st > 0 ? '+' : ''}${st}`, terms.B, 'gui', { group: `jog-${j.name}-${btn.dataset.s}` }); };
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); btn.setPointerCapture(e.pointerId); once(); timer = setInterval(() => { if (arm.queue.length === 0) once(); }, 140); });
+    const end = () => { clearInterval(timer); timer = null; };
+    btn.addEventListener('pointerup', end); btn.addEventListener('pointercancel', end);
+    btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); once(); } });
+  });
+});
+$('#speedB').addEventListener('change', e => send(`speed ${e.target.value}`, terms.B, 'gui'));
+$('#speedB').addEventListener('input', e => { $('#speedBv').textContent = e.target.value + ' %'; });
+function pendantFrame() {
+  const m = arm.S.mode;
+  $$('#modesB [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  rowsB.forEach((R, i) => {
+    if (!R.dragging) R.range.value = arm.q[i];
+    if (document.activeElement !== R.numIn && !R.dragging) R.numIn.value = f1(arm.q[i]);
+    const j = JOINTS[i]; R.track.classList.toggle('nearlim', arm.q[i] - j.min < 10 || j.max - arm.q[i] < 10);
+  });
+  if (document.activeElement !== $('#speedB')) { $('#speedB').value = arm.S.speed; $('#speedBv').textContent = arm.S.speed + ' %'; }
+}
+
+// ───────────────────────────── C · Program it ─────────────────────────────
+const DEFAULT_SCRIPT = `# pick demo: read top to bottom; checked dry before anything moves
+speed 25
+movej ready
+movel x=450 y=-200 z=160
+movel dz=-110
+wait 0.5
+movel dz=+110 dyaw=+45
+movel x=420 y=250 z=180
+movej ready`;
+const codeC = $('#codeC'), gutterC = $('#gutterC'), lintC = $('#lintC');
+codeC.value = store.get('script', DEFAULT_SCRIPT);
+let lineStatus = [];   // per line: '' | 'ok' | 'err' | 'run' | 'note'
+let lintMsg = {};
+const prog = { running: false, idx: 0 };
+function scriptLines() { return codeC.value.split('\n'); }
+function renderGutter() {
+  const lines = scriptLines();
+  gutterC.innerHTML = lines.map((_, i) => {
+    const s = lineStatus[i] || '', mark = { ok: '✓', err: '✗', run: '▶', note: '·' }[s] || '';
+    return `<div class="${s}" title="${esc(lintMsg[i] || '')}"><span class="m">${mark}</span>${i + 1}</div>`;
+  }).join('');
+  gutterC.scrollTop = codeC.scrollTop;
+}
+codeC.addEventListener('scroll', () => { gutterC.scrollTop = codeC.scrollTop; });
+// dry run: the whole script against a copy of the plan, from where the arm is now. Gives the lint, the path, and the
+// refusal of a whole program before its first motion (the batch dry-run idea of composition §6).
+function dryRun() {
+  const S = { q: [...(arm.busy() ? arm.S.q : arm.q)], mode: arm.S.mode, speed: arm.S.speed, wps: JSON.parse(JSON.stringify(arm.S.wps)), off: [...arm.S.off] };
+  const lines = scriptLines(), status = [], msgs = {}, pts = [fk(S.q).tip], steps = [];
+  let firstErr = -1;
+  lines.forEach((raw, i) => {
+    const line = raw.replace(/#.*/, '').trim();
+    if (!line) { status[i] = raw.trim() ? 'note' : ''; return; }
+    if (firstErr >= 0) { status[i] = ''; return; }
+    const from = [...S.q];
+    const R = exec(line, S, false);
+    if (!R.ok) { status[i] = 'err'; msgs[i] = R.out.filter(o => o[0] === 'err').map(o => o[1]).join(' '); firstErr = i; return; }
+    status[i] = 'ok'; msgs[i] = R.out.map(o => o[1]).join(' · ');
+    if (R.step) steps.push(`  ${R.step},   # line ${i + 1}: ${line}`);
+    else if (R.cmd === 'wait') steps.push(`  ${R.map},   # line ${i + 1}`);
+    else if (R.cmd === 'raw' && R.motion) steps.push(`  # line ${i + 1}: ${line} (raw: sent to the board, not part of the sequence)`);
+    const m = R.motion;
+    if (m && m.kind === 'j') for (let k = 1; k <= 16; k++) { const s = 0.5 - 0.5 * Math.cos(Math.PI * k / 16); pts.push(fk(from.map((a, j) => a + (m.to[j] - a) * s)).tip); }
+    if (m && m.kind === 'l') pts.push(m.b);
+  });
+  return { status, msgs, firstErr, pts, steps, S };
+}
+function lint() {
+  const d = dryRun();
+  if (prog.running) return d;   // the gutter shows the run while it runs lineStatus = d.status; lintMsg = d.msgs; renderGutter();
+  View.setPath(d.firstErr < 0 ? d.pts : d.pts);
+  if (d.firstErr >= 0) { lintC.className = 'lint bad'; lintC.textContent = `line ${d.firstErr + 1}: ${d.msgs[d.firstErr]}`; }
+  else { const n = d.status.filter(s => s === 'ok').length; lintC.className = 'lint'; lintC.textContent = `dry run ok: ${n} lines from where the arm is now · becomes one JointCommandSequence · Run sends them one by one`; }
+  return d;
+}
+let lintTimer = null;
+codeC.addEventListener('input', () => { store.set('script', codeC.value); clearTimeout(lintTimer); lintTimer = setTimeout(lint, 200); renderGutter(); });
+codeC.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runScript(false); } });
+const idle = () => new Promise(res => { const t = () => (arm.busy() ? setTimeout(t, 40) : res()); t(); });
+async function runScript(stepOnly) {
+  if (prog.running) return;
+  const d = lint();
+  if (d.firstErr >= 0) { terms.C.print('err', `refused before moving: line ${d.firstErr + 1}: ${d.msgs[d.firstErr]}`); return; }
+  const lines = scriptLines();
+  if (!stepOnly || prog.idx >= lines.length) prog.idx = stepOnly ? prog.idx % Math.max(1, lines.length) : 0;
+  if (!stepOnly) prog.idx = 0;
+  prog.running = true;
+  try {
+    while (prog.idx < lines.length && prog.running) {
+      const i = prog.idx, line = lines[i].replace(/#.*/, '').trim(); prog.idx++;
+      if (!line) continue;
+      lineStatus = lineStatus.map(s => (s === 'run' ? 'ok' : s)); lineStatus[i] = 'run'; renderGutter();
+      const R = send(line, terms.C, 'script', { badge: 'line ' + (i + 1) });
+      await idle();
+      if (R && !R.ok) { lineStatus[i] = 'err'; renderGutter(); prog.running = false; break; }
+      lineStatus[i] = 'ok'; renderGutter();
+      if (stepOnly) break;
+    }
+    if (prog.idx >= lines.length && !stepOnly) terms.C.print('done', '✓ script finished');
+  } finally { prog.running = false; if (prog.idx >= lines.length) prog.idx = 0; }
+}
+$('#runC').addEventListener('click', () => runScript(false));
+$('#stepC').addEventListener('click', () => runScript(true));
+$('#stopC').addEventListener('click', () => { prog.running = false; prog.idx = 0; send('stop', terms.C, 'gui'); setTimeout(lint, 50); });
+$('#compileC').addEventListener('click', () => {
+  const d = lint();
+  terms.C.echo('compile', 'gui');
+  if (d.firstErr >= 0) { terms.C.print('err', `cannot compile: line ${d.firstErr + 1}: ${d.msgs[d.firstErr]}`); return; }
+  terms.C.print('map', `JointCommandSequence(\n  name="script",\n  joint_names=(${JN.map(n => `"${n}"`).join(', ')}),\n  steps=[\n${d.steps.map(s => '  ' + s).join('\n')}\n  ],\n  max_speed=3.0,\n)`);
+});
+function renderWps() {
+  const list = $('#wplistC'); list.innerHTML = '';
+  Object.entries(arm.S.wps).forEach(([name, q]) => {
+    const f = fk(q), row = document.createElement('div'); row.className = 'wp';
+    row.innerHTML = `<span class="n">${esc(name)}</span><span class="x">x ${mm(f.tip[0])} y ${mm(f.tip[1])} z ${mm(f.tip[2])}</span>
+      <span class="acts"><button class="b" data-go>Go</button><button class="b" data-ins title="add movej ${esc(name)} to the script">+</button>${name === 'ready' ? '' : '<button class="b" data-del title="delete">✕</button>'}</span>`;
+    row.addEventListener('mouseenter', () => View.setGhost(q, true));
+    row.addEventListener('mouseleave', () => View.setGhost(null));
+    $('[data-go]', row).addEventListener('click', () => send(`movej ${name}`, terms.C, 'gui'));
+    $('[data-ins]', row).addEventListener('click', () => {
+      const pos = codeC.selectionStart, v = codeC.value, eol = v.indexOf('\n', pos); const at = eol < 0 ? v.length : eol;
+      codeC.value = v.slice(0, at) + `\nmovej ${name}` + v.slice(at); store.set('script', codeC.value); lint();
+      terms.C.print('faint', `(script: added "movej ${name}" after line ${v.slice(0, at).split('\n').length})`);
+    });
+    const del = $('[data-del]', row); if (del) del.addEventListener('click', () => { View.setGhost(null); send(`wp del ${name}`, terms.C, 'gui'); });
+    list.appendChild(row);
+  });
+  View.setMarkers(Object.entries(arm.S.wps).map(([name, q]) => ({ name, p: fk(q).tip })));
+}
+$('#captureC').addEventListener('click', () => {
+  let k = 1; while (arm.S.wps['wp' + k]) k++;
+  send(`wp save wp${k}`, terms.C, 'gui');
+});
+
+// buttons with a plain data-cmd send that line
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-cmd]'); if (!b) return;
+  const p = b.closest('.prop'); send(b.dataset.cmd, terms[p ? p.dataset.p : currentP], 'gui');
+});
+
+// ───────────────────────────── splitters (draggable, remembered, double-click resets) ─────────────────────────────
+function splitter(handle) {
+  const key = handle.dataset.split, pane = $(`[data-pane="${key}"]`); if (!pane) return;
+  const y = handle.classList.contains('y');
+  const before = handle.previousElementSibling === pane;   // pane left/above the handle: dragging right/down grows it
+  handle.dataset.def = pane.style.flex;
+  const setSize = px => { pane.style.flex = `0 0 ${px}px`; };
+  const saved = store.get('split.' + key, null); if (saved) setSize(saved);
+  let start = null;
+  handle.addEventListener('pointerdown', e => {
+    e.preventDefault(); handle.setPointerCapture(e.pointerId); handle.classList.add('drag');
+    const r = pane.getBoundingClientRect(); start = { pos: y ? e.clientY : e.clientX, size: y ? r.height : r.width };
+  });
+  handle.addEventListener('pointermove', e => {
+    if (!start) return;
+    const d = (y ? e.clientY : e.clientX) - start.pos;
+    const max = (y ? handle.parentElement.clientHeight : handle.parentElement.clientWidth) - 160;
+    const px = Math.max(140, Math.min(max, start.size + (before ? d : -d)));
+    setSize(px);
+  });
+  const end = () => { if (!start) return; start = null; handle.classList.remove('drag'); store.set('split.' + key, parseFloat(pane.style.flex.split(' ')[2])); };
+  handle.addEventListener('pointerup', end); handle.addEventListener('pointercancel', end);
+  handle.addEventListener('dblclick', () => { store.set('split.' + key, null); pane.style.flex = handle.dataset.def; });
+}
+$$('.split').forEach(splitter);
+
+// ───────────────────────────── proposal switcher + theme ─────────────────────────────
+let currentP = 'B';
+function showP(p) {
+  if (!['A', 'B', 'C'].includes(p)) p = 'B';
+  currentP = p;
+  $$('.ptab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.p === p)));
+  $$('.prop').forEach(el => el.classList.toggle('on', el.dataset.p === p));
+  View.attach($(`[data-vp="${p}"]`), p); View.setGhost(null);
+  if (p === 'C') lint();
+  store.set('proposal', p);
+}
+$$('.ptab').forEach(t => t.addEventListener('click', () => showP(t.dataset.p)));
+function setTheme(t) {
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+  $$('#themeCorner button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  store.set('theme', t); View.theme();
+}
+$$('#themeCorner button').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.t)));
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => View.theme()); } catch (e) { /* old browser */ }
+
+// reference table
+$('#refTable tbody').innerHTML = Object.entries(CMDS).map(([, c]) => `<tr><td>${esc(c.sig)}</td><td>${esc(c.what)}</td><td class="m">${esc(c.to)}</td></tr>`).join('');
+
+// ───────────────────────────── loop ─────────────────────────────
+let lastT = performance.now(), lastLint = 0;
+function loop(t) {
+  const dt = Math.min(0.25, (t - lastT) / 1000); lastT = t;   // motion keeps real time even at a low frame rate
+  const wasBusy = arm.busy();
+  arm.tick(dt);
+  if (wasBusy && !arm.busy() && currentP === 'C' && !prog.running) lint();
+  hud(); pendantFrame(); View.frame();
+  requestAnimationFrame(loop);
+}
+setTheme(store.get('theme', 'auto'));
+renderWps(); renderGutter();
+showP((location.hash.match(/^#([ABC])$/) || [])[1] || store.get('proposal', 'B'));
+requestAnimationFrame(loop);
+
+// for headless checks: drive the page the way a person would (window.armMock is not used by the page itself)
+window.armMock = { send: (line, p, source) => send(line, terms[p || currentP], source || 'typed'), showP, arm, ApiA, runScript, lint, terms, fk, setTheme, ballScreen: () => View.ballScreen && View.ballScreen() };
+</script>
+</body>
+</html>

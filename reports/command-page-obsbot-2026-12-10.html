@@ -1,0 +1,1238 @@
+<!doctype html>
+<html lang="en" data-skin="claude" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OBSBOT Command page</title>
+<style>
+/* Tokens: RobotDx's skins/claude.css (both modes), copied by value so this page is self-contained. */
+:root { color-scheme: light dark; }
+[data-mode="light"] {
+  color-scheme: light;
+  --io-bg: #e9e6dc; --io-surface: #faf9f5; --io-surface-2: #f4f2eb; --io-surface-alt: #f5f3ec; --io-field: #ffffff;
+  --io-popover: #ffffff; --io-text: #3d3c37; --io-text-strong: #141413; --io-muted: #5f5d56; --io-faint: #6e6c64;
+  --io-off: #828078; --io-icon: #85837b; --io-border: #e0ddd2; --io-border-soft: #ebe9e1; --io-hover: #f1efe8;
+  --io-selected: #e8e5db; --io-selected-line: #c5c1b4; --io-accent: #c96442; --io-accent-text: #a8502f; --io-focus: #d97757;
+  --io-warn: #ad7019; --io-error: #c83e32; --io-stale: #827f75; --io-unknown: #7466b8; --io-on-status: #ffffff;
+  --io-ok: #5e8c4a; --io-info: #3f6fa8; --io-shadow: #3d3929;
+  --term-bg: #1f1e1d; --term-text: #e5e3da; --term-dim: #9d9a91;
+}
+[data-mode="dark"] {
+  color-scheme: dark;
+  --io-bg: #1f1e1d; --io-surface: #262624; --io-surface-2: #2b2a27; --io-surface-alt: #232321; --io-field: #1f1e1d;
+  --io-popover: #30302e; --io-text: #cfccc2; --io-text-strong: #f5f4ee; --io-muted: #aeaba2; --io-faint: #9d9a91;
+  --io-off: #75726c; --io-icon: #9a978d; --io-border: #3a3935; --io-border-soft: #31302d; --io-hover: #2f2e2b;
+  --io-selected: #383733; --io-selected-line: #5a5852; --io-accent: #d97757; --io-accent-text: #e39a7c; --io-focus: #d97757;
+  --io-warn: #e3a33a; --io-error: #e5594e; --io-stale: #9d9a90; --io-unknown: #a497e0; --io-on-status: #1f1e1d;
+  --io-ok: #7fb069; --io-info: #78a6da; --io-shadow: #000000;
+  --term-bg: #141413; --term-text: #e5e3da; --term-dim: #8f8c84;
+}
+:root {
+  --io-font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Ubuntu, Inter, sans-serif;
+  --io-font-mono: "JetBrains Mono", "Ubuntu Mono", ui-monospace, monospace;
+  --io-font-display: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --io-radius: 8px; --io-radius-sm: 6px; --io-radius-lg: 12px; --io-radius-pill: 999px; --io-focus-width: 2px;
+  --io-control: color-mix(in srgb, var(--io-text) 7%, var(--io-surface));
+  --io-control-hover: color-mix(in srgb, var(--io-text) 12%, var(--io-surface));
+  --io-pressed: color-mix(in srgb, var(--io-text) 14%, var(--io-surface));
+  --io-accent-soft: color-mix(in srgb, var(--io-accent) 16%, transparent);
+  --io-warn-text: color-mix(in srgb, var(--io-warn) 72%, var(--io-text-strong));
+  --io-error-text: color-mix(in srgb, var(--io-error) 72%, var(--io-text-strong));
+  --io-ok-text: color-mix(in srgb, var(--io-ok) 72%, var(--io-text-strong));
+  --io-info-text: color-mix(in srgb, var(--io-info) 72%, var(--io-text-strong));
+  --io-warn-soft: color-mix(in srgb, var(--io-warn) 15%, transparent);
+  --io-info-soft: color-mix(in srgb, var(--io-info) 16%, transparent);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--io-bg); color: var(--io-text); font: 13px/1.45 var(--io-font-ui); }
+button, input, select { font: inherit; color: inherit; }
+code, .mono { font-family: var(--io-font-mono); font-size: 12px; }
+a { color: var(--io-accent-text); }
+
+.wrap { max-width: 1500px; margin: 0 auto; padding: 18px 16px 60px; }
+.intro { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+@media (max-width: 900px) { .intro { grid-template-columns: 1fr; } }
+.card { background: var(--io-surface); border: 1px solid var(--io-border); border-radius: var(--io-radius); padding: 14px 16px; min-width: 0; }
+h1 { font: 600 22px/1.25 var(--io-font-display); color: var(--io-text-strong); margin: 0 0 6px; }
+h2 { font: 600 11px var(--io-font-ui); text-transform: uppercase; letter-spacing: .6px; color: var(--io-muted); margin: 12px 0 6px; }
+.verdict { font-size: 14px; color: var(--io-text-strong); margin: 4px 0 8px; }
+.card p { margin: 6px 0; }
+.muted { color: var(--io-muted); }
+.faint { color: var(--io-faint); }
+.prior { list-style: none; padding: 0; margin: 0; }
+.prior li { padding: 5px 0; border-bottom: 1px solid var(--io-border-soft); }
+.prior li:last-child { border-bottom: 0; }
+.prior b { color: var(--io-text-strong); }
+
+/* The RobotDx entity page, d6 grammar (detail/d6.js) */
+.entity { background: var(--io-surface); border: 1px solid var(--io-border); border-radius: var(--io-radius); overflow: hidden; }
+.d-head { padding: 14px 18px 8px; }
+.d6-name { font: 600 19px var(--io-font-display); color: var(--io-text-strong); }
+.d6-model { font: 400 13px var(--io-font-ui); color: var(--io-muted); margin-left: 6px; }
+.d6-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
+.d6-badge-c { display: inline-flex; align-items: center; padding: 1px 9px; border: 1px solid var(--io-border); border-radius: var(--io-radius-pill); font: 600 11.5px var(--io-font-ui); color: var(--io-text-strong); background: var(--io-control); }
+.d6-heard { color: var(--io-muted); font-variant-numeric: tabular-nums; }
+.d6-tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--io-border); overflow-x: auto; scrollbar-width: none; }
+.d6-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px 9px; background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--io-muted); cursor: pointer; font-size: 13px; white-space: nowrap; }
+.d6-tab:hover { color: var(--io-text-strong); }
+.d6-tab.on { color: var(--io-text-strong); border-bottom-color: var(--io-text-strong); font-weight: 600; }
+.d6-tab.ghost { cursor: default; opacity: .7; }
+.d6-tab .new { font-size: 10px; font-weight: 600; padding: 0 6px; border-radius: var(--io-radius-pill); background: var(--io-accent-soft); color: var(--io-accent-text); }
+.d6-tab:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: var(--io-focus-width) solid var(--io-focus); outline-offset: 1px; }
+
+.propbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--io-border-soft); background: var(--io-surface-2); }
+.seg { display: inline-flex; padding: 2px; border-radius: var(--io-radius); background: var(--io-control); gap: 2px; flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; padding: 4px 10px; border-radius: var(--io-radius-sm); cursor: pointer; color: var(--io-muted); white-space: nowrap; }
+.seg button.on { background: var(--io-surface); color: var(--io-text-strong); font-weight: 600; box-shadow: 0 1px 2px color-mix(in srgb, var(--io-shadow) 20%, transparent); }
+.tradeoff { font-size: 12.5px; color: var(--io-muted); flex: 1 1 320px; }
+.tradeoff b { color: var(--io-text-strong); font-weight: 600; }
+
+/* split: GUI | sash | terminal */
+.split { display: grid; grid-template-columns: var(--gui-w, minmax(0, 1.45fr)) 7px minmax(300px, 1fr); min-height: 600px; }
+.split > .gui { min-width: 0; padding: 14px 16px; overflow: hidden; }
+.sash { cursor: col-resize; background: var(--io-border-soft); position: relative; touch-action: none; }
+.sash::after { content: ""; position: absolute; left: 2px; right: 2px; top: 50%; height: 34px; margin-top: -17px; border-radius: 2px; background: var(--io-selected-line); }
+.sash:hover, .sash.drag { background: var(--io-selected-line); }
+@media (max-width: 820px) {
+  .split { grid-template-columns: 1fr; }
+  .sash { display: none; }
+  .term { min-height: 420px; }
+}
+.prop { display: none; }
+.prop.on { display: block; }
+
+.blockh { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--io-muted); font-weight: 600; }
+.blockh .right { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--io-faint); font-size: 11.5px; }
+
+.frame-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #111; border-radius: var(--io-radius); overflow: hidden; border: 1px solid var(--io-border); }
+.frame-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.frame-box.aim { cursor: crosshair; }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .35s; }
+.flash.go { opacity: .7; transition: none; }
+
+.btn { border: 1px solid var(--io-border); background: var(--io-control); border-radius: var(--io-radius-sm); padding: 4px 10px; cursor: pointer; color: var(--io-text-strong); white-space: nowrap; }
+.btn:hover { background: var(--io-control-hover); }
+.btn:active { background: var(--io-pressed); }
+.btn.primary { background: var(--io-accent); color: #fff; border-color: var(--io-accent); }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.controls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 18px; margin-top: 12px; align-items: start; }
+@media (max-width: 560px) { .controls { grid-template-columns: 1fr; } }
+.pad { display: grid; grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); gap: 4px; }
+.pad .btn { padding: 0; display: grid; place-items: center; font-size: 14px; }
+.readout { display: grid; grid-template-columns: auto 1fr 1fr; gap: 2px 14px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.readout .k { color: var(--io-faint); }
+.readout .h { color: var(--io-faint); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+.readout .v { font-family: var(--io-font-mono); color: var(--io-text-strong); }
+.slider-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) 54px; align-items: center; gap: 8px; margin: 4px 0; }
+.slider-row label { color: var(--io-muted); font-size: 12px; }
+input[type=range] { width: 100%; accent-color: var(--io-accent); }
+input[type=number], input[type=text], select { background: var(--io-field); border: 1px solid var(--io-border); border-radius: var(--io-radius-sm); padding: 3px 6px; min-width: 0; }
+.pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: var(--io-radius-pill); font-size: 11.5px; background: var(--io-control); color: var(--io-muted); }
+.pill.slew { background: var(--io-warn-soft); color: var(--io-warn-text); }
+.pill.still { background: color-mix(in srgb, var(--io-ok) 15%, transparent); color: var(--io-ok-text); }
+
+/* qv4l2-style control rows (proposal B) */
+.ctl-group { margin: 12px 0 4px; }
+.ctl { display: grid; grid-template-columns: minmax(130px, 190px) minmax(0, 1fr) 92px; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--io-border-soft); }
+.ctl .nm { font-size: 12.5px; color: var(--io-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctl .nm small { display: block; color: var(--io-faint); font: 11px var(--io-font-mono); }
+.ctl .sub { font-size: 11.5px; color: var(--io-faint); margin-top: 2px; }
+.ctl.inactive .nm, .ctl.inactive .sub { color: var(--io-off); }
+.ctl.inactive input, .ctl.inactive select { opacity: .45; }
+.ctl input[type=number] { width: 100%; font-family: var(--io-font-mono); font-size: 12px; text-align: right; }
+.lock { color: var(--io-warn-text); font-size: 11.5px; }
+@media (max-width: 560px) { .ctl { grid-template-columns: 1fr 90px; } .ctl .nm { grid-column: 1 / -1; } }
+.mini { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 560px) { .mini { grid-template-columns: 1fr; } }
+
+/* map (proposal C) */
+.map-box { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: var(--io-radius); overflow: hidden; border: 1px solid var(--io-border); background: #111; touch-action: none; cursor: crosshair; }
+.map-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.c-under { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1.1fr); gap: 14px; margin-top: 12px; align-items: start; }
+@media (max-width: 760px) { .c-under { grid-template-columns: 150px minmax(0, 1fr); } .c-under .c-live { grid-column: 1 / -1; } }
+.stick { width: 140px; height: 140px; border-radius: 50%; background: var(--io-control); border: 1px solid var(--io-border); position: relative; touch-action: none; cursor: grab; }
+.stick::before, .stick::after { content: ""; position: absolute; background: var(--io-border); }
+.stick::before { left: 50%; top: 12px; bottom: 12px; width: 1px; }
+.stick::after { top: 50%; left: 12px; right: 12px; height: 1px; }
+.knob { position: absolute; width: 46px; height: 46px; border-radius: 50%; left: 47px; top: 47px; background: var(--io-surface); border: 2px solid var(--io-accent); box-shadow: 0 2px 6px color-mix(in srgb, var(--io-shadow) 30%, transparent); z-index: 1; }
+.presets { list-style: none; margin: 0; padding: 0; }
+.presets li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--io-border-soft); }
+.presets li .go { flex: 1; text-align: left; border: 0; background: transparent; cursor: pointer; padding: 2px 4px; border-radius: var(--io-radius-sm); color: var(--io-text-strong); }
+.presets li .go:hover { background: var(--io-hover); }
+.presets li .go small { color: var(--io-faint); font-family: var(--io-font-mono); font-size: 11px; margin-left: 6px; }
+.presets li .x { border: 0; background: transparent; color: var(--io-faint); cursor: pointer; }
+
+/* terminal */
+.term { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--term-bg); color: var(--term-text); font: 12px/1.5 var(--io-font-mono); }
+.term-head { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid #ffffff1a; font: 600 11px var(--io-font-ui); text-transform: uppercase; letter-spacing: .6px; color: var(--term-dim); }
+.term-head .syn { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.term-head button { margin-left: auto; background: transparent; border: 1px solid #ffffff26; color: var(--term-dim); border-radius: 4px; padding: 1px 8px; cursor: pointer; font: 11px var(--io-font-ui); }
+.term-out { flex: 1 1 auto; overflow-y: auto; padding: 8px 12px; min-height: 260px; max-height: 70vh; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-out .l { margin: 0 0 2px; }
+.term-out .cmd { color: #f5f4ee; }
+.term-out .cmd .ps { color: #d97757; }
+.term-out .src { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 8px; font: 10.5px var(--io-font-ui); background: #d9775733; color: #f0b49c; vertical-align: 1px; }
+.term-out .src.typed { background: #ffffff1a; color: var(--term-dim); }
+.term-out .ok { color: #a9d18e; }
+.term-out .warn { color: #f0c069; }
+.term-out .err { color: #f28b82; }
+.term-out .dim { color: var(--term-dim); }
+.term-out .info { color: #9cc3ee; }
+.term-hint { padding: 5px 12px; border-top: 1px solid #ffffff14; color: var(--term-dim); min-height: 26px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term-hint b { color: #f5f4ee; font-weight: 600; }
+.term-in { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid #ffffff1a; }
+.term-in .ps { color: #d97757; white-space: nowrap; }
+.term-in input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #f5f4ee; font: 12.5px var(--io-font-mono); caret-color: #d97757; }
+
+.corner { position: fixed; right: 14px; bottom: 14px; z-index: 5; background: var(--io-popover); border: 1px solid var(--io-border); border-radius: var(--io-radius); padding: 4px; box-shadow: 0 6px 20px color-mix(in srgb, var(--io-shadow) 25%, transparent); }
+.foot { margin-top: 12px; font-size: 12px; color: var(--io-faint); overflow-wrap: anywhere; }
+.card code { overflow-wrap: anywhere; }
+.propbar .theme { margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="intro">
+  <section class="card">
+    <h1>OBSBOT Tiny 4K: three Command pages</h1>
+    <p class="verdict"><b>Recommend A, "aim the picture"</b>: click where you want the camera to look, and the terminal speaks the same verbs agents already use (<code>obsbot-agent goto / look / zoom / center-on</code>). It is the shortest path from "I want to see that" to seeing it, and every click prints the line an agent would type. Take C's saved views (presets) as a strip under A's frame; leave B's raw controls to the Config tab, where they belong.</p>
+    <h2>How State and Config sit beside it</h2>
+    <p><b>State</b> (read only) shows where the gimbal points now and where it was told to go (pan, tilt in degrees, zoom 0 to 100), whether it is still moving, the move counter and who moved it last (<code>moves_seq</code>, from obsbot-net), and the stream's frame rate and age; no buttons. <b>Config</b> (read + edit) is the qv4l2 model: every camera control in raw device units with its range and step, controls under an automatic master greyed with the master named, edit then Apply, and what the camera actually kept shown next to what you asked. <b>Command</b> is the only tab that moves the gimbal; the image controls stay in Config, because they persist on the camera (the firmware keeps them through unplug) while a move is a one-off.</p>
+    <p class="faint">Every proposal below is a working mock over an in-page copy of the driver's firmware twin (<code>driver_obsbot/firmware_twin.py</code>): pan ±130° in 1° steps, tilt ±90° in 2° steps, zoom 0 to 100, gimbal slewing at 120°/s, zoom at 200 units/s, raw pan sign inverted, integers rounded to step then clamped, menu holes refused (<code>EINVAL</code>), out-of-range menu values refused (<code>ERANGE</code>), controls under an automatic master refused (<code>EACCES</code>). All three proposals drive the same mock camera, so a move in one shows in the others. No network, no hardware.</p>
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0">Prior art, and what each proposal took</h2>
+    <ul class="prior">
+      <li><b>OBSBOT Center</b> (vendor app): a gimbal joystick, a zoom slider, and up to three saved positions (presets). <span class="muted">Took the joystick and presets (C), and the "drag the view" feel (A).</span></li>
+      <li><b>qv4l2 / v4l2-ctl</b> (Linux): one slider per V4L2 control in raw units, greyed when its automatic master is on; <code>v4l2-ctl --set-ctrl pan_absolute=36000</code> is the typed twin of each slider. <span class="muted">Took both halves whole for B.</span></li>
+      <li><b>realsense-viewer / tview</b>: the live picture is the main surface, controls sit beside it, and a typed command line mirrors the GUI. <span class="muted">Took "picture first" (A) and "GUI echoes the line" (all three).</span></li>
+    </ul>
+    <h2>The three ideas</h2>
+    <ul class="prior">
+      <li><b>A · Aim the picture</b> <span class="muted">(obsbot-agent verbs, degrees)</span>: fastest to point at a thing you can see; hides raw units and the image controls.</li>
+      <li><b>B · Raw controls</b> <span class="muted">(v4l2-ctl syntax, arc-seconds)</span>: shows exactly what the camera clamps, rounds and refuses for every control; aiming in arc-seconds with an inverted pan sign is clumsy.</li>
+      <li><b>C · Room map</b> <span class="muted">(obsbot-net/1 JSON, the wire protocol)</span>: remembers where things are in the room and sends exactly what agents send over the network; typing JSON is wordy, so it leans on completion.</li>
+    </ul>
+  </section>
+</div>
+
+<section class="entity" aria-label="RobotDx entity page mock">
+  <div class="d-head">
+    <div><span class="d6-name">OBSBOT Tiny 4K</span><span class="d6-model">PTZ webcam · USB 3564:fef4 · firmware 1.2.5.4</span></div>
+    <div class="d6-line">
+      <span class="d6-badge-c">mock: in-page firmware twin</span>
+      <span class="d6-heard mono">/dev/video0</span>
+      <span class="d6-heard" id="hdr-pose">pan 0° · tilt 0° · zoom 0</span>
+      <span class="pill still" id="hdr-slew">still</span>
+    </div>
+  </div>
+  <div class="d6-tabs" role="tablist">
+    <button class="d6-tab ghost" title="read only: pose, moves, stream health" tabindex="-1">State</button>
+    <button class="d6-tab ghost" title="read + edit: every V4L2 control (qv4l2 model)" tabindex="-1">Configuration</button>
+    <button class="d6-tab ghost" tabindex="-1">Log</button>
+    <button class="d6-tab ghost" tabindex="-1">Utilities</button>
+    <button class="d6-tab on" role="tab" aria-selected="true">Command <span class="new">new</span></button>
+  </div>
+  <div class="propbar">
+    <div class="seg" id="prop-seg" role="tablist" aria-label="Proposal">
+      <button data-prop="A">A · Aim the picture</button>
+      <button data-prop="B">B · Raw controls</button>
+      <button data-prop="C">C · Room map</button>
+    </div>
+    <div class="tradeoff" id="tradeoff"></div>
+    <div class="seg theme" id="theme-seg" aria-label="Theme"><button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button></div>
+  </div>
+
+  <!-- ===================================== A ===================================== -->
+  <div class="prop" id="prop-A">
+    <div class="split" data-split="A">
+      <div class="gui">
+        <div class="blockh">Live picture <span class="right">click to centre that spot · scroll to zoom</span></div>
+        <div class="frame-box aim" id="a-frame"><canvas></canvas><div class="flash"></div></div>
+        <div class="controls">
+          <div>
+            <div class="blockh">Look</div>
+            <div class="pad">
+              <span></span><button class="btn" data-look="up" title="look up">▲</button><span></span>
+              <button class="btn" data-look="left" title="look left">◀</button><button class="btn" id="a-center" title="home: pan 0, tilt 0, zoom 0">⌂</button><button class="btn" data-look="right" title="look right">▶</button>
+              <span></span><button class="btn" data-look="down" title="look down">▼</button><span></span>
+            </div>
+            <div class="row" style="margin-top:8px"><label class="muted" for="a-step">step</label>
+              <select id="a-step"><option>5</option><option selected>20</option><option>45</option></select><span class="muted">°</span></div>
+          </div>
+          <div>
+            <div class="blockh">Zoom <span class="right" id="a-fov"></span></div>
+            <div class="slider-row"><label for="a-zoom">0 to 100</label><input type="range" id="a-zoom" min="0" max="100" step="1" value="0"><span class="mono" id="a-zoom-v">0</span></div>
+            <div class="row" style="margin:8px 0 12px">
+              <button class="btn" data-zoom="out">Zoom out</button><button class="btn" data-zoom="in">Zoom in</button>
+              <button class="btn" id="a-snap">Snapshot</button><button class="btn" id="a-scan">Scan the room</button>
+            </div>
+            <div class="readout">
+              <span></span><span class="h">now</span><span class="h">told to</span>
+              <span class="k">pan</span><span class="v" data-r="pan"></span><span class="v" data-r="cpan"></span>
+              <span class="k">tilt</span><span class="v" data-r="tilt"></span><span class="v" data-r="ctilt"></span>
+              <span class="k">zoom</span><span class="v" data-r="zoom"></span><span class="v" data-r="czoom"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sash" title="drag to resize · double-click resets"></div>
+      <div class="term" id="term-A"></div>
+    </div>
+  </div>
+
+  <!-- ===================================== B ===================================== -->
+  <div class="prop" id="prop-B">
+    <div class="split" data-split="B">
+      <div class="gui">
+        <div class="mini">
+          <div>
+            <div class="blockh">Picture</div>
+            <div class="frame-box" id="b-frame"><canvas></canvas><div class="flash"></div></div>
+            <div class="readout" style="margin-top:8px">
+              <span></span><span class="h">now</span><span class="h">told to</span>
+              <span class="k">pan</span><span class="v" data-r="pan"></span><span class="v" data-r="cpan"></span>
+              <span class="k">tilt</span><span class="v" data-r="tilt"></span><span class="v" data-r="ctilt"></span>
+              <span class="k">zoom</span><span class="v" data-r="zoom"></span><span class="v" data-r="czoom"></span>
+            </div>
+            <p class="faint" style="font-size:11.5px">Raw pan is the device's sign: <b>+ aims left</b>. 3600 arc-seconds = 1°.</p>
+            <div class="row"><button class="btn" id="b-list">List controls</button></div>
+          </div>
+          <div id="b-ctls"></div>
+        </div>
+      </div>
+      <div class="sash" title="drag to resize · double-click resets"></div>
+      <div class="term" id="term-B"></div>
+    </div>
+  </div>
+
+  <!-- ===================================== C ===================================== -->
+  <div class="prop" id="prop-C">
+    <div class="split" data-split="C">
+      <div class="gui">
+        <div class="blockh">The room, as far as the gimbal turns <span class="right">click to look there · drag the box · scroll to zoom</span></div>
+        <div class="map-box" id="c-map"><canvas></canvas></div>
+        <div class="c-under">
+          <div>
+            <div class="blockh">Joystick</div>
+            <div class="stick" id="c-stick"><div class="knob"></div></div>
+            <div class="faint" style="font-size:11.5px;margin-top:6px">hold and push: speed, not position</div>
+          </div>
+          <div>
+            <div class="blockh">Saved views</div>
+            <ul class="presets" id="c-presets"></ul>
+            <div class="row" style="margin-top:8px"><input type="text" id="c-pname" placeholder="name" style="width:110px"><button class="btn" id="c-psave">Save this view</button></div>
+          </div>
+          <div class="c-live">
+            <div class="blockh">Live picture</div>
+            <div class="frame-box" id="c-frame"><canvas></canvas><div class="flash"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="sash" title="drag to resize · double-click resets"></div>
+      <div class="term" id="term-C"></div>
+    </div>
+  </div>
+</section>
+<p class="foot">Built 2026-12-10 for RobotDx (<code>/home/bam/io-diagnostics</code>). Device rules from <code>/home/bam/driver_obsbot/src/driver_obsbot/firmware_twin.py</code> and <code>controls.py</code> (TINY_4K); command languages from the obsbot-camera skill (obsbot-agent), <code>v4l2-ctl</code>, and <code>driver_obsbot/net/protocol.py</code> (obsbot-net/1). The room is drawn, not filmed; field of view follows the measured lens (78° wide at zoom 0, 23° at zoom 100).</p>
+</div>
+
+
+<script>
+'use strict';
+// ---------------------------------------------------------------- storage (try/catch: private windows)
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('obsbot-cmd.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('obsbot-cmd.' + k, JSON.stringify(v)); } catch (e) { /* no storage */ } },
+  del(k) { try { localStorage.removeItem('obsbot-cmd.' + k); } catch (e) { /* no storage */ } },
+};
+
+// ---------------------------------------------------------------- theme
+function applyTheme(pick) {
+  const dark = pick === 'dark' || (pick === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+  document.querySelectorAll('#theme-seg button').forEach(b => b.classList.toggle('on', b.dataset.theme === pick));
+}
+let themePick = store.get('theme', 'auto');
+applyTheme(themePick);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(themePick));
+document.querySelectorAll('#theme-seg button').forEach(b => b.onclick = () => { themePick = b.dataset.theme; store.set('theme', themePick); applyTheme(themePick); });
+
+// ================================================================ the fake camera: firmware_twin.py, in JS
+// Control table: controls.py TINY_4K (raw V4L2 units; pan/tilt in arc-seconds, DEVICE sign: raw + pan aims LEFT).
+const INT = 'int', BOOL = 'bool', MENU = 'menu';
+const SPECS = [
+  { name: 'brightness', label: 'Brightness', type: INT, min: 0, max: 100, step: 1, def: 50, init: 50, id: 0x00980900, cls: 'User Controls' },
+  { name: 'contrast', label: 'Contrast', type: INT, min: 0, max: 100, step: 1, def: 50, init: 50, id: 0x00980901, cls: 'User Controls' },
+  { name: 'saturation', label: 'Saturation', type: INT, min: 0, max: 100, step: 1, def: 50, init: 50, id: 0x00980902, cls: 'User Controls' },
+  { name: 'hue', label: 'Hue', type: INT, min: 0, max: 100, step: 1, def: 50, init: 50, id: 0x00980903, cls: 'User Controls' },
+  { name: 'white_balance_automatic', label: 'White Balance, Automatic', type: BOOL, min: 0, max: 1, step: 1, def: 1, init: 1, id: 0x0098090C, cls: 'User Controls' },
+  { name: 'gain', label: 'Gain', type: INT, min: 1, max: 48, step: 1, def: 1, init: 1, id: 0x00980913, cls: 'User Controls' },
+  { name: 'power_line_frequency', label: 'Power Line Frequency', type: MENU, min: 0, max: 2, step: 1, def: 1, init: 3, menu: { 0: 'Disabled', 1: '50 Hz', 2: '60 Hz' }, id: 0x00980918, cls: 'User Controls' },
+  { name: 'white_balance_temperature_k', label: 'White Balance Temperature', type: INT, min: 2800, max: 6500, step: 1, def: 5000, init: 5000, master: 'white_balance_automatic', manual: 0, id: 0x0098091A, cls: 'User Controls' },
+  { name: 'sharpness', label: 'Sharpness', type: INT, min: 0, max: 100, step: 1, def: 50, init: 50, id: 0x0098091B, cls: 'User Controls' },
+  { name: 'backlight_compensation', label: 'Backlight Compensation', type: INT, min: 0, max: 18, step: 1, def: 9, init: 9, id: 0x0098091C, cls: 'User Controls' },
+  { name: 'auto_exposure', label: 'Auto Exposure', type: MENU, min: 0, max: 3, step: 1, def: 3, init: 3, menu: { 1: 'Manual Mode', 3: 'Aperture Priority Mode' }, id: 0x009A0901, cls: 'Camera Controls' },
+  { name: 'exposure_time_absolute', label: 'Exposure Time, Absolute', type: INT, min: 1, max: 2500, step: 1, def: 330, init: 330, master: 'auto_exposure', manual: 1, id: 0x009A0902, cls: 'Camera Controls' },
+  { name: 'pan_absolute', label: 'Pan, Absolute', type: INT, min: -468000, max: 468000, step: 3600, def: 0, init: 0, id: 0x009A0908, cls: 'Camera Controls' },
+  { name: 'tilt_absolute', label: 'Tilt, Absolute', type: INT, min: -324000, max: 324000, step: 7200, def: 0, init: 0, id: 0x009A0909, cls: 'Camera Controls' },
+  { name: 'focus_absolute', label: 'Focus, Absolute', type: INT, min: 0, max: 100, step: 1, def: 0, init: 0, master: 'focus_automatic_continuous', manual: 0, id: 0x009A090A, cls: 'Camera Controls' },
+  { name: 'focus_automatic_continuous', label: 'Focus, Automatic Continuous', type: BOOL, min: 0, max: 1, step: 1, def: 1, init: 1, id: 0x009A090C, cls: 'Camera Controls' },
+  { name: 'zoom_absolute', label: 'Zoom, Absolute', type: INT, min: 0, max: 100, step: 1, def: 0, init: 0, id: 0x009A090D, cls: 'Camera Controls' },
+];
+const BY_NAME = Object.fromEntries(SPECS.map(s => [s.name, s]));
+const LIMITS = { panMin: -130, panMax: 130, tiltMin: -90, tiltMax: 90, zoomMin: 0, zoomMax: 100 };
+const ARCSEC = 3600, PAN_SIGN = -1, TILT_SIGN = 1;
+const SLEW_DEG_S = 120, ZOOM_PER_S = 200;            // firmware_twin.SlewRates
+const SETTLE_S = 1.8;                                // obsbot-agent's measured settle (protocol.SETTLE_S)
+const ERR = { EINVAL: [22, 'Invalid argument'], ERANGE: [34, 'Numerical result out of range'], EACCES: [13, 'Permission denied'] };
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const fmtDeg = v => (Math.abs(v) < 0.05 ? 0 : v).toFixed(Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1);
+const panWords = p => Math.abs(p) < 0.05 ? 'straight ahead' : `${fmtDeg(Math.abs(p))}° ${p > 0 ? 'right' : 'left'}`;
+const tiltWords = t => Math.abs(t) < 0.05 ? 'level' : `${fmtDeg(Math.abs(t))}° ${t > 0 ? 'up' : 'down'}`;
+
+// uvcvideo's write rule (firmware_twin.step + controls.kernel_write_value): integer -> rounded to the step from the minimum
+// (half up), then clamped; boolean -> 0..1; menu outside min..max -> ERANGE, a hole -> EINVAL.
+function kernelWrite(spec, value) {
+  if (spec.type === INT) {
+    const rounded = spec.min + Math.floor((value - spec.min + spec.step / 2) / spec.step) * spec.step;
+    const stored = clamp(rounded, spec.min, spec.max);
+    const notes = [];
+    if (rounded !== value) notes.push(`rounded to the ${spec.step} step`);
+    if (stored !== rounded) notes.push(`clamped to ${stored === spec.max ? 'max' : 'min'} ${stored}`);
+    return { stored, notes };
+  }
+  if (spec.type === BOOL) {
+    const stored = value ? 1 : 0;
+    return { stored, notes: stored !== value ? ['a boolean holds 0 or 1'] : [] };
+  }
+  if (value < spec.min || value > spec.max) return { fault: 'ERANGE' };
+  if (!(value in spec.menu)) return { fault: 'EINVAL' };
+  return { stored: value, notes: [] };
+}
+
+class Camera {
+  constructor() {
+    this.values = Object.fromEntries(SPECS.map(s => [s.name, s.init]));
+    this.actual = { pan: 0, tilt: 0, zoom: 0 };
+    this.movesSeq = 0;
+    this.waiters = [];
+  }
+  inactive(spec) { return !!spec.master && this.values[spec.master] !== spec.manual; }
+  get(name) { return this.values[name]; }
+  // one VIDIOC_S_CTRL: returns {ok, stored, notes} or {ok:false, fault}
+  set(name, value) {
+    const spec = BY_NAME[name];
+    if (!spec) return { ok: false, fault: 'EINVAL' };
+    if (this.inactive(spec)) return { ok: false, fault: 'EACCES' };
+    const r = kernelWrite(spec, value);
+    if (r.fault) return { ok: false, fault: r.fault };
+    const before = this.values[name];
+    this.values[name] = r.stored;
+    if (['pan_absolute', 'tilt_absolute', 'zoom_absolute'].includes(name) && before !== r.stored) this.movesSeq++;
+    return { ok: true, stored: r.stored, notes: r.notes };
+  }
+  commanded() {
+    return { pan: PAN_SIGN * this.values.pan_absolute / ARCSEC, tilt: TILT_SIGN * this.values.tilt_absolute / ARCSEC, zoom: this.values.zoom_absolute };
+  }
+  // camera.move_to: clamp into the limits (saturate, never raise), write each asked axis, read back the quantised pose
+  moveTo({ pan, tilt, zoom }) {
+    const limited = [];
+    const cl = (v, lo, hi, axis) => { const c = clamp(v, lo, hi); if (c !== v) limited.push(axis); return c; };
+    if (pan != null) this.set('pan_absolute', Math.round(PAN_SIGN * cl(pan, LIMITS.panMin, LIMITS.panMax, 'pan') * ARCSEC));
+    if (tilt != null) this.set('tilt_absolute', Math.round(TILT_SIGN * cl(tilt, LIMITS.tiltMin, LIMITS.tiltMax, 'tilt') * ARCSEC));
+    if (zoom != null) this.set('zoom_absolute', Math.round(cl(zoom, LIMITS.zoomMin, LIMITS.zoomMax, 'zoom')));
+    return { pose: this.commanded(), limited };
+  }
+  moveBy({ pan = 0, tilt = 0, zoom = 0 }) {
+    const c = this.commanded();
+    return this.moveTo({ pan: pan ? c.pan + pan : null, tilt: tilt ? c.tilt + tilt : null, zoom: zoom ? c.zoom + zoom : null });
+  }
+  moving() { const c = this.commanded(), a = this.actual; return Math.abs(c.pan - a.pan) > 1e-6 || Math.abs(c.tilt - a.tilt) > 1e-6 || Math.abs(c.zoom - a.zoom) > 1e-6; }
+  secondsToSettle() { const c = this.commanded(), a = this.actual; return Math.max(Math.abs(c.pan - a.pan) / SLEW_DEG_S, Math.abs(c.tilt - a.tilt) / SLEW_DEG_S, Math.abs(c.zoom - a.zoom) / ZOOM_PER_S); }
+  // slew_toward: the setpoint moves at the firmware's rate (joints rigid: actual = setpoint)
+  tick(dt) {
+    const c = this.commanded(), a = this.actual;
+    const toward = (x, t, rate) => { const d = t - x, m = rate * dt; return Math.abs(d) <= m ? t : x + Math.sign(d) * m; };
+    a.pan = toward(a.pan, c.pan, SLEW_DEG_S); a.tilt = toward(a.tilt, c.tilt, SLEW_DEG_S); a.zoom = toward(a.zoom, c.zoom, ZOOM_PER_S);
+    if (!this.moving() && this.waiters.length) { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  }
+  settled() { return this.moving() ? new Promise(r => this.waiters.push(r)) : Promise.resolve(); }
+}
+const cam = new Camera();
+
+// optics: digital zoom crop. Magnification 1 + 0.029 * zoom (x1 .. x3.9); 78 deg wide at zoom 0 (obsbot-camera skill)
+const HALF_TAN = Math.tan(39 * Math.PI / 180);
+function fov(zoom) {
+  const m = 1 + 0.029 * zoom;
+  return { h: 2 * Math.atan(HALF_TAN / m) * 180 / Math.PI, v: 2 * Math.atan(HALF_TAN * 9 / 16 / m) * 180 / Math.PI, mag: m };
+}
+
+// ================================================================ the room: a drawn panorama (linear in degrees)
+const PX = 10, PAN0 = -180, TILT1 = 120, PW = 360 * PX, PH = 240 * PX;
+const pano = document.createElement('canvas'); pano.width = PW; pano.height = PH;
+const P = (pan, tilt) => [(pan - PAN0) * PX, (TILT1 - tilt) * PX];
+(function drawRoom() {
+  const g = pano.getContext('2d');
+  const rect = (p0, t0, p1, t1, fill) => { const [x0, y0] = P(p0, t1), [x1, y1] = P(p1, t0); g.fillStyle = fill; g.fillRect(x0, y0, x1 - x0, y1 - y0); };
+  // ceiling / walls / floor
+  let gr = g.createLinearGradient(0, P(0, 120)[1], 0, P(0, 35)[1]); gr.addColorStop(0, '#cfd0cc'); gr.addColorStop(1, '#e8e6df');
+  g.fillStyle = gr; g.fillRect(0, 0, PW, P(0, 35)[1]);
+  rect(-180, -15, 180, 35, '#d9cfbd');
+  gr = g.createLinearGradient(0, P(0, -15)[1], 0, PH); gr.addColorStop(0, '#8d8a83'); gr.addColorStop(1, '#5d5b56');
+  g.fillStyle = gr; g.fillRect(0, P(0, -15)[1], PW, PH - P(0, -15)[1]);
+  // wall tints and corners
+  [[-180, -135, '#d3c8b4'], [-45, 45, '#ddd4c3'], [135, 180, '#d3c8b4']].forEach(([a, b, c]) => rect(a, -15, b, 35, c));
+  g.strokeStyle = '#b8ad98'; g.lineWidth = 3;
+  [-135, -45, 45, 135].forEach(p => { g.beginPath(); g.moveTo(P(p, 35)[0], P(p, 35)[1]); g.lineTo(P(p, -15)[0], P(p, -15)[1]); g.stroke(); });
+  g.strokeStyle = '#b4ab99'; g.beginPath(); g.moveTo(0, P(0, -15)[1]); g.lineTo(PW, P(0, -15)[1]); g.stroke();
+  // ceiling light panels
+  for (let p = -165; p < 180; p += 45) rect(p, 55, p + 18, 62, '#fbfbf4');
+  // floor tiles
+  g.strokeStyle = '#6f6c66'; g.lineWidth = 1;
+  for (let t = -20; t > -120; t -= 12) { g.beginPath(); g.moveTo(0, P(0, t)[1]); g.lineTo(PW, P(0, t)[1]); g.stroke(); }
+  for (let p = -180; p < 180; p += 15) { g.beginPath(); g.moveTo(P(p, -15)[0], P(p, -15)[1]); g.lineTo(P(p, -120)[0], P(p, -120)[1]); g.stroke(); }
+  // window (pan 50..90)
+  gr = g.createLinearGradient(0, P(0, 30)[1], 0, P(0, 0)[1]); gr.addColorStop(0, '#7fb3e0'); gr.addColorStop(1, '#cfe3f2');
+  rect(48, -2, 92, 32, '#f4f1ea'); g.fillStyle = gr; { const [x0, y0] = P(50, 30), [x1, y1] = P(90, 0); g.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  rect(50, 3, 90, 8, '#6d8f5d'); rect(56, 8, 61, 16, '#557a48'); rect(72, 8, 80, 19, '#4d7040');
+  rect(69.5, 0, 70.5, 30, '#f4f1ea'); rect(50, 14.5, 90, 15.5, '#f4f1ea');
+  // door (pan 112..128)
+  rect(112, -15, 128, 24, '#8a5a36'); rect(113.5, -13, 126.5, 22, '#9a6a44'); rect(124, 2, 125.5, 5, '#d8c27a');
+  rect(129, 18, 133, 22, '#3f9b55');
+  // whiteboard (pan -105..-62)
+  rect(-106, 1, -61, 27, '#7d7b76'); rect(-105, 2, -62, 26, '#fbfbf8');
+  g.fillStyle = '#2a5db0'; g.font = `bold ${4 * PX}px sans-serif`; g.fillText('pick rate', P(-102, 22)[0], P(-102, 22)[1]);
+  g.fillStyle = '#c0392b'; g.fillText('20 / min', P(-102, 15)[0], P(-102, 15)[1]);
+  g.strokeStyle = '#2a5db0'; g.lineWidth = 4; g.beginPath(); g.moveTo(...P(-80, 6)); g.lineTo(...P(-75, 12)); g.lineTo(...P(-70, 9)); g.lineTo(...P(-65, 20)); g.stroke();
+  // shelf (pan -158..-122)
+  rect(-158, -15, -122, 22, '#6b4e36');
+  [[-12], [0], [11]].forEach(([t]) => rect(-157, t, -123, t + 1, '#4e3826'));
+  const boxes = ['#c96442', '#3f6fa8', '#e3a33a', '#5e8c4a', '#7466b8', '#b0412f'];
+  for (let i = 0; i < 9; i++) { const p = -156 + i * 3.7, t = [-11, 1, 12][i % 3]; rect(p, t, p + 3, t + 6 + (i % 2) * 2, boxes[i % boxes.length]); }
+  // desk + monitor (pan -60..-28)
+  rect(-60, -22, -28, -18, '#9b7b58'); rect(-59, -40, -57, -22, '#6b5440'); rect(-31, -40, -29, -22, '#6b5440');
+  rect(-52, -18, -38, -4, '#1d1d1d'); rect(-51, -17, -39, -5, '#2e4f7a'); rect(-46, -18, -44, -22, '#333');
+  // clock (pan -20, tilt 25)
+  g.fillStyle = '#fafafa'; g.strokeStyle = '#333'; g.lineWidth = 6; g.beginPath(); g.arc(...P(-20, 25), 4.5 * PX, 0, 7); g.fill(); g.stroke();
+  g.lineWidth = 5; g.beginPath(); g.moveTo(...P(-20, 25)); g.lineTo(...P(-20, 28.5)); g.moveTo(...P(-20, 25)); g.lineTo(...P(-17.5, 24)); g.stroke();
+  // conveyor belt (pan -30..38, tilt -40..-24)
+  rect(-32, -42, 40, -38, '#3b3b3b'); rect(-30, -38.5, 38, -24, '#2a2a2a');
+  g.strokeStyle = '#444'; g.lineWidth = 2;
+  for (let p = -28; p < 38; p += 4) { g.beginPath(); g.moveTo(...P(p, -38.5)); g.lineTo(...P(p, -24)); g.stroke(); }
+  rect(-30, -24, 38, -23, '#7a7a7a'); rect(-30, -39.5, 38, -38.5, '#7a7a7a');
+  // items on the belt
+  const blob = (p, t, w, h, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(...P(p, t), w * PX, h * PX, 0, 0, 7); g.fill(); };
+  blob(-18, -31, 2.6, 4.2, '#8fd0e8'); blob(-18, -27.5, 0.9, 0.8, '#2b6cb0');
+  blob(-4, -33, 2.4, 2.4, '#d64541'); blob(-4, -33, 1.1, 1.1, '#f0c7c5');
+  rect(13, -35, 19, -28, '#f2efe6'); rect(13, -30, 19, -29, '#c96442');
+  blob(29, -30, 3.2, 1.6, '#5a8f3c');
+  // ArUco markers on the belt edge
+  const aruco = (p, t, bits) => { rect(p, t, p + 3, t + 3, '#000'); for (let i = 0; i < 9; i++) if (bits >> i & 1) rect(p + 0.6 + (i % 3) * 0.6, t + 0.6 + Math.floor(i / 3) * 0.6, p + 1.2 + (i % 3) * 0.6, t + 1.2 + Math.floor(i / 3) * 0.6, '#fff'); };
+  aruco(-29, -42, 0b101100011); aruco(35, -42, 0b010111001);
+  // five-bar arm (base at pan 5, on a post)
+  rect(3, -45, 7, -23, '#9aa0a6'); rect(1, -23, 9, -20, '#5f6368');
+  g.lineCap = 'round'; g.strokeStyle = '#d0d4d8'; g.lineWidth = 2.2 * PX;
+  g.beginPath(); g.moveTo(...P(3.5, -20)); g.lineTo(...P(-3, -9)); g.lineTo(...P(4, -2)); g.stroke();
+  g.beginPath(); g.moveTo(...P(6.5, -20)); g.lineTo(...P(13, -10)); g.lineTo(...P(4, -2)); g.stroke();
+  g.strokeStyle = '#c96442'; g.lineWidth = 1.3 * PX; g.beginPath(); g.moveTo(...P(4, -2)); g.lineTo(...P(4, -14)); g.stroke();
+  g.fillStyle = '#333'; [[-3, -9], [13, -10], [4, -2], [3.5, -20], [6.5, -20]].forEach(q => { g.beginPath(); g.arc(...P(...q), 0.9 * PX, 0, 7); g.fill(); });
+  rect(2.5, -17, 3.3, -14, '#333'); rect(4.7, -17, 5.5, -14, '#333');
+  // straight up: a ceiling vent; straight down: floor mat
+  rect(-8, 84, 8, 96, '#a7a8a3'); rect(-20, -100, 20, -80, '#3c5a3f');
+})();
+
+// render the camera's view (actual pose) into a canvas, with the image controls as a filter
+function sizeCanvas(cv) {
+  const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return [w, h, d];
+}
+function imageFilter() {
+  const v = cam.values;
+  let bright = 0.5 + v.brightness / 100;
+  if (v.auto_exposure === 1) bright *= clamp(v.exposure_time_absolute / 330, 0.08, 3) * (1 + (v.gain - 1) / 30);
+  const contrast = 0.5 + v.contrast / 100, sat = v.saturation / 50;
+  const hue = (v.hue - 50) * 1.8 + (v.white_balance_automatic ? 0 : (v.white_balance_temperature_k - 5000) / 60);
+  return `brightness(${bright.toFixed(3)}) contrast(${contrast.toFixed(3)}) saturate(${sat.toFixed(3)}) hue-rotate(${hue.toFixed(1)}deg)`;
+}
+function drawFrame(cv, { hud = true } = {}) {
+  const [w, h, d] = sizeCanvas(cv), g = cv.getContext('2d'), a = cam.actual, f = fov(a.zoom);
+  const sx = (a.pan - f.h / 2 - PAN0) * PX, sy = (TILT1 - a.tilt - f.v / 2) * PX;
+  g.save(); g.filter = imageFilter(); g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+  g.drawImage(pano, sx, sy, f.h * PX, f.v * PX, 0, 0, w, h); g.restore();
+  if (!hud) return;
+  const small = w / d < 420;
+  g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = d;
+  const cx = w / 2, cy = h / 2, s = 10 * d;
+  g.beginPath(); g.moveTo(cx - s, cy); g.lineTo(cx - s / 3, cy); g.moveTo(cx + s / 3, cy); g.lineTo(cx + s, cy); g.moveTo(cx, cy - s); g.lineTo(cx, cy - s / 3); g.moveTo(cx, cy + s / 3); g.lineTo(cx, cy + s); g.stroke();
+  // where the commanded pose will put the centre, while slewing
+  if (cam.moving()) {
+    const c = cam.commanded();
+    const tx = cx + (c.pan - a.pan) / f.h * w, ty = cy - (c.tilt - a.tilt) / f.v * h;
+    g.setLineDash([4 * d, 4 * d]); g.strokeStyle = 'rgba(217,119,87,.95)'; g.lineWidth = 1.5 * d;
+    g.beginPath(); g.arc(tx, ty, 12 * d, 0, 7); g.stroke(); g.setLineDash([]);
+  }
+  g.font = `${11 * d}px ui-monospace, monospace`; g.textBaseline = 'top';
+  const text = small ? `${fmtDeg(a.pan)}° ${fmtDeg(a.tilt)}° z${Math.round(a.zoom)}` : `pan ${fmtDeg(a.pan)}°  tilt ${fmtDeg(a.tilt)}°  zoom ${Math.round(a.zoom)}  ${f.h.toFixed(0)}° wide`;
+  const tw = g.measureText(text).width;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(6 * d, 6 * d, tw + 12 * d, 18 * d);
+  g.fillStyle = '#fff'; g.fillText(text, 12 * d, 9.5 * d);
+  const tag = cam.moving() ? 'moving' : small ? '' : 'mock';
+  if (!tag) return;
+  const tw2 = g.measureText(tag).width;
+  g.fillStyle = cam.moving() ? 'rgba(227,163,58,.85)' : 'rgba(0,0,0,.55)'; g.fillRect(w - tw2 - 18 * d, 6 * d, tw2 + 12 * d, 18 * d);
+  g.fillStyle = '#fff'; g.fillText(tag, w - tw2 - 12 * d, 9.5 * d);
+}
+function flash(box) { const f = box.querySelector('.flash'); f.classList.add('go'); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('go'))); }
+
+// ================================================================ terminal component
+// spec: { el, title, syntax, prompt, key, run(line, src) -> Promise|void, complete(line) -> {cands, usage, replace} }
+function makeTerminal(spec) {
+  const el = spec.el;
+  el.innerHTML = `<div class="term-head">${spec.title} <span class="syn">${spec.syntax}</span><button type="button">clear</button></div>
+    <div class="term-out" role="log" aria-live="polite"></div><div class="term-hint"></div>
+    <div class="term-in"><span class="ps">${spec.prompt}</span><input type="text" spellcheck="false" autocomplete="off" aria-label="command"></div>`;
+  const out = el.querySelector('.term-out'), hint = el.querySelector('.term-hint'), input = el.querySelector('input');
+  let history = store.get('hist.' + spec.key, []), at = history.length, last = null, queue = Promise.resolve();
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const T = {
+    print(text, cls = '') {
+      if (T._into) { const g = T._into; if (g.reply) { g.reply.className = 'l ' + cls; g.reply.textContent = text; return g.reply; } }
+      const d = document.createElement('div'); d.className = 'l ' + cls; d.textContent = text; out.appendChild(d); out.scrollTop = out.scrollHeight;
+      if (T._into) T._into.reply = d; else last = null;
+      return d;
+    },
+    echo(line, src, coalesce) {
+      // a GUI that streams (the joystick) repeats one line shape: show the latest line and a count, not a wall
+      if (coalesce && last && last.key === coalesce) {
+        last.n++; last.el.innerHTML = `<span class="ps">${esc(spec.prompt)}</span> ${esc(line)}<span class="src">from GUI ×${last.n}</span>`;
+        out.scrollTop = out.scrollHeight; return last;
+      }
+      const d = document.createElement('div'); d.className = 'l cmd';
+      d.innerHTML = `<span class="ps">${esc(spec.prompt)}</span> ${esc(line)}<span class="src${src === 'typed' ? ' typed' : ''}">${src === 'typed' ? 'typed' : 'from GUI'}</span>`;
+      out.appendChild(d); out.scrollTop = out.scrollHeight;
+      last = coalesce ? { key: coalesce, el: d, n: 1, reply: null } : null;
+      return last;
+    },
+    // run a line; GUI callers pass src 'gui'. Commands run one after another, as a shell would.
+    exec(line, src = 'gui', coalesce) {
+      // echo when the command starts, as a shell does: a reply always sits under its own line
+      queue = queue.then(async () => {
+        const group = T.echo(line, src, coalesce);
+        T._into = coalesce ? group : null;
+        try { await spec.run(line, src, T); } finally { T._into = null; }
+      }).catch(e => T.print(String(e), 'err'));
+      return queue;
+    },
+  };
+  function showHint() {
+    const c = spec.complete(input.value);
+    hint.innerHTML = c.usage ? c.usage : '';
+    if (c.cands && c.cands.length && input.value.length) hint.innerHTML += (c.usage ? '\n' : '') + 'Tab → ' + c.cands.slice(0, 12).map(x => `<b>${esc(x)}</b>`).join('  ') + (c.cands.length > 12 ? '  …' : '');
+  }
+  input.addEventListener('input', showHint);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const line = input.value.trim(); input.value = ''; showHint();
+      if (!line) return;
+      if (history[history.length - 1] !== line) history.push(line);
+      history = history.slice(-200); store.set('hist.' + spec.key, history); at = history.length;
+      T.exec(line, 'typed');
+    } else if (e.key === 'ArrowUp') { if (at > 0) { at--; input.value = history[at]; } e.preventDefault(); showHint(); }
+    else if (e.key === 'ArrowDown') { if (at < history.length) { at++; input.value = history[at] || ''; } e.preventDefault(); showHint(); }
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      const c = spec.complete(input.value);
+      if (!c.cands || !c.cands.length) return;
+      let common = c.cands[0];
+      for (const x of c.cands) while (!x.startsWith(common)) common = common.slice(0, -1);
+      const head = input.value.slice(0, input.value.length - c.replace.length);
+      input.value = head + (c.cands.length === 1 ? c.cands[0] + (c.noSpace ? '' : ' ') : common);
+      showHint();
+    }
+  });
+  el.querySelector('.term-head button').onclick = () => { out.innerHTML = ''; last = null; };
+  T.input = input; T.showHint = showHint;
+  return T;
+}
+// token completion over a {verb: {usage, opts}} grammar
+function grammarComplete(line, verbs, prefixes = []) {
+  let toks = line.replace(/^\s+/, '').split(/\s+/);
+  while (toks.length > 1 && prefixes.includes(toks[0])) toks.shift();
+  const lastTok = toks[toks.length - 1] || '';
+  if (toks.length <= 1) {
+    const cands = Object.keys(verbs).filter(v => v.startsWith(lastTok));
+    const exact = verbs[lastTok];
+    return { cands, replace: lastTok, usage: exact ? `<b>${exact.usage}</b>` : 'verbs: ' + Object.keys(verbs).join(' · ') };
+  }
+  const v = verbs[toks[0]];
+  if (!v) return { cands: [], replace: lastTok, usage: `unknown verb "${toks[0]}"; verbs: ${Object.keys(verbs).join(' · ')}` };
+  const cands = (v.opts || []).filter(o => o.startsWith(lastTok) && !toks.slice(1, -1).includes(o));
+  return { cands, replace: lastTok, usage: `<b>${v.usage}</b>${v.note ? '  · ' + v.note : ''}` };
+}
+
+// ================================================================ shared GUI bits
+function bindReadouts(root) {
+  const r = Object.fromEntries([...root.querySelectorAll('[data-r]')].map(e => [e.dataset.r, e]));
+  return () => {
+    const a = cam.actual, c = cam.commanded();
+    if (r.pan) { r.pan.textContent = panWords(a.pan); r.cpan.textContent = panWords(c.pan); r.tilt.textContent = tiltWords(a.tilt); r.ctilt.textContent = tiltWords(c.tilt); r.zoom.textContent = Math.round(a.zoom); r.czoom.textContent = c.zoom; }
+  };
+}
+// draggable split: width remembered per proposal, double-click resets
+function bindSash(split) {
+  const key = 'split.' + split.dataset.split, sash = split.querySelector('.sash');
+  const apply = px => split.style.setProperty('--gui-w', px ? px + 'px' : '');
+  apply(store.get(key, 0));
+  sash.addEventListener('pointerdown', e => {
+    sash.setPointerCapture(e.pointerId); sash.classList.add('drag');
+    const left = split.getBoundingClientRect().left;
+    const move = ev => { const px = clamp(ev.clientX - left, 320, split.clientWidth - 307); apply(px); };
+    const up = ev => { sash.releasePointerCapture(ev.pointerId); sash.classList.remove('drag'); sash.removeEventListener('pointermove', move); sash.removeEventListener('pointerup', up);
+      const px = parseFloat(split.style.getPropertyValue('--gui-w')); if (px) store.set(key, px); };
+    sash.addEventListener('pointermove', move); sash.addEventListener('pointerup', up);
+  });
+  sash.addEventListener('dblclick', () => { store.del(key); apply(0); });
+}
+document.querySelectorAll('.split').forEach(bindSash);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ================================================================ A · aim the picture (obsbot-agent verbs)
+const A = (() => {
+  const root = document.getElementById('prop-A'), box = document.getElementById('a-frame'), cv = box.querySelector('canvas');
+  let shot = 0;
+  const VERBS = {
+    status: { usage: 'status', note: 'pose, ranges, image controls' },
+    snapshot: { usage: 'snapshot [--out FILE]', opts: ['--out'] },
+    goto: { usage: 'goto [--pan DEG] [--tilt DEG] [--zoom 0-100]', opts: ['--pan', '--tilt', '--zoom'], note: '+pan aims right, +tilt aims up; unspecified axes hold' },
+    look: { usage: 'look left|right|up|down [--degrees N]', opts: ['left', 'right', 'up', 'down', '--degrees'], note: 'relative turn, default 20°' },
+    zoom: { usage: 'zoom in|out|N', opts: ['in', 'out'], note: 'in/out = ±20; N absolute 0..100' },
+    center: { usage: 'center', note: 'home: pan 0, tilt 0, zoom 0' },
+    'center-on': { usage: 'center-on --x X --y Y', opts: ['--x', '--y'], note: 'pixel in the last 1920x1080 picture' },
+    scan: { usage: 'scan [--steps 5] [--span 120] [--tilt T]', opts: ['--steps', '--span', '--tilt'], note: 'pan sweep, one picture per step, then home' },
+    help: { usage: 'help' },
+  };
+  const PREFIX = ['obsbot-agent', 'obsbot-net'];
+  const imgPath = p => `/tmp/obsbot-agent/${p}-${String(++shot).padStart(4, '0')}.jpg`;
+  const j = o => JSON.stringify(o).replace(/,"/g, ', "').replace(/":/g, '": ');
+  function parseOpts(toks, allowed, positional = []) {
+    const o = { _: [] };
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (t.startsWith('--')) {
+        if (!allowed.includes(t)) throw new Error(`obsbot-agent: error: unrecognized arguments: ${t}`);
+        const v = toks[++i];
+        if (v == null) throw new Error(`obsbot-agent: error: argument ${t}: expected one argument`);
+        o[t.slice(2)] = v;
+      } else if (positional.length) o._.push(t);
+      else throw new Error(`obsbot-agent: error: unrecognized arguments: ${t}`);
+    }
+    return o;
+  }
+  const num = (o, k, int = false) => {
+    if (o[k] == null) return null;
+    const v = Number(o[k]);
+    if (!isFinite(v) || (int && !Number.isInteger(v))) throw new Error(`obsbot-agent: error: argument --${k}: invalid ${int ? 'int' : 'float'} value: '${o[k]}'`);
+    return v;
+  };
+  async function pictureAfterSettle(T, prefix, extra = {}) {
+    const t0 = performance.now();
+    await cam.settled(); const slew = (performance.now() - t0) / 1000;
+    await sleep(Math.max(0, SETTLE_S * 1000 - slew * 1000)); // the gimbal, then auto-exposure re-settles
+    flash(box);
+    const c = cam.commanded();
+    T.print(j({ ok: true, pan_deg: +fmtDeg(c.pan), tilt_deg: +fmtDeg(c.tilt), zoom: c.zoom, ...extra, image: imgPath(prefix) }), 'ok');
+  }
+  function limitNote(T, limited) { if (limited.length) T.print(`  ${limited.join(', ')} held at its stop (requests are clamped, not refused)`, 'warn'); }
+  async function run(line, src, T) {
+    let toks = line.trim().split(/\s+/);
+    while (PREFIX.includes(toks[0])) toks.shift();
+    if (toks[0] === '--device') { toks = toks.slice(2); }
+    const verb = toks.shift();
+    try {
+      switch (verb) {
+        case 'help': case undefined:
+          Object.values(VERBS).forEach(v => T.print(`  ${v.usage}${v.note ? '   # ' + v.note : ''}`, 'dim')); return;
+        case 'status': {
+          parseOpts(toks, []);
+          const c = cam.commanded(), v = cam.values;
+          T.print(j({ ok: true, pan_deg: +fmtDeg(c.pan), tilt_deg: +fmtDeg(c.tilt), zoom: c.zoom, moving: cam.moving(), ranges: { pan_deg: [-130, 130], tilt_deg: [-90, 90], zoom: [0, 100] }, controls: { brightness: v.brightness, contrast: v.contrast, auto_exposure: v.auto_exposure, white_balance_automatic: v.white_balance_automatic }, moves_seq: cam.movesSeq }), 'ok'); return;
+        }
+        case 'snapshot': { const o = parseOpts(toks, ['--out']); flash(box); T.print(j({ ok: true, image: o.out || imgPath('snapshot') }), 'ok'); return; }
+        case 'goto': {
+          const o = parseOpts(toks, ['--pan', '--tilt', '--zoom']);
+          const pan = num(o, 'pan'), tilt = num(o, 'tilt'), zoom = num(o, 'zoom', true);
+          if (pan == null && tilt == null && zoom == null) throw new Error('obsbot-agent: error: goto needs at least one of --pan, --tilt, --zoom');
+          const r = cam.moveTo({ pan, tilt, zoom }); limitNote(T, r.limited);
+          return pictureAfterSettle(T, 'goto', r.limited.length ? { at_limit: true } : {});
+        }
+        case 'look': {
+          const o = parseOpts(toks, ['--degrees'], ['dir']);
+          const dir = o._[0]; if (!['left', 'right', 'up', 'down'].includes(dir)) throw new Error(`obsbot-agent: error: argument direction: invalid choice: '${dir || ''}' (choose from 'left', 'right', 'up', 'down')`);
+          const deg = num(o, 'degrees') ?? 20;
+          const r = cam.moveBy({ pan: dir === 'left' ? -deg : dir === 'right' ? deg : 0, tilt: dir === 'up' ? deg : dir === 'down' ? -deg : 0 });
+          limitNote(T, r.limited);
+          return pictureAfterSettle(T, 'look', { at_limit: r.limited.length > 0 });
+        }
+        case 'zoom': {
+          const o = parseOpts(toks, [], ['how']); const how = o._[0];
+          let r;
+          if (how === 'in') r = cam.moveBy({ zoom: 20 });
+          else if (how === 'out') r = cam.moveBy({ zoom: -20 });
+          else if (how != null && /^-?\d+$/.test(how)) r = cam.moveTo({ zoom: Number(how) });
+          else throw new Error(`obsbot-agent: error: zoom takes in, out or an integer 0..100, got '${how || ''}'`);
+          limitNote(T, r.limited);
+          return pictureAfterSettle(T, 'zoom');
+        }
+        case 'center': parseOpts(toks, []); cam.moveTo({ pan: 0, tilt: 0, zoom: 0 }); return pictureAfterSettle(T, 'center');
+        case 'center-on': {
+          const o = parseOpts(toks, ['--x', '--y', '--image-width', '--image-height']);
+          const x = num(o, 'x'), y = num(o, 'y'), W = num(o, 'image-width') ?? 1920, H = num(o, 'image-height') ?? 1080;
+          if (x == null || y == null) throw new Error('obsbot-agent: error: the following arguments are required: --x, --y');
+          if (x < 0 || x >= W || y < 0 || y >= H) throw new Error(`obsbot-agent: error: pixel (${x}, ${y}) is outside the ${W}x${H} picture`);
+          // the pixel's angle from the centre, at the pose the picture was taken (the commanded pose once settled)
+          const c = cam.commanded(), f = fov(c.zoom);
+          const dPan = (x / W - 0.5) * f.h, dTilt = -(y / H - 0.5) * f.v;
+          const r = cam.moveTo({ pan: c.pan + dPan, tilt: c.tilt + dTilt }); limitNote(T, r.limited);
+          return pictureAfterSettle(T, 'center-on', { moved_deg: { pan: +dPan.toFixed(1), tilt: +dTilt.toFixed(1) } });
+        }
+        case 'scan': {
+          const o = parseOpts(toks, ['--steps', '--span', '--tilt']);
+          const steps = num(o, 'steps', true) ?? 5, span = num(o, 'span') ?? 120, tilt = num(o, 'tilt') ?? cam.commanded().tilt;
+          if (steps < 1 || steps > 25) throw new Error('obsbot-agent: error: --steps must be 1..25');
+          for (let i = 0; i < steps; i++) {
+            const pan = steps === 1 ? 0 : -span / 2 + span * i / (steps - 1);
+            cam.moveTo({ pan, tilt }); await cam.settled(); await sleep(400); flash(box);
+            const c = cam.commanded(); T.print(j({ step: i + 1, pan_deg: +fmtDeg(c.pan), tilt_deg: +fmtDeg(c.tilt), image: imgPath('scan') }), 'ok');
+          }
+          cam.moveTo({ pan: 0, tilt: 0 }); await cam.settled();
+          T.print(j({ ok: true, home: true }), 'ok'); return;
+        }
+        default: throw new Error(`obsbot-agent: error: argument command: invalid choice: '${verb}' (choose from ${Object.keys(VERBS).map(v => `'${v}'`).join(', ')})`);
+      }
+    } catch (e) { T.print(e.message, 'err'); T.print(j({ ok: false, error: e.message.replace(/^obsbot-agent: error: /, '') }), 'dim'); }
+  }
+  const T = makeTerminal({ el: document.getElementById('term-A'), key: 'A', title: 'Terminal', syntax: '· obsbot-agent verbs (the agents\' syntax; degrees)', prompt: '$ obsbot-agent',
+    run, complete: line => grammarComplete(line, VERBS, PREFIX) });
+  T.print('Same verbs as obsbot-agent / obsbot-net. Tab completes, ↑↓ history. Try: goto --pan 10 --tilt -28 --zoom 40', 'dim');
+  // GUI → the same lines
+  const cmd = s => T.exec(s, 'gui');
+  box.addEventListener('click', e => {
+    const r = box.getBoundingClientRect();
+    const x = Math.round((e.clientX - r.left) / r.width * 1920), y = Math.round((e.clientY - r.top) / r.height * 1080);
+    cmd(`center-on --x ${clamp(x, 0, 1919)} --y ${clamp(y, 0, 1079)}`);
+  });
+  let wheelTimer = null, wheelZoom = null;
+  box.addEventListener('wheel', e => {
+    e.preventDefault();
+    wheelZoom = clamp((wheelZoom ?? cam.commanded().zoom) + (e.deltaY < 0 ? 5 : -5), 0, 100);
+    zoomSlider.value = wheelZoom; zoomV.textContent = wheelZoom;
+    clearTimeout(wheelTimer); wheelTimer = setTimeout(() => { cmd(`zoom ${wheelZoom}`); wheelZoom = null; }, 250);
+  }, { passive: false });
+  root.querySelectorAll('[data-look]').forEach(b => b.onclick = () => {
+    const deg = document.getElementById('a-step').value;
+    cmd(`look ${b.dataset.look}${deg === '20' ? '' : ' --degrees ' + deg}`);
+  });
+  document.getElementById('a-center').onclick = () => cmd('center');
+  root.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => cmd(`zoom ${b.dataset.zoom}`));
+  document.getElementById('a-snap').onclick = () => cmd('snapshot');
+  document.getElementById('a-scan').onclick = () => cmd('scan');
+  const zoomSlider = document.getElementById('a-zoom'), zoomV = document.getElementById('a-zoom-v');
+  zoomSlider.oninput = () => { zoomV.textContent = zoomSlider.value; };
+  zoomSlider.onchange = () => cmd(`zoom ${zoomSlider.value}`);
+  const readouts = bindReadouts(root), fovEl = document.getElementById('a-fov');
+  return {
+    T,
+    draw() {
+      drawFrame(cv); readouts();
+      if (document.activeElement !== zoomSlider && wheelZoom == null) { zoomSlider.value = cam.commanded().zoom; zoomV.textContent = cam.commanded().zoom; }
+      fovEl.textContent = `${fov(cam.actual.zoom).h.toFixed(0)}° wide · ×${fov(cam.actual.zoom).mag.toFixed(1)}`;
+    },
+  };
+})();
+
+// ================================================================ B · raw controls (v4l2-ctl)
+const B = (() => {
+  const root = document.getElementById('prop-B'), box = document.getElementById('b-frame'), cv = box.querySelector('canvas');
+  const DEV = '/dev/video0', LEAD = `v4l2-ctl -d ${DEV}`;
+  const typeWord = s => s.type === INT ? 'int' : s.type === BOOL ? 'bool' : 'menu';
+  const meaning = (name, v) => name === 'pan_absolute' ? `= ${panWords(PAN_SIGN * v / ARCSEC)}` : name === 'tilt_absolute' ? `= ${tiltWords(TILT_SIGN * v / ARCSEC)}` : '';
+  function listLine(s) {
+    const v = cam.get(s.name);
+    const flags = cam.inactive(s) ? ' flags=inactive' : '';
+    const head = `${s.name.padStart(32)} 0x${s.id.toString(16).padStart(8, '0')} (${typeWord(s)})`.padEnd(54);
+    const tail = s.type === BOOL ? `: default=${s.def} value=${v}${flags}` : `: min=${s.min} max=${s.max}${s.type === INT ? ` step=${s.step}` : ''} default=${s.def} value=${v}${s.type === MENU ? ` (${s.menu[v] || '?'})` : ''}${flags}`;
+    return head + tail;
+  }
+  function list(T, menus) {
+    let cls = '';
+    for (const s of SPECS) {
+      if (s.cls !== cls) { cls = s.cls; T.print('', ''); T.print(cls, 'info'); T.print('', ''); }
+      T.print(listLine(s), cam.inactive(s) ? 'dim' : '');
+      if (menus && s.type === MENU) Object.entries(s.menu).forEach(([i, lab]) => T.print(`${' '.repeat(36)}${i}: ${lab}`, 'dim'));
+    }
+  }
+  function run(line, src, T) {
+    let toks = line.trim().split(/\s+/);
+    if (toks[0] === 'v4l2-ctl') toks.shift();
+    const gets = [], sets = []; let doList = 0;
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (t === '-d' || t === '--device') { const d = toks[++i]; if (d !== DEV && d !== '0') { T.print(`Cannot open device ${d}, exiting.`, 'err'); return; } }
+      else if (t.startsWith('--device=')) { /* accepted */ }
+      else if (t === '-l' || t === '--list-ctrls') doList = Math.max(doList, 1);
+      else if (t === '-L' || t === '--list-ctrls-menus') doList = 2;
+      else if (t === '-C' || t === '--get-ctrl' || t.startsWith('--get-ctrl=')) { const arg = t.includes('=') ? t.split('=')[1] : toks[++i]; (arg || '').split(',').filter(Boolean).forEach(n => gets.push(n)); }
+      else if (t === '-c' || t === '--set-ctrl' || t.startsWith('--set-ctrl=')) {
+        const arg = t.startsWith('--set-ctrl=') ? t.slice(11) : toks[++i];
+        for (const kv of (arg || '').split(',').filter(Boolean)) {
+          const [n, v] = kv.split('=');
+          if (v == null || v === '') { T.print(`control '${n}' needs a value: ${n}=<value>`, 'err'); return; }
+          sets.push([n, v]);
+        }
+      } else if (t === '-h' || t === '--help') {
+        ['  -d, --device <dev>          use device <dev> (default /dev/video0)', '  -l, --list-ctrls            display all controls and their values', '  -L, --list-ctrls-menus      display all controls and their menus', '  -C, --get-ctrl <ctrl>[,<ctrl>...]   get the value of the controls', '  -c, --set-ctrl <ctrl>=<val>[,<ctrl>=<val>...]   set the value of the controls'].forEach(s => T.print(s, 'dim'));
+        return;
+      } else { T.print(`v4l2-ctl: unrecognized option '${t}'`, 'err'); T.print("Try 'v4l2-ctl --help' for more information.", 'dim'); return; }
+    }
+    if (doList) list(T, doList === 2);
+    for (const [n, raw] of sets) {
+      const spec = BY_NAME[n];
+      if (!spec) { T.print(`unknown control '${n}'`, 'err'); continue; }
+      if (!/^-?\d+$/.test(raw)) { T.print(`${n}: '${raw}' is not an integer`, 'err'); continue; }
+      const asked = Number(raw), r = cam.set(n, asked);
+      if (!r.ok) {
+        const [, msg] = ERR[r.fault];
+        T.print(`VIDIOC_S_EXT_CTRLS: failed: ${msg}`, 'err');
+        T.print(`Error setting controls: ${msg}`, 'err');
+        const why = r.fault === 'EACCES' ? `${n} is inactive while ${spec.master} = ${cam.get(spec.master)}; set ${spec.master}=${spec.manual} first`
+          : r.fault === 'ERANGE' ? `${asked} is outside the menu's range ${spec.min}..${spec.max}` : `${asked} is a hole in the menu; it lists ${Object.keys(spec.menu).join(', ')}`;
+        T.print(`  RobotDx: ${r.fault}: ${why}`, 'dim');
+      } else {
+        // v4l2-ctl itself prints nothing on success; RobotDx reads the control back and says what the camera kept
+        const m = meaning(n, r.stored);
+        T.print(`  RobotDx: camera holds ${n} = ${r.stored}${m ? ' (' + m + ')' : ''}${r.notes.length ? ' · asked ' + asked + ': ' + r.notes.join(', ') : ''}`, r.notes.length ? 'warn' : 'ok');
+      }
+    }
+    for (const n of gets) {
+      if (!BY_NAME[n]) { T.print(`unknown control '${n}'`, 'err'); continue; }
+      const v = cam.get(n), m = meaning(n, v); T.print(`${n}: ${v}`, ''); if (m) T.print(`  RobotDx: ${m}`, 'dim');
+    }
+    if (!doList && !sets.length && !gets.length) T.print('nothing to do: give -l, -C <ctrl> or -c <ctrl>=<val>', 'dim');
+    renderCtls();
+  }
+  const OPTS = ['-d', '--set-ctrl', '--get-ctrl', '-l', '--list-ctrls', '-L', '--list-ctrls-menus', '-c', '-C', '--help'];
+  function complete(line) {
+    const toks = line.replace(/^\s+/, '').split(/\s+/), last = toks[toks.length - 1] || '', prev = toks[toks.length - 2];
+    const ctlTok = ['--set-ctrl', '-c', '--get-ctrl', '-C'].includes(prev);
+    if (ctlTok) {
+      const part = last.split(',').pop(), [n, v] = part.split('=');
+      if (v != null) {
+        const s = BY_NAME[n];
+        if (!s) return { cands: [], replace: last, usage: `unknown control '${n}'` };
+        const range = s.type === MENU ? Object.entries(s.menu).map(([i, l]) => `${i}=${l}`).join(', ') : s.type === BOOL ? '0 or 1' : `${s.min}..${s.max} step ${s.step}`;
+        return { cands: [], replace: last, usage: `<b>${n}</b> (${typeWord(s)}): ${range} · now ${cam.get(n)}${cam.inactive(s) ? ` · inactive while ${s.master}=${cam.get(s.master)}` : ''}${n === 'pan_absolute' ? ' · + aims LEFT, 3600 per degree' : n === 'tilt_absolute' ? ' · 7200 per 2° step' : ''}` };
+      }
+      const pre = last.slice(0, last.length - part.length);
+      const setting = prev === '--set-ctrl' || prev === '-c';
+      return { cands: SPECS.map(s => s.name).filter(x => x.startsWith(part)).map(x => pre + x + (setting ? '=' : '')), replace: last, noSpace: setting, usage: setting ? '<b>--set-ctrl &lt;ctrl&gt;=&lt;val&gt;[,&lt;ctrl&gt;=&lt;val&gt;...]</b>' : '<b>--get-ctrl &lt;ctrl&gt;[,&lt;ctrl&gt;...]</b>' };
+    }
+    if (toks.length === 1 && 'v4l2-ctl'.startsWith(last) && last) return { cands: ['v4l2-ctl'], replace: last, usage: '<b>v4l2-ctl [-d /dev/videoN] -l | -L | -C ctrl | -c ctrl=val</b>' };
+    return { cands: OPTS.filter(o => o.startsWith(last) && last), replace: last, usage: '<b>v4l2-ctl [-d /dev/videoN] -l | -L | -C ctrl | -c ctrl=val</b>  · raw device units: pan/tilt in arc-seconds' };
+  }
+  const T = makeTerminal({ el: document.getElementById('term-B'), key: 'B', title: 'Terminal', syntax: '· v4l2-ctl (Linux\'s own; raw units)', prompt: '$', run, complete });
+  T.print('Real v4l2-ctl syntax; lines here paste into a shell unchanged. Try: v4l2-ctl -d /dev/video0 --set-ctrl pan_absolute=-36000', 'dim');
+  T.print('v4l2-ctl prints nothing on success; the dim "RobotDx:" lines are the page reading the control back.', 'dim');
+  // qv4l2-style rows
+  const ctlBox = document.getElementById('b-ctls');
+  function buildCtls() {
+    let html = '', cls = '';
+    for (const s of SPECS) {
+      if (s.cls !== cls) { cls = s.cls; html += `<div class="ctl-group blockh">${cls}<span class="right">${cls === 'Camera Controls' ? 'pan + aims left (device sign)' : ''}</span></div>`; }
+      let input;
+      if (s.type === INT) input = `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" data-c="${s.name}">`;
+      else if (s.type === BOOL) input = `<label class="row"><input type="checkbox" data-c="${s.name}"> <span class="muted">on</span></label>`;
+      else input = `<select data-c="${s.name}">${Object.entries(s.menu).map(([i, l]) => `<option value="${i}">${i}: ${l}</option>`).join('')}${[...Array(s.max - s.min + 1).keys()].map(k => k + s.min).filter(k => !(k in s.menu)).map(k => `<option value="${k}" disabled hidden>${k}: not on its menu</option>`).join('')}<option value="${s.max + 1}" disabled hidden>${s.max + 1}: not on its menu</option></select>`;
+      html += `<div class="ctl" data-row="${s.name}"><div class="nm">${s.label}<small>${s.name}</small><div class="sub" data-sub="${s.name}"></div></div><div>${input}</div>${s.type === INT ? `<input type="number" step="${s.step}" data-n="${s.name}" aria-label="${s.label} value">` : `<span class="mono faint" data-n="${s.name}"></span>`}</div>`;
+    }
+    ctlBox.innerHTML = html;
+    const send = (n, v) => T.exec(`${LEAD} --set-ctrl ${n}=${v}`, 'gui');
+    ctlBox.querySelectorAll('input[type=range]').forEach(r => {
+      r.oninput = () => { const n = ctlBox.querySelector(`[data-n="${r.dataset.c}"]`); n.value = r.value; subText(BY_NAME[r.dataset.c], Number(r.value)); };
+      r.onchange = () => send(r.dataset.c, r.value);
+    });
+    ctlBox.querySelectorAll('input[type=number]').forEach(n => n.onchange = () => send(n.dataset.n, Math.round(Number(n.value))));
+    ctlBox.querySelectorAll('input[type=checkbox]').forEach(c => c.onchange = () => send(c.dataset.c, c.checked ? 1 : 0));
+    ctlBox.querySelectorAll('select').forEach(s => s.onchange = () => send(s.dataset.c, s.value));
+    // the GUI does not stop you: an inactive control's slider still sends, and the camera's refusal is the lesson
+  }
+  function subText(s, v) {
+    const sub = ctlBox.querySelector(`[data-sub="${s.name}"]`);
+    if (cam.inactive(s)) { sub.innerHTML = `<span class="lock">inactive: set by ${BY_NAME[s.master].label} (= ${cam.get(s.master)})</span>`; return; }
+    const m = meaning(s.name, v);
+    sub.textContent = m || (s.type === INT ? `${s.min}..${s.max}${s.step > 1 ? ' step ' + s.step : ''}` : s.type === MENU && !(cam.get(s.name) in s.menu) ? `holds ${cam.get(s.name)}: not on its menu` : '');
+  }
+  function renderCtls() {
+    for (const s of SPECS) {
+      const row = ctlBox.querySelector(`[data-row="${s.name}"]`), v = cam.get(s.name), ctl = row.querySelector('[data-c]'), n = row.querySelector('[data-n]');
+      row.classList.toggle('inactive', cam.inactive(s));
+      if (document.activeElement !== ctl) { if (s.type === BOOL) ctl.checked = !!v; else ctl.value = v; }
+      if (s.type === INT) { if (document.activeElement !== n && document.activeElement !== ctl) n.value = v; }
+      else n.textContent = String(v);
+      if (document.activeElement !== ctl) subText(s, v);
+    }
+  }
+  buildCtls(); renderCtls();
+  document.getElementById('b-list').onclick = () => T.exec(`${LEAD} -L`, 'gui');
+  const readouts = bindReadouts(root);
+  let lastSeq = -1;
+  return { T, draw() { drawFrame(cv, { hud: true }); readouts(); if (cam.movesSeq !== lastSeq) { lastSeq = cam.movesSeq; renderCtls(); } }, renderCtls };
+})();
+
+// ================================================================ C · room map (obsbot-net/1 JSON)
+const C = (() => {
+  const root = document.getElementById('prop-C'), mapBox = document.getElementById('c-map'), mcv = mapBox.querySelector('canvas');
+  const frameBox = document.getElementById('c-frame'), fcv = frameBox.querySelector('canvas');
+  const SENDER = 'zach';
+  let seq = 0;
+  const OPS = ['goto', 'move_by', 'center', 'snapshot', 'ping', 'conf_list', 'conf_get', 'conf_set'];
+  const FIELDS = ['op', 'sender', 'seq', 'sent_wall', 'pan_deg', 'tilt_deg', 'zoom', 'full', 'after_wall', 'reason', 'control', 'value', 'version'];
+  const TEMPLATES = {
+    goto: '{"op":"goto","pan_deg":0,"tilt_deg":0,"zoom":0}',
+    move_by: '{"op":"move_by","pan_deg":10}',
+    center: '{"op":"center"}',
+    snapshot: '{"op":"snapshot","full":true}',
+    ping: '{"op":"ping"}',
+    conf_list: '{"op":"conf_list"}',
+    conf_get: '{"op":"conf_get","control":"brightness"}',
+    conf_set: '{"op":"conf_set","control":"brightness","value":60}',
+  };
+  const wall = () => +(Date.now() / 1000).toFixed(3);
+  const reply = (o) => JSON.stringify(o);
+  // CameraCommand.__post_init__, word for word where it can be
+  function validate(d) {
+    if (typeof d !== 'object' || d === null || Array.isArray(d)) return 'a command is one JSON object';
+    const unknown = Object.keys(d).filter(k => !FIELDS.includes(k)).sort();
+    if (unknown.length) return `unknown command keys [${unknown.map(k => `'${k}'`).join(', ')}]`;
+    if (!OPS.includes(d.op)) return `unknown op '${d.op}'; one of (${OPS.map(o => `'${o}'`).join(', ')})`;
+    if (typeof d.sender !== 'string' || !d.sender.trim()) return 'sender must name who sends the command';
+    for (const k of ['pan_deg', 'tilt_deg', 'after_wall']) if (d[k] != null && typeof d[k] !== 'number') return `${k} must be a number, got ${JSON.stringify(d[k])}`;
+    if (d.zoom != null && !Number.isInteger(d.zoom)) return `zoom must be an integer, got ${JSON.stringify(d.zoom)}`;
+    if (d.op === 'goto' && d.pan_deg == null && d.tilt_deg == null && d.zoom == null) return 'goto needs at least one of pan_deg, tilt_deg, zoom';
+    if ((d.op === 'conf_get' || d.op === 'conf_set') && (typeof d.control !== 'string' || !d.control.trim())) return `${d.op} needs control (a control name)`;
+    if (d.op === 'conf_set' && (typeof d.value !== 'number' || !Number.isInteger(d.value))) return `conf_set needs an integer value, got ${JSON.stringify(d.value)}`;
+    return null;
+  }
+  function run(line, src, T) {
+    let d;
+    try { d = JSON.parse(line); } catch (e) { T.print(reply({ seq: -1, sender: '', op: '', accepted: false, reason: `bad command: ${e.message}`, wall: wall(), version: 1 }), 'err'); return; }
+    const bad = validate(d);
+    if (bad) { T.print(reply({ seq: -1, sender: d && d.sender || '', op: d && d.op || '', accepted: false, reason: `bad command: ${bad}`, wall: wall(), version: 1 }), 'err'); return; }
+    const base = { seq: d.seq, sender: d.sender, op: d.op };
+    const pose = () => { const c = cam.commanded(); return { pan_deg: +fmtDeg(c.pan), tilt_deg: +fmtDeg(c.tilt), zoom: c.zoom }; };
+    switch (d.op) {
+      case 'goto': case 'move_by': case 'center': {
+        const r = d.op === 'goto' ? cam.moveTo({ pan: d.pan_deg, tilt: d.tilt_deg, zoom: d.zoom })
+          : d.op === 'move_by' ? cam.moveBy({ pan: d.pan_deg || 0, tilt: d.tilt_deg || 0, zoom: d.zoom || 0 })
+          : cam.moveTo({ pan: 0, tilt: 0, zoom: 0 });
+        const settle = wall() + cam.secondsToSettle() + SETTLE_S;
+        T.print(reply({ ...base, accepted: true, reason: r.limited.length ? `clamped: ${r.limited.join(', ')} at its stop` : '', ...pose(), settle_until_wall: +settle.toFixed(3), moves_seq: cam.movesSeq, wall: wall(), version: 1 }), r.limited.length ? 'warn' : 'ok');
+        return;
+      }
+      case 'ping': T.print(reply({ ...base, accepted: true, reason: 'pong', ...pose(), moves_seq: cam.movesSeq, wall: wall(), version: 1 }), 'ok'); return;
+      case 'snapshot': flash(frameBox); T.print(`snapshot  ${reply({ request_seq: d.seq, sender: d.sender, encoding: 'jpeg', width: d.full ? 1920 : 960, height: d.full ? 1080 : 540, ...pose(), wall: wall() })}  <${d.full ? 412 : 118} KB jpeg>`, 'ok'); return;
+      case 'conf_list': {
+        const controls = Object.fromEntries(SPECS.map(s => [s.name, { value: cam.get(s.name), minimum: s.min, maximum: s.max, step: s.step, default: s.def, inactive: cam.inactive(s) }]));
+        T.print(reply({ ...base, accepted: true, reason: '', controls, wall: wall(), version: 1 }), 'ok'); return;
+      }
+      case 'conf_get': {
+        if (!BY_NAME[d.control]) { T.print(reply({ ...base, accepted: false, reason: `unknown control '${d.control}'`, wall: wall(), version: 1 }), 'err'); return; }
+        T.print(reply({ ...base, accepted: true, reason: '', control: d.control, value: cam.get(d.control), wall: wall(), version: 1 }), 'ok'); return;
+      }
+      case 'conf_set': {
+        const s = BY_NAME[d.control];
+        if (!s) { T.print(reply({ ...base, accepted: false, reason: `unknown control '${d.control}'`, wall: wall(), version: 1 }), 'err'); return; }
+        const r = cam.set(d.control, d.value);
+        if (!r.ok) {
+          const [no, msg] = ERR[r.fault];
+          const why = r.fault === 'EACCES' ? `: inactive while ${s.master}=${cam.get(s.master)}` : '';
+          T.print(reply({ ...base, accepted: false, reason: `[Errno ${no}] ${msg}${why}`, control: d.control, value: cam.get(d.control), wall: wall(), version: 1 }), 'err');
+        } else T.print(reply({ ...base, accepted: true, reason: r.notes.join(', '), control: d.control, value: r.stored, wall: wall(), version: 1 }), r.notes.length ? 'warn' : 'ok');
+        B.renderCtls();
+        return;
+      }
+    }
+  }
+  // fill sender + seq so a typed line is short; the echoed line is the full wire line
+  function prepare(line) {
+    let d; try { d = JSON.parse(line); } catch (e) { return line; }
+    if (typeof d !== 'object' || d === null || Array.isArray(d)) return line;
+    const out = { op: d.op };
+    if (d.sender == null) out.sender = SENDER;
+    if (d.seq == null) out.seq = ++seq;
+    return JSON.stringify({ ...out, ...d });
+  }
+  function complete(line) {
+    const t = line.trim();
+    if (!t || t === '{' || /^\{\s*"?o?p?"?\s*:?\s*"?[a-z_]*$/.test(t)) {
+      const m = t.match(/"op"\s*:\s*"([a-z_]*)$/) || t.match(/^\{?"?([a-z_]*)$/);
+      const part = m ? m[1] : '';
+      const ops = OPS.filter(o => o.startsWith(part) || !t || t === '{');
+      return { cands: ops.map(o => TEMPLATES[o]), replace: line, noSpace: true, usage: '<b>one JSON object per line</b> · Tab fills a template · sender and seq are filled in if you leave them out' };
+    }
+    const op = (t.match(/"op"\s*:\s*"([a-z_]+)"/) || [])[1];
+    const keys = { goto: 'pan_deg, tilt_deg (degrees, +pan right, +tilt up), zoom (int 0..100)', move_by: 'pan_deg, tilt_deg, zoom: deltas', center: 'no fields', snapshot: 'full (bool: capture resolution), after_wall', ping: 'no fields', conf_list: 'no fields', conf_get: 'control', conf_set: 'control, value (raw int)' };
+    const ctl = t.match(/"control"\s*:\s*"([a-z_]*)$/);
+    if (ctl) return { cands: SPECS.map(s => s.name).filter(n => n.startsWith(ctl[1])).map(n => n.slice(ctl[1].length)).map(rest => line + rest + '"'), replace: line, noSpace: true, usage: '<b>control</b>: a V4L2 name' };
+    return { cands: [], replace: line, usage: op ? `<b>${op}</b>: ${keys[op] || ''} · optional: sender, seq, reason` : '<b>{"op": ...}</b> ops: ' + OPS.join(' · ') };
+  }
+  const T = makeTerminal({ el: document.getElementById('term-C'), key: 'C', title: 'Terminal', syntax: '· obsbot-net/1 JSON (the wire agents send)', prompt: 'obsbot-net/1 ›',
+    run: (line, src, T) => run(line, src, T), complete });
+  const origExec = T.exec;
+  T.exec = (line, src, co) => origExec(prepare(line), src, co);
+  T.print('One JSON command per line, exactly what the network node takes. Press Tab on an empty line for templates.', 'dim');
+  const send = (obj, co) => T.exec(JSON.stringify(obj), 'gui', co);
+
+  // ---- the map: whole reachable room; the box is what the camera sees
+  const MAP = { p0: -175, p1: 175, t0: -116.7, t1: 116.7 };
+  const mapXY = (pan, tilt, w, h) => [(pan - MAP.p0) / (MAP.p1 - MAP.p0) * w, (MAP.t1 - tilt) / (MAP.t1 - MAP.t0) * h];
+  const mapDeg = (x, y, w, h) => [MAP.p0 + x / w * (MAP.p1 - MAP.p0), MAP.t1 - y / h * (MAP.t1 - MAP.t0)];
+  let drag = null;
+  function drawMap() {
+    const [w, h, d] = sizeCanvas(mcv), g = mcv.getContext('2d');
+    const [sx, sy] = P(MAP.p0, MAP.t1), sw = (MAP.p1 - MAP.p0) * PX, sh = (MAP.t1 - MAP.t0) * PX;
+    g.save(); g.filter = imageFilter() + ' brightness(.85)'; g.drawImage(pano, sx, sy, sw, sh, 0, 0, w, h); g.restore();
+    // grid every 30 deg with labels
+    g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = d; g.fillStyle = 'rgba(255,255,255,.8)'; g.font = `${10 * d}px ui-monospace, monospace`;
+    for (let p = -150; p <= 150; p += 30) { const [x] = mapXY(p, 0, w, h); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.fillText(`${p}°`, x + 3 * d, h - 5 * d); }
+    for (let t = -90; t <= 90; t += 30) { const [, y] = mapXY(0, t, w, h); g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); if (t) g.fillText(`${t > 0 ? '+' : ''}${t}°`, 3 * d, y - 3 * d); }
+    // where the centre can go: pan ±130, tilt ±90
+    const [ax, ay] = mapXY(-130, 90, w, h), [bx, by] = mapXY(130, -90, w, h);
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, ax, h); g.fillRect(bx, 0, w - bx, h);
+    g.setLineDash([5 * d, 4 * d]); g.strokeStyle = 'rgba(255,255,255,.55)'; g.strokeRect(ax, ay, bx - ax, by - ay); g.setLineDash([]);
+    // presets
+    for (const p of presets) {
+      const [x, y] = mapXY(p.pan, p.tilt, w, h);
+      g.fillStyle = '#7466b8'; g.beginPath(); g.arc(x, y, 4 * d, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.font = `600 ${10.5 * d}px ui-sans-serif, system-ui`; g.fillText(p.name, x + 6 * d, y + 4 * d);
+    }
+    const box = (pan, tilt, zoom, style, dash, fill) => {
+      const f = fov(zoom), [x0, y0] = mapXY(pan - f.h / 2, tilt + f.v / 2, w, h), [x1, y1] = mapXY(pan + f.h / 2, tilt - f.v / 2, w, h);
+      g.setLineDash(dash.map(v => v * d)); g.strokeStyle = style; g.lineWidth = 2 * d; g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
+      if (fill) { g.fillStyle = fill; g.fillRect(x0, y0, x1 - x0, y1 - y0); }
+      const [cx, cy] = mapXY(pan, tilt, w, h); g.fillStyle = style; g.beginPath(); g.arc(cx, cy, 2.5 * d, 0, 7); g.fill();
+    };
+    const a = cam.actual, c = cam.commanded();
+    if (cam.moving()) box(c.pan, c.tilt, c.zoom, 'rgba(255,255,255,.9)', [5, 4]);
+    box(a.pan, a.tilt, a.zoom, '#d97757', [], 'rgba(217,119,87,.12)');
+    if (drag && drag.moved) box(drag.pan, drag.tilt, c.zoom, '#e3a33a', [3, 3]);
+  }
+  mapBox.addEventListener('pointerdown', e => {
+    const r = mapBox.getBoundingClientRect(); mapBox.setPointerCapture(e.pointerId);
+    const [pan, tilt] = mapDeg(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    const c = cam.commanded(), f = fov(c.zoom);
+    const inside = Math.abs(pan - c.pan) < f.h / 2 && Math.abs(tilt - c.tilt) < f.v / 2;
+    drag = { x: e.clientX, y: e.clientY, offPan: inside ? pan - c.pan : 0, offTilt: inside ? tilt - c.tilt : 0, pan, tilt, moved: false };
+  });
+  mapBox.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const r = mapBox.getBoundingClientRect();
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
+    const [pan, tilt] = mapDeg(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    drag.pan = pan - drag.offPan; drag.tilt = tilt - drag.offTilt;
+  });
+  mapBox.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const r = mapBox.getBoundingClientRect();
+    let pan, tilt;
+    if (drag.moved) { pan = drag.pan; tilt = drag.tilt; }
+    else { [pan, tilt] = mapDeg(e.clientX - r.left, e.clientY - r.top, r.width, r.height); }
+    drag = null;
+    send({ op: 'goto', pan_deg: Math.round(pan), tilt_deg: Math.round(tilt) });
+  });
+  let wheelT = null, wheelZ = null;
+  mapBox.addEventListener('wheel', e => {
+    e.preventDefault();
+    wheelZ = clamp((wheelZ ?? cam.commanded().zoom) + (e.deltaY < 0 ? 5 : -5), 0, 100);
+    clearTimeout(wheelT); wheelT = setTimeout(() => { send({ op: 'goto', zoom: wheelZ }); wheelZ = null; }, 250);
+  }, { passive: false });
+
+  // ---- joystick: deflection is speed; sends move_by at 5 Hz while held
+  const stick = document.getElementById('c-stick'), knob = stick.querySelector('.knob');
+  let held = null;
+  const MAX_DEG_S = 40, HZ = 5;
+  stick.addEventListener('pointerdown', e => { stick.setPointerCapture(e.pointerId); held = { dx: 0, dy: 0 }; moveKnob(e); held.timer = setInterval(stickTick, 1000 / HZ); });
+  stick.addEventListener('pointermove', e => { if (held) moveKnob(e); });
+  const release = () => { if (!held) return; clearInterval(held.timer); held = null; knob.style.transform = ''; };
+  stick.addEventListener('pointerup', release); stick.addEventListener('pointercancel', release);
+  function moveKnob(e) {
+    const r = stick.getBoundingClientRect(), R = r.width / 2 - 23;
+    let dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
+    const m = Math.hypot(dx, dy); if (m > R) { dx *= R / m; dy *= R / m; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    held.dx = dx / R; held.dy = dy / R;
+  }
+  function stickTick() {
+    if (!held) return;
+    const dz = v => Math.abs(v) < 0.12 ? 0 : v;
+    const pan = Math.round(dz(held.dx) * MAX_DEG_S / HZ), tilt = Math.round(-dz(held.dy) * MAX_DEG_S / HZ);
+    if (!pan && !tilt) return;
+    const o = { op: 'move_by' }; if (pan) o.pan_deg = pan; if (tilt) o.tilt_deg = tilt;
+    send(o, 'stick');
+  }
+
+  // ---- presets (saved views): a preset is just a goto line
+  const DEFAULT_PRESETS = [{ name: 'Belt', pan: 4, tilt: -30, zoom: 35 }, { name: 'Arm', pan: 5, tilt: -12, zoom: 45 }, { name: 'Shelf', pan: -140, tilt: 2, zoom: 20 }, { name: 'Door', pan: 120, tilt: 4, zoom: 10 }];
+  let presets = store.get('presets', DEFAULT_PRESETS);
+  const plist = document.getElementById('c-presets');
+  function renderPresets() {
+    plist.innerHTML = presets.map((p, i) => `<li><button class="go" data-i="${i}">${p.name.replace(/[<&]/g, '')}<small>${p.pan}°, ${p.tilt}°, z${p.zoom}</small></button><button class="x" data-x="${i}" title="forget this view" aria-label="forget ${p.name.replace(/[<&"]/g, '')}">×</button></li>`).join('');
+    plist.querySelectorAll('.go').forEach(b => b.onclick = () => { const p = presets[b.dataset.i]; send({ op: 'goto', pan_deg: p.pan, tilt_deg: p.tilt, zoom: p.zoom, reason: `preset ${p.name}` }); });
+    plist.querySelectorAll('.x').forEach(b => b.onclick = () => { presets.splice(Number(b.dataset.x), 1); store.set('presets', presets); renderPresets(); });
+  }
+  document.getElementById('c-psave').onclick = () => {
+    const c = cam.commanded(), input = document.getElementById('c-pname');
+    const name = (input.value.trim() || `View ${presets.length + 1}`).slice(0, 24);
+    presets.push({ name, pan: Math.round(c.pan), tilt: Math.round(c.tilt), zoom: c.zoom }); store.set('presets', presets); input.value = ''; renderPresets();
+  };
+  renderPresets();
+  return { T, draw() { drawMap(); drawFrame(fcv); } };
+})();
+
+// ================================================================ proposal switcher + loop
+const TRADE = {
+  A: '<b>Click the picture where you want to look.</b> Fastest to aim at a thing you can see, and teaches the agents\' verbs; hides raw units and the image controls.',
+  B: '<b>Every V4L2 control, raw, as qv4l2 and v4l2-ctl show it.</b> Exact truth about what the camera clamps, rounds and refuses; aiming in arc-seconds with an inverted pan sign is clumsy.',
+  C: '<b>A map of the whole room with saved views and a joystick.</b> Remembers where things are and sends the exact network wire; JSON is wordy to type, so it leans on completion.',
+};
+const PROPS = { A, B, C };
+let current = store.get('proposal', 'A'); if (!PROPS[current]) current = 'A';
+function show(p) {
+  current = p; store.set('proposal', p);
+  document.querySelectorAll('#prop-seg button').forEach(b => b.classList.toggle('on', b.dataset.prop === p));
+  document.querySelectorAll('.prop').forEach(el => el.classList.toggle('on', el.id === 'prop-' + p));
+  document.getElementById('tradeoff').innerHTML = TRADE[p];
+}
+document.querySelectorAll('#prop-seg button').forEach(b => b.onclick = () => show(b.dataset.prop));
+show(current);
+
+const hdrPose = document.getElementById('hdr-pose'), hdrSlew = document.getElementById('hdr-slew');
+let lastT = performance.now();
+function loop(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+  cam.tick(dt);
+  PROPS[current].draw();
+  const a = cam.actual;
+  hdrPose.textContent = `pan ${fmtDeg(a.pan)}° · tilt ${fmtDeg(a.tilt)}° · zoom ${Math.round(a.zoom)}`;
+  const m = cam.moving(); hdrSlew.textContent = m ? 'moving' : 'still'; hdrSlew.className = 'pill ' + (m ? 'slew' : 'still');
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__obsbot = { cam, A, B, C, show }; // for the headless check
+</script>
+</body>
+</html>

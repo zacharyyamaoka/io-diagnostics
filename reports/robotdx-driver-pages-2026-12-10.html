@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RobotDx driver pages</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--mut:#6b6a66;--line:#d9d6cf;--card:#fff;--acc:#2f6fdb;--ok:#2e8b57;--warn:#b7791f;--code:#f2f0ea}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--fg:#ecebe6;--mut:#a09e97;--line:#3a3935;--card:#1f1f1d;--acc:#7aa7ff;--ok:#5cc08a;--warn:#e0a84a;--code:#26251f}}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;margin:0}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0 0 6px}h2{margin-top:40px;border-top:1px solid var(--line);padding-top:24px}
+.verdict{font-size:17px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);padding:12px 16px;border-radius:6px}
+code,pre{background:var(--code);border-radius:4px;font:13px/1.45 ui-monospace,monospace}code{padding:1px 4px}pre{padding:12px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--code)}
+.svgwrap{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;overflow:auto}
+svg text{fill:var(--fg);font:13px system-ui,sans-serif}svg .mut{fill:var(--mut);font-size:12px}
+svg .box{fill:var(--card);stroke:var(--line);stroke-width:1.5}svg .twin{fill:none;stroke:var(--acc);stroke-width:2}
+svg .model{fill:none;stroke:var(--ok);stroke-width:2}svg .arrow{stroke:var(--fg);stroke-width:1.5;fill:none;marker-end:url(#a)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px}
+.card a{font-weight:600}
+</style></head><body><main>
+<h1>RobotDx driver pages</h1>
+<p style="color:var(--mut)">2026-12-10 · driver_moteus / driver_obsbot / driver_realsense · the twin↔model seam, and the Command tab</p>
+
+<div class="verdict"><b>The seam between the firmware twin and the physics model is already a swappable plug, but only the
+camera half speaks robot_msgs.</b> The joint half is bare floats (<code>position_rad</code>, <code>velocity_rad_s</code>,
+<code>step(torque_nm, dt_s)</code>). Recommended: write the inside seam as a <code>Contract</code> exactly like the outside
+ones (<code>SERVO</code>, <code>CAMERA_RGBD</code>): robot_msgs <code>JointCommand(effort)</code> in, <code>JointState</code> out.
+Then "outside contract" and "inside contract" are the same kind of thing, and swapping rigid ↔ MuJoCo ↔ a fitted servo rung is
+one argument.</div>
+
+<h2>1 · Two contracts, one shape</h2>
+<p>A part sits between two contracts. The <b>outside</b> one is what the world sends the device and reads back (that is what
+like_keras wraps and RobotDx draws). The <b>inside</b> one is what the device's firmware pushes on and senses: the physics.
+The firmware twin copies the device's software and sits between them; a <b>model</b> from robot_models plugs in underneath.</p>
+<div class="svgwrap"><svg viewBox="0 0 1000 430" width="100%" role="img" aria-label="Outside contract, firmware twin, inside contract, model">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g style="color:var(--fg)">
+<rect class="box" x="20" y="20" width="960" height="70" rx="6"/><text x="40" y="48" font-weight="600">The world: like_keras, RobotDx, a pick loop</text>
+<text class="mut" x="40" y="72">talks robot_msgs only; never knows real vs twin</text>
+<path class="arrow" d="M250 92 V132"/><path class="arrow" d="M750 132 V92"/>
+<text x="262" y="117">ServoCommand · CameraSettings</text><text x="560" y="117">ServoState · Image · RgbdFrame</text>
+<text x="40" y="150" font-weight="600" style="fill:var(--acc)">OUTSIDE contract  (robot_models.interfaces: SERVO, CAMERA_RGB, CAMERA_RGBD)</text>
+<rect class="twin" x="20" y="160" width="460" height="110" rx="6"/><text x="40" y="186" font-weight="600">Real driver</text>
+<text class="mut" x="40" y="208">moteus lib / pyrealsense2 / V4L2 → the real board</text>
+<text class="mut" x="40" y="228">the device's own firmware does the rest</text>
+<rect class="twin" x="520" y="160" width="460" height="110" rx="6"/><text x="540" y="186" font-weight="600">Firmware twin  (same API)</text>
+<text class="mut" x="540" y="208">pure step(state, command, dt) → (state, reply)</text>
+<text class="mut" x="540" y="228">config table, clamps, refusals, faults, onboard PID / AE / gimbal loop</text>
+<path class="arrow" d="M640 272 V312"/><path class="arrow" d="M880 312 V272"/>
+<text x="652" y="297">effort (N·m) · camera pose · settings</text><text x="820" y="297" text-anchor="end"></text>
+<text x="40" y="330" font-weight="600" style="fill:var(--ok)">INSIDE contract  (today: JointModel, PinholeCameraModel + Scene)</text>
+<rect class="model" x="520" y="340" width="460" height="70" rx="6"/><text x="540" y="366" font-weight="600">Model  (robot_models)</text>
+<text class="mut" x="540" y="390">RigidJointModel · servo ladder rung · MujocoWorld joint · IdealScene · MujocoScene</text>
+<text x="890" y="297" text-anchor="end">→ joint state · pixels + depth</text>
+</g></svg></div>
+
+<h2>2 · The inside seam today, in code</h2>
+<table>
+<tr><th>Device</th><th>What the twin pushes on (in)</th><th>What it senses (out)</th><th>Type today</th><th>robot_msgs?</th></tr>
+<tr><td>moteus servo</td><td>torque from its onboard PID</td><td>position, velocity</td><td><code>JointModel</code>: <code>position_rad: float</code>, <code>velocity_rad_s: float</code>, <code>step(torque_nm, dt_s)</code></td><td style="color:var(--warn)">no: bare floats</td></tr>
+<tr><td>OBSBOT gimbal</td><td>torque from the gimbal's position loop, per axis</td><td>pan, tilt angle</td><td><code>GimbalJoints(pan: JointModel, tilt: JointModel)</code></td><td style="color:var(--warn)">no: bare floats</td></tr>
+<tr><td>OBSBOT / RealSense optics</td><td>exposure, gain, WB (<code>CameraSettings</code>), camera <code>Pose</code></td><td>pixels, depth</td><td><code>PinholeCameraModel.render(scene, settings, pose) → CameraRender</code>; built from <code>CameraInfo</code></td><td style="color:var(--ok)">mostly: CameraSettings, Pose, CameraInfo in; numpy arrays out</td></tr>
+<tr><td>the world in front of the lens</td><td>a camera + its pose</td><td>radiance, depth</td><td><code>Scene.look(camera, pose) → SceneView</code></td><td style="color:var(--ok)">Pose in; numpy out</td></tr>
+</table>
+<pre>
+# robot_models/joint_model.py (today)
+class JointModel(Protocol):
+    position_rad: float
+    velocity_rad_s: float
+    def step(self, torque_nm: float, dt_s: float) -> None: ...
+
+# driver_moteus: FirmwareTwin(model=RigidJointModel())          # or rung.joint_model(), or world.joint("shoulder")
+# driver_obsbot: FirmwareTwin(model=PinholeCameraModel, scene=IdealScene | MujocoScene, joints=GimbalJoints(...))
+# driver_realsense: FirmwareTwin(model=PinholeCameraModel, scene=IdealScene | OwnedMujocoScene)
+</pre>
+<p>So the swap already works: <b>the driver never changes when the model does</b> (rigid → MuJoCo arm is tested in
+<code>driver_moteus/tests/test_shared_mujoco_world.py</code>). What doesn't match your picture is the <i>vocabulary</i>: the
+joint seam is its own little float protocol, not robot_msgs, and it isn't a <code>Contract</code> like the outside.</p>
+
+<h2>3 · Proposed: the inside seam as a Contract over robot_msgs</h2>
+<pre>
+# robot_models/interfaces/joint_model.py (proposed)
+JOINT_MODEL = Contract("joint_model", JointModel,
+                       settings_type=JointModelParameters,      # inertia, damping, Coulomb, gravity (RigidJoint today)
+                       read_type=JointState,                    # robot_msgs: position, velocity, effort
+                       command_type=JointCommand,               # robot_msgs, mode="effort" (feedforward_effort)
+                       utilities=("reset",))                    # snapshot / restore, already there
+
+class JointModel(Protocol):
+    def read(self) -> JointState: ...
+    def command(self, command: JointCommand, dt_s: float) -> None: ...   # only mode="effort" accepted; others refused
+
+CAMERA_MODEL = Contract("camera_model", CameraModel,
+                        settings_type=CameraInfo,               # the optics, robot_msgs
+                        read_type=RgbdFrame,                    # robot_msgs (Image for rgb-only)
+                        command_type=CameraSettings,            # exposure / gain / WB, + the camera Pose
+                        utilities=("reset",))
+</pre>
+<ul>
+<li><b>Why it fits:</b> it is literally "another control": the twin is the thing that turns an outside
+<code>ServoCommand</code> into an inside <code>JointCommand(effort)</code>, the way the real firmware turns CAN frames into
+phase currents. The same conformance rulers (<code>DriverRulers</code>) can then run on both seams.</li>
+<li><b>Cost:</b> a per-step <code>JointState</code> allocation instead of two float reads. The firmware twin runs its loop at
+the board's rate (moteus 40 kHz is modelled coarser); measure before landing, and keep the float fast path as an adapter if
+it bites.</li>
+<li><b>Write set:</b> robot_models (new contract + adapters over the three existing models) and the three drivers' twins.
+It is a contract every twin imports, so it lands alone, first (a barrier), in the robot-models-architecture lane.</li>
+</ul>
+
+<h2>4 · Command page: 3 proposals per device</h2>
+<p>Each page is a working mock: a typed terminal in the vendor's own syntax beside a hand GUI, and every GUI action prints
+the line it sent. A small in-page copy of each driver's firmware twin backs it, so it accepts, refuses and clamps the way the
+device does. State stays read only and Config is read + edit (the tview / realsense-viewer / qv4l2 model). Command is the only tab
+that makes the device do something.</p>
+<div class="grid">
+<div class="card"><a href="command-page-moteus-2026-12-10.html">moteus servo →</a><br>Terminal: tview's <code>d pos / d stop / conf / tel</code>.
+<ol><li><b>Dial + modes</b> (pick): drag a dial; position / velocity / torque; commanded-vs-measured plot</li><li>Jog + saved positions</li><li>Scope + signal generator (tuning)</li></ol>
+Take: 2's jog keys + saved list; 3's scope behind a "Tune" button. Note: the 0.1 s watchdog means the <i>server</i>, not the browser, should own the 50 Hz resend.</div>
+<div class="card"><a href="command-page-realsense-2026-12-10.html">RealSense →</a><br>Terminal: the driver's own Python (<code>cam.conf_set(...)</code>, <code>f.point(u,v)</code>).
+<ol><li>Viewer console (realsense-viewer copy)</li><li><b>Probe the frame</b> (pick): click = 3D point in mm, drag = region depth noise + fill; only the knobs that change depth</li><li>Sweep &amp; compare (→ Utilities)</li></ol></div>
+<div class="card"><a href="command-page-obsbot-2026-12-10.html">OBSBOT PTZ →</a><br>Terminal: the agents' own <code>obsbot-agent goto / look / center-on</code>.
+<ol><li><b>Aim the picture</b> (pick): click the frame to centre, scroll to zoom</li><li>Raw controls, <code>v4l2-ctl</code> syntax (→ Config)</li><li>Room map + saved views, obsbot-net JSON</li></ol>
+Take: C's saved views as a strip under A.</div>
+<div class="card"><a href="command-page-arm-2026-12-10.html">Robot arm (composite) →</a><br>Terminal: URScript verbs (<code>movej / movel / jog / stop</code>) in degrees and mm, each printing the robot_msgs call it becomes.
+<ol><li>Drag the tool: your 3D ball; a blue ghost shows the IK answer and turns red with the reason when the move is refused</li><li><b>Teach pendant</b> (pick): joint sliders + hold-to-jog, limits shown</li><li>Program it: waypoints + a dry-checked script → JointCommandSequence</li></ol>
+Pick B for every arm, plus A's ball wherever the arm's plugin has IK (robot_reach).</div>
+</div>
+<h2>5 · Left</h2>
+<ul>
+<li>These are mocks. Nothing is built in io-diagnostics yet: there is no Command tab, and Config is read only on the live pages.</li>
+<li>RobotDx still reaches each device through the diagnostics plugin directly, not through the like_keras component (<code>TODO(robotdx-via-like_keras)</code>).</li>
+<li>The JOINT_MODEL / CAMERA_MODEL contract (§3) is a proposal. It belongs to the robot-models-architecture lane.</li>
+</ul>
+</main></body></html>

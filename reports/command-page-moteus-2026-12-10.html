@@ -1,0 +1,1386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moteus Command tab</title>
+<script>
+  // before first paint: the stored theme (same rule as RobotDx: an explicit pick wins, else the OS)
+  try { var t = localStorage.getItem('cmdpage.moteus.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<style>
+/* RobotDx's data-ui tokens (io_diagnostics/web/vendor/data-ui/data-ui.css, stock shadcn zinc), light then dark */
+:root {
+  color-scheme: light;
+  --dv-bg: #ffffff; --dv-fg: #18181b; --dv-muted: #71717a; --dv-subtle: #f4f4f5; --dv-border: #e4e4e7; --dv-rule: #ececef;
+  --dv-hover: #f4f4f5; --dv-accent: #2563eb; --dv-on-accent: #ffffff; --dv-warn: #b45309; --dv-limit: #b4442f;
+  --dv-series-1: #2a78d6; --dv-series-2: #eb6834; --dv-series-3: #1baf7a; --dv-series-4: #eda100; --dv-series-7: #6250d6;
+  --dv-tone-good: #15803d; --dv-tone-bad: #b91c1c;
+  --dv-radius: 6px;
+  --dv-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --dv-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --stop: #c8302a; --stop-fg: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --dv-bg: #111113; --dv-fg: #ececef; --dv-muted: #9a9aa3; --dv-subtle: #1c1c20; --dv-border: #2c2c31; --dv-rule: #222226;
+    --dv-hover: #1d1d22; --dv-accent: #7aa7f2; --dv-on-accent: #0b1220; --dv-warn: #f0a070; --dv-limit: #e0705c;
+    --dv-series-1: #3987e5; --dv-series-2: #d95926; --dv-series-3: #199e70; --dv-series-4: #c98500; --dv-series-7: #9085e9;
+    --dv-tone-good: #4cc38a; --dv-tone-bad: #f2736b; --stop: #d7443c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --dv-bg: #111113; --dv-fg: #ececef; --dv-muted: #9a9aa3; --dv-subtle: #1c1c20; --dv-border: #2c2c31; --dv-rule: #222226;
+  --dv-hover: #1d1d22; --dv-accent: #7aa7f2; --dv-on-accent: #0b1220; --dv-warn: #f0a070; --dv-limit: #e0705c;
+  --dv-series-1: #3987e5; --dv-series-2: #d95926; --dv-series-3: #199e70; --dv-series-4: #c98500; --dv-series-7: #9085e9;
+  --dv-tone-good: #4cc38a; --dv-tone-bad: #f2736b; --stop: #d7443c;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--dv-bg); color: var(--dv-fg); font: 14px/1.45 var(--dv-font); padding-bottom: 56px; }
+code, .mono { font-family: var(--dv-mono); font-size: 12.5px; }
+button { font: inherit; color: inherit; }
+
+/* ---------- the report header ---------- */
+.report { max-width: 1280px; margin: 0 auto; padding: 20px 16px 8px; }
+.report h1 { font-size: 20px; margin: 0 0 4px; }
+.report .sub { color: var(--dv-muted); margin: 0 0 14px; }
+.verdict { border: 1px solid var(--dv-border); border-left: 3px solid var(--dv-accent); border-radius: var(--dv-radius); padding: 10px 14px; margin: 0 0 10px; background: var(--dv-subtle); }
+.verdict b { color: var(--dv-fg); }
+.row2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-bottom: 12px; }
+.note, .prior { border: 1px solid var(--dv-border); border-radius: var(--dv-radius); padding: 10px 14px; font-size: 13px; }
+.note h3, .prior h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--dv-muted); }
+.note p { margin: 0; }
+.prior ul { margin: 0; padding-left: 16px; }
+.prior li { margin: 2px 0; }
+.picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }
+.pick { text-align: left; border: 1px solid var(--dv-border); border-radius: var(--dv-radius); background: var(--dv-bg); padding: 10px 12px; cursor: pointer; }
+.pick:hover { background: var(--dv-hover); }
+.pick[aria-selected="true"] { border-color: var(--dv-accent); box-shadow: inset 0 0 0 1px var(--dv-accent); }
+.pick .n { font-weight: 600; }
+.pick .k { color: var(--dv-muted); font-size: 12px; display: block; margin-top: 2px; }
+.pick .tr { font-size: 12px; display: block; margin-top: 4px; }
+.pick .tr::before { content: "Trade-off: "; color: var(--dv-muted); }
+@media (max-width: 820px) { .row2, .picker { grid-template-columns: 1fr; } }
+
+/* ---------- the device page mock ---------- */
+.device { max-width: 1280px; margin: 0 auto 60px; padding: 0 16px; }
+.frame { border: 1px solid var(--dv-border); border-radius: 10px; overflow: hidden; background: var(--dv-bg); }
+.dev-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 0; flex-wrap: wrap; }
+.dev-head .name { font-weight: 600; font-size: 16px; }
+.dev-head .meta { color: var(--dv-muted); font-size: 12px; }
+.pill { display: inline-block; border: 1px solid var(--dv-border); border-radius: 999px; padding: 1px 8px; font-size: 11.5px; color: var(--dv-muted); background: var(--dv-subtle); }
+.tabs { display: flex; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--dv-border); overflow-x: auto; }
+.tabs span { padding: 6px 12px; font-size: 13px; color: var(--dv-muted); border-bottom: 2px solid transparent; white-space: nowrap; cursor: default; }
+.tabs span.on { color: var(--dv-fg); border-bottom-color: var(--dv-accent); font-weight: 600; }
+
+/* the status strip: what the board says now, plus the stop that is always there */
+.strip { display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-bottom: 1px solid var(--dv-border); background: var(--dv-subtle); flex-wrap: wrap; position: sticky; top: 0; z-index: 4; }
+.mode { font-weight: 600; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--dv-border); background: var(--dv-bg); white-space: nowrap; }
+.mode[data-kind="active"] { border-color: var(--dv-accent); color: var(--dv-accent); }
+.mode[data-kind="bad"] { border-color: var(--dv-limit); color: var(--dv-limit); }
+.mode[data-kind="warn"] { border-color: var(--dv-warn); color: var(--dv-warn); }
+.read { display: flex; flex-direction: column; line-height: 1.15; min-width: 64px; }
+.read .l { font-size: 10.5px; color: var(--dv-muted); text-transform: uppercase; letter-spacing: .04em; }
+.read .v { font-family: var(--dv-mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.fault { font-size: 12.5px; color: var(--dv-muted); max-width: 260px; }
+.fault.bad { color: var(--dv-limit); font-weight: 600; }
+.fault.warn { color: var(--dv-warn); }
+.wd { width: 70px; height: 6px; border-radius: 3px; background: var(--dv-border); overflow: hidden; }
+.wd i { display: block; height: 100%; background: var(--dv-series-3); width: 0; }
+.grow { flex: 1; }
+.clear { border: 1px solid var(--dv-warn); color: var(--dv-warn); background: var(--dv-bg); border-radius: var(--dv-radius); padding: 4px 10px; cursor: pointer; font-size: 12.5px; }
+.clear[hidden] { display: none; }
+.stop { background: var(--stop); color: var(--stop-fg); border: 0; border-radius: var(--dv-radius); padding: 7px 16px; font-weight: 700; letter-spacing: .03em; cursor: pointer; white-space: nowrap; }
+.stop:hover { filter: brightness(1.08); }
+.stop small { font-weight: 400; opacity: .85; margin-left: 4px; }
+
+/* the split: GUI | sash | terminal */
+.split { display: flex; height: 640px; min-height: 0; }
+.gui { flex: none; width: var(--gui-w, 58%); min-width: 300px; overflow: auto; padding: 14px; }
+.sash { flex: none; width: 8px; margin: 0 -4px; position: relative; z-index: 3; cursor: col-resize; touch-action: none; }
+.sash::before { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: var(--dv-border); }
+.sash:hover::before, body.resizing .sash::before { left: 2px; width: 3px; background: var(--dv-accent); }
+body.resizing { cursor: col-resize; user-select: none; }
+.term { flex: 1 1 auto; min-width: 260px; display: flex; flex-direction: column; min-height: 0; background: var(--dv-subtle); }
+@media (max-width: 820px) {
+  .split { flex-direction: column; height: auto; }
+  .gui { width: auto !important; min-width: 0; }
+  .sash { display: none; }
+  .term { height: 420px; border-top: 1px solid var(--dv-border); }
+}
+
+/* terminal */
+.term-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--dv-border); font-size: 12px; color: var(--dv-muted); }
+.term-head b { color: var(--dv-fg); }
+.out { flex: 1 1 auto; overflow: auto; padding: 8px 10px; font-family: var(--dv-mono); font-size: 12.5px; line-height: 1.5; min-height: 0; }
+.out div { white-space: pre-wrap; word-break: break-word; }
+.out .in { color: var(--dv-fg); font-weight: 600; }
+.out .in::before { content: "› "; color: var(--dv-muted); font-weight: 400; }
+.out .echo { color: var(--dv-fg); }
+.out .echo .tag { font-family: var(--dv-font); font-size: 10.5px; font-weight: 600; border-radius: 3px; padding: 0 5px; margin-right: 6px; background: var(--dv-accent); color: var(--dv-on-accent); vertical-align: 1px; }
+.out .echo .cnt { color: var(--dv-muted); margin-left: 8px; }
+.out .echo .why { color: var(--dv-muted); margin-left: 8px; font-family: var(--dv-font); font-size: 11.5px; }
+.out .ok { color: var(--dv-muted); }
+.out .err { color: var(--dv-limit); }
+.out .info { color: var(--dv-muted); font-family: var(--dv-font); font-size: 12px; font-style: italic; }
+.out .ev { color: var(--dv-warn); font-family: var(--dv-font); font-size: 12px; }
+.in-row { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--dv-border); padding: 6px 10px; background: var(--dv-bg); }
+.in-row .prompt { font-family: var(--dv-mono); font-size: 12.5px; color: var(--dv-muted); white-space: nowrap; }
+.in-row input { flex: 1; min-width: 0; font-family: var(--dv-mono); font-size: 13px; border: 0; outline: none; background: transparent; color: var(--dv-fg); padding: 4px 0; }
+.hint { padding: 4px 10px 8px; font-family: var(--dv-mono); font-size: 11.5px; color: var(--dv-muted); background: var(--dv-bg); min-height: 34px; white-space: pre-wrap; }
+.hint b { color: var(--dv-accent); font-weight: 600; }
+.hint .conv { color: var(--dv-fg); font-family: var(--dv-font); }
+
+/* controls shared by the GUIs */
+.gui h4 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--dv-muted); }
+.gui h4:first-child { margin-top: 0; }
+.seg { display: inline-flex; border: 1px solid var(--dv-border); border-radius: var(--dv-radius); overflow: hidden; background: var(--dv-subtle); }
+.seg button { border: 0; background: transparent; padding: 5px 12px; cursor: pointer; font-size: 13px; color: var(--dv-muted); }
+.seg button + button { border-left: 1px solid var(--dv-border); }
+.seg button[aria-pressed="true"] { background: var(--dv-bg); color: var(--dv-fg); font-weight: 600; box-shadow: inset 0 -2px 0 var(--dv-accent); }
+.ctl { display: grid; grid-template-columns: minmax(84px, 120px) minmax(80px, 1fr) 84px; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; }
+.ctl label { color: var(--dv-muted); }
+.ctl input[type=range] { width: 100%; accent-color: var(--dv-accent); }
+.ctl output { font-family: var(--dv-mono); font-size: 12.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.ctl .key { grid-column: 2 / 4; font-family: var(--dv-mono); font-size: 11px; color: var(--dv-muted); margin-top: -6px; }
+.btn { border: 1px solid var(--dv-border); background: var(--dv-bg); border-radius: var(--dv-radius); padding: 5px 12px; cursor: pointer; font-size: 13px; }
+.btn:hover { background: var(--dv-hover); }
+.btn.primary { background: var(--dv-accent); color: var(--dv-on-accent); border-color: var(--dv-accent); }
+.btn[aria-pressed="true"] { border-color: var(--dv-accent); color: var(--dv-accent); font-weight: 600; }
+.muted { color: var(--dv-muted); }
+.small { font-size: 12px; }
+canvas { display: block; width: 100%; }
+.plot { border: 1px solid var(--dv-border); border-radius: var(--dv-radius); background: var(--dv-bg); }
+.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--dv-muted); margin: 4px 2px; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+
+/* P1 dial */
+.p1 { display: grid; grid-template-columns: 250px 1fr; gap: 16px; align-items: start; }
+@media (max-width: 1050px) { .p1 { grid-template-columns: 1fr; } }
+.dial { width: 240px; height: 240px; touch-action: none; user-select: none; cursor: grab; outline: none; }
+.dial:focus-visible { outline: 2px solid var(--dv-accent); outline-offset: 2px; border-radius: 50%; }
+.dial.drag { cursor: grabbing; }
+.dial-read { font-family: var(--dv-mono); font-size: 12.5px; text-align: center; margin-top: 4px; }
+.live { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
+.switch { width: 34px; height: 20px; border-radius: 10px; background: var(--dv-border); position: relative; border: 0; cursor: pointer; padding: 0; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--dv-bg); transition: left .12s; }
+.switch[aria-checked="true"] { background: var(--dv-accent); }
+.switch[aria-checked="true"]::after { left: 16px; }
+
+/* P2 jog */
+.pad { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0 10px; outline: none; }
+.pad:focus-visible { outline: 2px solid var(--dv-accent); outline-offset: 4px; border-radius: 6px; }
+.pad .btn { min-width: 58px; padding: 10px 12px; font-size: 15px; }
+.ruler { position: relative; height: 64px; border: 1px solid var(--dv-border); border-radius: var(--dv-radius); background: var(--dv-bg); cursor: crosshair; margin: 4px 0 4px; touch-action: none; }
+.wps { list-style: none; margin: 0; padding: 0; border: 1px solid var(--dv-border); border-radius: var(--dv-radius); max-height: 190px; overflow: auto; }
+.wps li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 1px solid var(--dv-rule); font-size: 12.5px; }
+.wps li:last-child { border-bottom: 0; }
+.wps li.now { background: var(--dv-hover); }
+.wps .ang { width: 64px; font-family: var(--dv-mono); text-align: right; }
+.wps code { flex: 1; color: var(--dv-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wps .x { border: 0; background: transparent; cursor: pointer; color: var(--dv-muted); }
+.wps .empty { color: var(--dv-muted); }
+
+/* P3 scope */
+.metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.metric { border: 1px solid var(--dv-border); border-radius: var(--dv-radius); padding: 6px 8px; }
+.metric .l { font-size: 10.5px; color: var(--dv-muted); text-transform: uppercase; letter-spacing: .04em; }
+.metric .v { font-family: var(--dv-mono); font-size: 14px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 1050px) { .two, .metrics { grid-template-columns: 1fr 1fr; } }
+
+/* bottom-right corner: theme + proposal (remembered) */
+.corner { position: fixed; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 10; background: var(--dv-bg); border: 1px solid var(--dv-border); border-radius: var(--dv-radius); padding: 4px; box-shadow: 0 4px 14px rgb(0 0 0 / .12); }
+.corner select { font: inherit; font-size: 12px; background: var(--dv-bg); color: var(--dv-fg); border: 1px solid var(--dv-border); border-radius: 4px; padding: 2px 4px; }
+.foot { color: var(--dv-muted); font-size: 12px; padding: 8px 12px; border-top: 1px solid var(--dv-border); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.foot select { font: inherit; font-size: 12px; background: var(--dv-bg); color: var(--dv-fg); border: 1px solid var(--dv-border); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<header class="report">
+  <h1>moteus servo: three ideas for RobotDx's Command tab</h1>
+  <p class="sub">One moteus board on an fdcanusb CAN-FD adapter. Each idea is a working mock: a typed console that speaks tview's own
+    syntax beside a hand GUI, and every GUI action prints the exact line it sent. The board here is an in-page fake that copies the
+    firmware twin's rules (driver_moteus <code>firmware_twin.py</code> / <code>board.py</code> / <code>firmware.py</code>) and the CAN 11
+    board's real config dump. Nothing touches hardware.</p>
+
+  <div class="verdict"><b>Recommendation: Proposal 1 (Dial + modes)</b> as the default Command tab. One drag answers the first
+    questions you have about a servo on the bench: does it move, which way, does it hold. Its three modes are the three ways moteus's
+    single <code>d pos</code> command actually gets used (position, velocity = <code>pos nan</code>, torque = <code>p0 d0 f…</code>), so the
+    GUI teaches the real syntax instead of hiding it. Take two things from the others: the jog keys and saved positions from 2 as the dial's
+    keyboard and a "Saved" list, and the step-response scope from 3 as a "Tune" button that opens it. A tab made of all three would be too much.</div>
+
+  <div class="row2">
+    <div class="note">
+      <h3>Where State and Config sit</h3>
+      <p><b>State</b> (read only) is tview's telemetry view: <code>tel get servo_stats</code> as named rows (mode and fault in words with the
+        code in brackets, position/velocity in degrees, torque, bus voltage, FET temperature) with a sparkline each. The status strip on this
+        page is the top of that tab, reused, so mode/fault/stop look the same on every tab. <b>Config</b> (read + edit) is tview's
+        <code>conf</code> model: the full <code>conf enumerate</code> tree grouped by <code>servo</code>, <code>servopos</code>,
+        <code>motor</code>…, an edit sends <code>conf set</code> (RAM, live on the next control tick, with the board's own clamps shown, e.g.
+        pwm 61000 is stored as 60000), changed-from-flash rows marked, one explicit <b>Write to flash</b> (<code>conf write</code>) and
+        <b>Revert</b> (<code>conf load</code>). The console here is the same console, so a <code>conf set</code> typed on Command shows up on
+        Config.</p>
+    </div>
+    <div class="prior">
+      <h3>Prior art, and what we took</h3>
+      <ul>
+        <li><b>tview</b> (<code>moteus_tool --console</code>): the board's own text console, a telemetry tree, and plots of any field. Taken: the exact <code>d pos / d stop / conf / tel</code> syntax as the terminal, and commanded vs measured plots.</li>
+        <li><b>Robot teach pendants</b> (UR, ABB): jog buttons with a step size, "hold" vs "free drive", saved waypoints played in order. Taken: Proposal 2's jog pad and waypoint list.</li>
+        <li><b>ODrive / VESC tuning tools</b>: a signal generator plus a live scope, with gains as sliders. Taken: Proposal 3's waveform bench and step-response readout.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="picker" role="tablist" aria-label="Proposal">
+    <button class="pick" role="tab" data-p="1"><span class="n">1 · Dial + modes</span>
+      <span class="k">Drag a dial to a position; switch to velocity or torque; live plot. The GUI resends at 50 Hz so the watchdog stays fed.</span>
+      <span class="tr">the most direct feel, but the 50 Hz resend hides the 0.1 s watchdog that a single typed line runs into.</span></button>
+    <button class="pick" role="tab" data-p="2"><span class="n">2 · Jog + saved positions</span>
+      <span class="k">Step buttons, click-to-go ruler, saved positions you play in order. Each move is one line with limits and its own timeout.</span>
+      <span class="tr">exact and repeatable (the saved list is a script), but slower to explore than dragging, and "hold" uses <code>tnan</code> (no watchdog).</span></button>
+    <button class="pick" role="tab" data-p="3"><span class="n">3 · Scope + signal generator</span>
+      <span class="k">Step / square / sine / chirp streamed at 100 Hz, a big scope, PID gains as sliders, rise time and overshoot.</span>
+      <span class="tr">the only one that shows tuning and limits clearly, but too much for "does it move", and its stream is not something you would type.</span></button>
+  </div>
+</header>
+
+<section class="device">
+  <div class="frame">
+    <div class="dev-head">
+      <span class="name">moteus r4.11 · CAN 11</span>
+      <span class="meta">fdcanusb CAN-FD adapter · 5 Mbit/s · firmware e158ce7 · 10:1 output (<code>motor_position.rotor_to_output_ratio</code> 0.1)</span>
+      <span class="grow"></span>
+      <span class="pill" title="An in-page JavaScript copy of the firmware twin's rules; no server, no network, no hardware">mock board (in-page fake)</span>
+    </div>
+    <nav class="tabs"><span>State</span><span>Config</span><span>Log</span><span>Utilities</span><span class="on">Command</span></nav>
+
+    <div class="strip" id="strip">
+      <span class="mode" id="s-mode">Stopped (mode 0)</span>
+      <div class="read"><span class="l">Position</span><span class="v" id="s-pos">0.0°</span></div>
+      <div class="read"><span class="l">Velocity</span><span class="v" id="s-vel">0 °/s</span></div>
+      <div class="read"><span class="l">Torque</span><span class="v" id="s-tq">0.00 N·m</span></div>
+      <div class="read"><span class="l">Bus</span><span class="v" id="s-v">24.0 V</span></div>
+      <div class="read"><span class="l">FET</span><span class="v" id="s-t">30 °C</span></div>
+      <div class="read" title="Time left before the board's watchdog (servo.default_timeout_s) stops obeying the last command"><span class="l">Watchdog</span><div class="wd"><i id="s-wd"></i></div></div>
+      <span class="fault" id="s-fault">no fault</span>
+      <span class="grow"></span>
+      <button class="clear" id="s-clear" hidden title="Timeout and Fault are left only by a stop: sends d stop">Clear (d stop)</button>
+      <button class="stop" id="stop" title="Sends d stop. Esc works anywhere on the page.">STOP <small>Esc</small></button>
+    </div>
+
+    <div class="split" id="split">
+      <div class="gui" id="gui"></div>
+      <div class="sash" id="sash" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize; double-click to reset"></div>
+      <div class="term">
+        <div class="term-head"><b>Console</b><span>tview syntax: units are output revolutions, rev/s and N·m, as the board takes them</span></div>
+        <div class="out" id="out" aria-live="polite"></div>
+        <div class="in-row"><span class="prompt">can 11 ›</span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="d pos 0.25 0 2    (Tab completes, ↑↓ history, help)"></div>
+        <div class="hint" id="hint"></div>
+      </div>
+    </div>
+    <div class="foot">
+      <span>Fake load on the shaft:
+        <select id="load"><option value="free">free shaft</option><option value="pend">pendulum, 0.6 N·m at 90°</option></select></span>
+      <span>Rules copied from driver_moteus's firmware twin; config from <code>data/r4_11_can11_2026-11-15.cfg</code>. The fake runs its
+        control loop at 2 kHz (the board: 30 kHz). Error wording for a malformed <code>d pos</code> line is approximate; <code>conf</code>
+        answers match the twin exactly.</span>
+    </div>
+  </div>
+</section>
+
+<div class="corner">
+  <select id="c-prop" aria-label="Proposal"><option value="1">1 · Dial + modes</option><option value="2">2 · Jog + saved</option><option value="3">3 · Scope + generator</option></select>
+  <select id="c-theme" aria-label="Theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
+</div>
+
+<script>
+'use strict';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cmdpage.moteus.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('cmdpage.moteus.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const $ = (s, r = document) => r.querySelector(s);
+const TAU = 2 * Math.PI;
+const fmt = (x, d = 4) => Number.isNaN(x) ? 'nan' : (+x.toFixed(d)).toString();
+const deg = rev => rev * 360;
+const rev = dg => dg / 360;
+
+// =====================================================================================================================
+// The fake board. A JavaScript copy of driver_moteus's firmware twin (board.py + firmware.py), in output revolutions.
+// Modes, fault codes, PrepareCommand defaults and refusals, the trajectory limiter, the PID, the torque/current chain
+// and the conf table's answers are the twin's; the joint is a small rigid inertia (optionally a pendulum).
+// =====================================================================================================================
+const MODE = { STOPPED: 0, FAULT: 1, POSITION: 10, TIMEOUT: 11, ZERO_VEL: 12, BRAKE: 15 };
+const MODE_NAME = { 0: 'Stopped', 1: 'Fault', 10: 'Position', 11: 'Timeout', 12: 'Zero velocity', 15: 'Brake' };
+const FAULT_NAME = {
+  0: 'no fault', 34: 'Over voltage', 38: 'Over temperature', 39: 'Started outside the position limits', 40: 'Under voltage',
+  41: 'Config changed while moving', 45: 'Stop position is no longer supported', 47: 'BEMF feedforward needs an accel limit',
+  48: 'Invalid position limits', 49: 'Position error too large', 50: 'Velocity error too large',
+  96: 'Limited: max velocity', 99: 'Limited: max current', 100: 'Limited: FET temperature', 102: 'Limited: max torque',
+  103: 'Limited: position bounds',
+};
+// the CAN 11 board's dump (data/r4_11_can11_2026-11-15.cfg), the keys this page reads; types per conf_table.py
+const CONF_ROWS = [
+  ['id.id', 11, 'u8'], ['can.prefix', 0, 'i32'],
+  ['motor.Kv', 112.982, 'f'], ['motor.resistance_ohm', 0.211417, 'f'], ['motor_position.rotor_to_output_ratio', 0.1, 'f'],
+  ['drv8323_conf.csa_gain', 20, 'u8'],
+  ['servo.pwm_rate_hz', 30000, 'u16'], ['servo.current_sense_ohm', 0.0005, 'f'], ['servo.max_voltage', 46, 'f'],
+  ['servo.max_power_W', 72, 'f'], ['servo.max_current_A', 4, 'f'], ['servo.derate_current_A', -20, 'f'],
+  ['servo.fault_temperature', 80, 'f'], ['servo.temperature_margin', 20, 'f'],
+  ['servo.max_velocity', 500, 'f'], ['servo.max_velocity_derate', 2, 'f'],
+  ['servo.default_timeout_s', 0.1, 'f'], ['servo.timeout_mode', 12, 'u8'], ['servo.timeout_max_torque_Nm', 5, 'f'],
+  ['servo.default_velocity_limit', NaN, 'f'], ['servo.default_accel_limit', NaN, 'f'],
+  ['servo.pid_position.kp', 200, 'f'], ['servo.pid_position.ki', 16000, 'f'], ['servo.pid_position.kd', 4, 'f'],
+  ['servo.pid_position.iratelimit', -1, 'f'], ['servo.pid_position.ilimit', 0.5, 'f'],
+  ['servo.pid_position.max_desired_rate', 0, 'f'], ['servo.pid_position.sign', -1, 'i8'],
+  ['servo.velocity_threshold', 0, 'f'], ['servo.velocity_zero_capture_threshold', 0.05, 'f'],
+  ['servo.position_derate', 0.02, 'f'], ['servo.max_position_slip', NaN, 'f'], ['servo.max_velocity_slip', NaN, 'f'],
+  ['servo.fault_position_error', NaN, 'f'], ['servo.fault_velocity_error', NaN, 'f'],
+  ['servo.inertia_feedforward', 0, 'f'], ['servo.bemf_feedforward', 0, 'f'], ['servo.bemf_feedforward_override', 0, 'bool'],
+  ['servopos.position_min', -1, 'f'], ['servopos.position_max', 1, 'f'],
+];
+const CONF_TYPE = Object.fromEntries(CONF_ROWS.map(r => [r[0], r[2]]));
+const GROUPS = new Set(CONF_ROWS.map(r => r[0].split('.')[0]));
+const TORQUE_FACTOR = 1.5 / Math.sqrt(3) * 60 / TAU;
+const SIM_DT = 1 / 2000;
+const COMMAND_DEFAULT_MAX_TORQUE = 100;
+
+// mjlib's strtof / strtoll: the leading number, junk ignored, "abc" is 0 (conf_table.py: "a value is never refused")
+function strtof(s) {
+  s = String(s).trim();
+  if (/^[+-]?nan/i.test(s)) return NaN;
+  if (/^[+-]?inf/i.test(s)) return s[0] === '-' ? -Infinity : Infinity;
+  const m = s.match(/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i);
+  return m ? parseFloat(m[0]) : 0;
+}
+function storeTyped(type, text) {
+  if (type === 'f') return Math.fround(strtof(text));
+  const m = String(text).trim().match(/^[+-]?\d+/);
+  let v = m ? parseInt(m[0], 10) : 0;
+  const bits = { u8: [8, 0], u16: [16, 0], i8: [8, 1], i32: [32, 1], bool: [8, 0] }[type] || [32, 1];
+  const span = 2 ** bits[0];
+  v = ((v % span) + span) % span;
+  if (bits[1] && v >= span / 2) v -= span;
+  return type === 'bool' ? (v !== 0 ? 1 : 0) : v;
+}
+const lim = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+
+class FakeMoteus {
+  constructor() {
+    this.ram = Object.fromEntries(CONF_ROWS.map(r => [r[0], r[1]]));
+    this.flash = { ...this.ram };
+    this.pos = 0; this.vel = 0;         // output rev, rev/s (the joint)
+    this.temp = 30; this.volt = 24;
+    this.load = 'free';
+    this.st = this.freshStatus();
+    this.cmd = null; this.pending = [];
+    this.lastCmdAt = -1; this.t = 0;
+    this.listeners = [];
+    this.updateConfig();
+  }
+  freshStatus() { return { mode: 0, fault: 0, cpos: null, cvel: null, cacc: 0, done: true, timeout: NaN, integral: 0, err: 0, errRate: 0, torque: 0 }; }
+  on(fn) { this.listeners.push(fn); }
+  emit(ev) { this.listeners.forEach(f => f(ev)); }
+  f(k) { return +this.ram[k]; }
+  updateConfig() {
+    // BldcServo::UpdateConfig: pwm clamped to an even 15-60 kHz; max current to what the current sense can measure
+    let pwm = this.ram['servo.pwm_rate_hz'];
+    pwm = Math.floor(lim(pwm, 15000, 60000) / 2) * 2;
+    this.ram['servo.pwm_rate_hz'] = pwm;
+    const sensable = 0.95 * (0.5 * (3.3 - 0.5) / this.f('drv8323_conf.csa_gain')) / this.f('servo.current_sense_ohm');
+    if (this.f('servo.max_current_A') > sensable) this.ram['servo.max_current_A'] = Math.fround(sensable);
+    const kv = this.f('motor.Kv');
+    this.c = {
+      kp: this.f('servo.pid_position.kp'), ki: this.f('servo.pid_position.ki'), kd: this.f('servo.pid_position.kd'),
+      iratelimit: this.f('servo.pid_position.iratelimit'), ilimit: this.f('servo.pid_position.ilimit'),
+      sign: this.f('servo.pid_position.sign'), zcap: this.f('servo.velocity_zero_capture_threshold'),
+      dvl: this.f('servo.default_velocity_limit'), dal: this.f('servo.default_accel_limit'), dto: this.f('servo.default_timeout_s'),
+      toTorque: this.f('servo.timeout_max_torque_Nm'), toMode: this.ram['servo.timeout_mode'],
+      maxVel: this.f('servo.max_velocity'), maxVelDerate: this.f('servo.max_velocity_derate'),
+      maxI: this.f('servo.max_current_A'), derateI: this.f('servo.derate_current_A'),
+      faultT: this.f('servo.fault_temperature'), tMargin: this.f('servo.temperature_margin'), maxV: this.f('servo.max_voltage'),
+      pmin: this.f('servopos.position_min'), pmax: this.f('servopos.position_max'), pderate: this.f('servo.position_derate'),
+      faultPosErr: this.f('servo.fault_position_error'), faultVelErr: this.f('servo.fault_velocity_error'),
+      bemf: this.f('servo.bemf_feedforward'), bemfOverride: !!this.ram['servo.bemf_feedforward_override'],
+      ratio: this.f('motor_position.rotor_to_output_ratio'), kt: kv !== 0 ? TORQUE_FACTOR / kv : 0.1,
+      resistance: this.f('motor.resistance_ohm'),
+    };
+  }
+  get mode() { return this.st.mode; }
+  get fault() { return this.st.fault; }
+  get maxOutputTorque() { return this.c.maxI * this.c.kt / this.c.ratio; }
+  get boundsDeg() { return [deg(this.c.pmin), deg(this.c.pmax)]; }
+
+  // ---------------------------------------------------------------- the console
+  exec(line) {
+    const tok = line.trim().split(/\s+/).filter(Boolean);
+    if (!tok.length) return [];
+    const [a, b] = tok;
+    if (a === 'd') {
+      if (b === 'stop') { this.stop(); return ['OK']; }
+      if (b === 'brake') { this.touch(); this.pending.push({ mode: MODE.BRAKE, timeout: NaN }); return ['OK']; }
+      if (b === 'pos') return this.dpos(tok.slice(2));
+      if (b === 'rezero' || b === 'cfg-set-output' || b === 'exact') {
+        if (b !== 'rezero' && tok.length < 3) return ['ERR missing value'];
+        const v = tok.length > 2 ? strtof(tok[2]) : 0;
+        // WHY clear the loop: the board re-captures its control position from the new reading
+        this.pos = v; this.st.cpos = null; this.st.cvel = null; this.st.integral = 0;
+        return ['OK'];
+      }
+      return ['ERR unknown command'];
+    }
+    if (a === 'conf') {
+      const key = tok[2];
+      if (b === 'get' || b === 'set') {
+        if (!key) return ['ERR missing key'];
+        if (!GROUPS.has(key.split('.')[0])) return ['ERR unknown group'];
+        if (!(key in CONF_TYPE)) return [b === 'get' ? 'ERR error reading' : 'ERR error setting'];
+        if (b === 'get') return [fmt(this.ram[key], 6)];
+        if (tok.length < 4) return ['ERR missing value'];
+        this.ram[key] = storeTyped(CONF_TYPE[key], tok[3]);
+        if (key.startsWith('motor_position.') && [10, 11, 12, 15].includes(this.st.mode)) { this.st.mode = 1; this.st.fault = 41; }
+        this.updateConfig();
+        this.emit({ type: 'conf', key });
+        return ['OK'];
+      }
+      if (b === 'enumerate') return CONF_ROWS.map(r => r[0] + ' ' + fmt(this.ram[r[0]], 6));
+      if (b === 'write') { this.flash = { ...this.ram }; return ['OK']; }
+      if (b === 'load') { this.ram = { ...this.flash }; this.updateConfig(); this.emit({ type: 'conf' }); return ['OK']; }
+      return ['ERR unknown command'];
+    }
+    if (a === 'tel') {
+      if (b === 'list') return ['servo_stats', 'servo_cmd', 'servo_control', 'git', 'firmware'];
+      if (b === 'stop') return ['OK'];
+      if (b === 'get' && tok[2] === 'servo_stats') return this.servoStats();
+      if (b === 'get' && tok[2] === 'servo_cmd') {
+        const c = this.cmd || {};
+        return [`servo_cmd.mode ${c.mode ?? 0}`, `servo_cmd.position ${fmt(c.position ?? NaN)}`, `servo_cmd.velocity ${fmt(c.velocity ?? 0)}`,
+          `servo_cmd.max_torque_Nm ${fmt(c.maxTorque ?? COMMAND_DEFAULT_MAX_TORQUE)}`, `servo_cmd.timeout_s ${fmt(c.timeout ?? NaN)}`];
+      }
+      if (b === 'get') return ['ERR unknown channel'];
+      return ['ERR unknown command'];
+    }
+    return ['ERR unknown command'];
+  }
+  servoStats() {
+    const s = this.st;
+    return [`servo_stats.mode ${s.mode}`, `servo_stats.fault ${s.fault}`, `servo_stats.position ${fmt(this.pos, 5)}`,
+      `servo_stats.velocity ${fmt(this.vel, 5)}`, `servo_stats.torque_Nm ${fmt(s.torque, 4)}`,
+      `servo_stats.control_position ${s.cpos === null ? 'nan' : fmt(s.cpos, 5)}`, `servo_stats.control_velocity ${s.cvel === null ? 'nan' : fmt(s.cvel, 5)}`,
+      `servo_stats.pid_position.integral ${fmt(s.integral, 4)}`, `servo_stats.bus_V ${fmt(this.volt, 2)}`, `servo_stats.filt_fet_temp_C ${fmt(this.temp, 1)}`,
+      `servo_stats.timeout_s ${fmt(s.timeout, 3)}`];
+  }
+  touch() { this.lastCmdAt = this.t; }
+  stop() { this.touch(); this.pending.push({ mode: MODE.STOPPED, timeout: NaN }); }
+
+  // d pos <pos> <vel> <max_torque> [p d i f t v a b s o c] — output revolutions, rev/s, N·m
+  dpos(args) {
+    if (args.length < 3) return ['ERR missing ' + ['position', 'velocity', 'max torque'][args.length]];
+    const c = { mode: MODE.POSITION, position: strtof(args[0]), velocity: strtof(args[1]), maxTorque: strtof(args[2]),
+      kpScale: 1, kdScale: 1, ilimitScale: 1, ff: 0, timeout: 0, velLimit: NaN, accelLimit: NaN, ignoreBounds: false, stopPos: false };
+    const notes = [];
+    for (const o of args.slice(3)) {
+      const k = o[0], v = strtof(o.slice(1));
+      if (k === 'p') c.kpScale = v; else if (k === 'd') c.kdScale = v; else if (k === 'i') c.ilimitScale = v;
+      else if (k === 'f') c.ff = v; else if (k === 't') c.timeout = v; else if (k === 'v') c.velLimit = v;
+      else if (k === 'a') c.accelLimit = v; else if (k === 'b') c.ignoreBounds = v !== 0; else if (k === 's') c.stopPos = true;
+      else if (k === 'o' || k === 'c') notes.push('# mock: fixed voltage/current override (' + k + ') is not modelled');
+      else return ['ERR unknown option ' + k];
+    }
+    if (Number.isNaN(c.maxTorque)) c.maxTorque = COMMAND_DEFAULT_MAX_TORQUE;
+    if (Number.isNaN(c.velocity)) c.velocity = 0;
+    this.touch();
+    const err = this.prepare(c);
+    this.cmdSent = c;
+    if (err) { this.st.mode = MODE.FAULT; this.st.fault = err; return ['OK', ...notes]; }   // the board answers OK, then faults
+    this.pending.push(c);
+    return ['OK', ...notes];
+  }
+  // BldcServoControl::PrepareCommand (firmware.py prepare_command)
+  prepare(c) {
+    const cf = this.c;
+    if (c.stopPos) return 45;
+    if (c.timeout === 0) c.timeout = cf.dto;
+    if (Number.isNaN(c.velLimit)) c.velLimit = cf.dvl; else if (c.velLimit < 0) c.velLimit = NaN;
+    if (Number.isNaN(c.accelLimit)) c.accelLimit = cf.dal; else if (c.accelLimit < 0) c.accelLimit = NaN;
+    if (!Number.isNaN(c.velLimit) || !Number.isNaN(c.accelLimit)) c.velLimit = Number.isNaN(c.velLimit) ? cf.maxVel : Math.min(c.velLimit, cf.maxVel);
+    if (!Number.isNaN(c.velLimit)) c.velocity = lim(c.velocity, -c.velLimit, c.velLimit);
+    if (cf.bemf !== 0 && !Number.isFinite(c.accelLimit) && !cf.bemfOverride) return 47;
+    return 0;
+  }
+
+  // ---------------------------------------------------------------- the control tick (board.py MoteusBoard.tick)
+  advance(seconds) {
+    let n = Math.min(400, Math.round(seconds / SIM_DT));
+    while (n-- > 0) this.tick();
+  }
+  tick() {
+    const st = this.st, cf = this.c, dt = SIM_DT;
+    this.t += dt;
+    if (this.pending.length) {
+      this.cmd = this.pending.shift();
+      if (Number.isNaN(this.cmd.timeout) || this.cmd.timeout !== 0) st.timeout = this.cmd.timeout;
+    }
+    if (!Number.isNaN(st.timeout) && st.timeout > 0) st.timeout = Math.max(0, st.timeout - dt);
+    const before = st.mode;
+    if (this.cmd && this.cmd.mode !== st.mode) this.changeMode();
+    if (st.mode !== MODE.STOPPED && st.mode !== MODE.FAULT) {
+      if (this.volt > cf.maxV) { st.mode = 1; st.fault = 34; }
+      if (this.volt < 4) { st.mode = 1; st.fault = 40; }
+      if (this.temp > cf.faultT) { st.mode = 1; st.fault = 38; }
+    }
+    if (st.mode === MODE.POSITION && !Number.isNaN(st.timeout) && st.timeout <= 0) st.mode = MODE.TIMEOUT;
+    if (st.mode !== MODE.FAULT) st.fault = 0;
+    let torque = 0;
+    if (st.mode === MODE.POSITION) {
+      const c = this.cmd;
+      torque = this.positionCommon(c, c.kpScale, c.kdScale, c.ilimitScale, c.maxTorque, c.ff, c.velocity);
+    } else if (st.mode === MODE.TIMEOUT) {
+      torque = this.timeoutAction();
+    } else if (st.mode === MODE.BRAKE) {
+      torque = this.brakeTorque();
+    } else { this.clearPid(); }
+    if (st.mode === MODE.FAULT) torque = 0;
+    st.torque = torque;
+    if (st.mode !== before) this.emit({ type: 'mode', from: before, to: st.mode, fault: st.fault });
+    this.physics(torque, dt);
+  }
+  changeMode() {
+    const st = this.st, want = this.cmd.mode;
+    if (want === MODE.STOPPED) { st.mode = 0; this.clearPid(); st.timeout = NaN; return; }
+    if (st.mode === MODE.FAULT || st.mode === MODE.TIMEOUT) return;   // only a stop leaves these
+    const cf = this.c;
+    if (!this.cmd.ignoreBounds && ((!Number.isNaN(cf.pmin) && this.pos < cf.pmin) || (!Number.isNaN(cf.pmax) && this.pos > cf.pmax))) { st.mode = 1; st.fault = 39; }
+    else if (!this.cmd.ignoreBounds && (Math.abs(cf.pmin) > 32768 || Math.abs(cf.pmax) > 32768)) { st.mode = 1; st.fault = 48; }
+    else { st.mode = want; this.clearPid(); }
+  }
+  clearPid() { const s = this.st; s.integral = 0; s.err = s.errRate = 0; s.cpos = null; s.cvel = null; s.cacc = 0; s.done = true; }
+  brakeTorque() {
+    const cf = this.c; if (cf.resistance <= 0) return 0;
+    const rotorSpeed = this.vel * TAU / cf.ratio;
+    return (-(cf.kt ** 2) / cf.resistance * rotorSpeed) / cf.ratio;
+  }
+  timeoutAction() {
+    const cf = this.c;
+    if (cf.toMode === 10) return this.positionCommon({ mode: 10, position: NaN, velocity: 0, velLimit: cf.dvl, accelLimit: cf.dal, ignoreBounds: false }, 1, 1, 1, COMMAND_DEFAULT_MAX_TORQUE, 0, 0);
+    if (cf.toMode === 12) {
+      const kd = this.cmd ? this.cmd.kdScale ?? 1 : 1;
+      return this.positionCommon({ mode: 10, position: NaN, velocity: 0, velLimit: NaN, accelLimit: NaN, ignoreBounds: false }, 0, kd, 0, cf.toTorque, 0, 0);
+    }
+    if (cf.toMode === 15) return this.brakeTorque();
+    return 0;
+  }
+
+  // BldcServoPosition::UpdateCommand (firmware.py update_command), the limiter branches included
+  updateCommand(c, velocity) {
+    const st = this.st, cf = this.c, dt = SIM_DT, mpos = this.pos, mvel = this.vel;
+    if (Number.isNaN(velocity)) velocity = 0;
+    const hasTarget = !Number.isNaN(c.position);
+    if (Number.isNaN(c.velLimit) && Number.isNaN(c.accelLimit)) { st.done = true; st.cacc = 0; st.cvel = velocity; }
+    else if (hasTarget || !Number.isNaN(velocity)) st.done = false;
+    if (hasTarget && Number.isNaN(c.velLimit) && Number.isNaN(c.accelLimit)) {
+      st.cpos = c.position; c.position = NaN; st.cacc = 0; st.cvel = velocity;
+    } else if (st.cpos === null) {
+      st.cpos = mpos; st.cacc = 0; st.cvel = Math.abs(mvel) < cf.zcap ? 0 : mvel;
+    }
+    if (st.cvel === null) st.cvel = 0;
+    const v0 = st.cvel;
+    if (!st.done) {
+      if (!Number.isNaN(c.velLimit)) velocity = lim(velocity, -c.velLimit, c.velLimit);
+      if (Number.isNaN(c.position)) this.velocityModeLimits(c, velocity);
+      else this.velocityAndAccelLimits(c, velocity);
+    }
+    const v1 = st.cvel;
+    let vcmd = st.cvel;
+    st.cpos += st.cacc !== 0 ? (v0 + v1) * 0.5 * dt : vcmd * dt;
+    if (!Number.isNaN(c.position) && !Number.isNaN(velocity)) c.position += velocity * dt;
+    let hit = false;
+    if (!c.ignoreBounds) {
+      if (!Number.isNaN(cf.pmin) && st.cpos < cf.pmin) { st.cpos = cf.pmin; hit = true; }
+      if (!Number.isNaN(cf.pmax) && st.cpos > cf.pmax) { st.cpos = cf.pmax; hit = true; }
+    }
+    if (hit) { vcmd = 0; st.cacc = 0; st.cvel = 0; }
+    return vcmd;
+  }
+  velocityModeLimits(c, velocity) {
+    const st = this.st;
+    if (!Number.isNaN(c.velLimit)) velocity = lim(velocity, -c.velLimit, c.velLimit);
+    if (!Number.isNaN(c.accelLimit)) {
+      const s0 = velocity - st.cvel > 0 ? 1 : -1;
+      st.cacc = c.accelLimit * s0; st.cvel += st.cacc * SIM_DT;
+      const s1 = velocity > st.cvel ? 1 : -1;
+      if (s1 !== s0) { st.cacc = 0; st.cvel = velocity; st.done = true; }
+    } else { st.cacc = 0; st.cvel = velocity; st.done = true; }
+  }
+  velocityAndAccelLimits(c, velocity) {
+    const st = this.st, dt = SIM_DT, a = c.accelLimit, v0 = st.cvel, vf = velocity, dx = c.position - st.cpos;
+    if (Number.isNaN(a)) {
+      const s0 = dx < 0 ? 1 : -1;
+      st.cacc = 0; st.cvel = -s0 * c.velLimit;
+      const s1 = dx - st.cvel * dt < 0 ? 1 : -1;
+      if (s1 !== s0) { c.position = NaN; st.cvel = velocity; st.done = true; }
+      return;
+    }
+    const acc = this.calcAccel(c, a, v0, vf, dx, dt);
+    st.cacc = acc; st.cvel += acc * dt;
+    const v1 = st.cvel;
+    const lo = Math.min(Math.abs(v0), Math.abs(v1)), hi = Math.max(Math.abs(v0), Math.abs(v1));
+    if (Number.isFinite(c.velLimit) && lo < c.velLimit && c.velLimit < hi) { st.cacc = 0; st.cvel = Math.sign(v1) * c.velLimit; }
+    const v1f = st.cvel, slo = Math.min(v0, v1f), shi = Math.max(v0, v1f);
+    const vff = Math.abs(v1f - vf);
+    const cross = slo <= vf && vf <= shi, near = vff < a * 0.5 * dt;
+    const posNear = Math.abs(dx) <= Math.max(vff, Math.abs(vf)) * 10 * dt;
+    if ((cross || near) && posNear) { c.position = NaN; st.cacc = 0; st.cvel = vf; st.done = true; }
+  }
+  calcAccel(c, a, v0, vf, dx, dt) {
+    const cs = (m, s) => s < 0 || Object.is(s, -0) ? -m : m;
+    if (Number.isFinite(c.velLimit) && Math.abs(v0) > c.velLimit) return cs(a, -v0);
+    const vfr = v0 - vf, vfa = Math.abs(vfr);
+    if (vfr * dx >= 0 && dx !== 0) {
+      const stopD = vfr * vfr / (2 * a), dxa = Math.abs(dx);
+      if (dxa > stopD) {
+        const vn = vfa + a * dt, after = dxa - (vfa + vn) * 0.5 * dt;
+        if (after < vn * vn / (2 * a)) { const rd = vfa * vfa / (2 * dxa); return rd > a ? cs(a, -vfr) : cs(rd, -vfr); }
+        if (Number.isNaN(c.velLimit) || Math.abs(v0) < c.velLimit) return cs(a, dx);
+        return 0;
+      }
+      const rd = vfa * vfa / (2 * dxa); return rd > a ? cs(a, -vfr) : cs(rd, -vfr);
+    }
+    return cs(a, -vfr);
+  }
+  // ISR_DoPositionCommon + the q-axis current chain (firmware.py position_common)
+  positionCommon(c, kpS, kdS, ilS, maxTorque, ff, velIn) {
+    const st = this.st, cf = this.c, dt = SIM_DT;
+    const vcmd = this.updateCommand(c, velIn);
+    const measured = this.pos - st.cpos, rate = this.vel - vcmd;
+    st.err = measured; st.errRate = rate;
+    let di = measured * cf.ki * dt;
+    if (cf.iratelimit * dt > 0) di = lim(di, -cf.iratelimit * dt, cf.iratelimit * dt);
+    st.integral = lim(st.integral + di, -cf.ilimit * ilS, cf.ilimit * ilS);
+    const pid = cf.sign * (kpS * cf.kp * measured + kdS * cf.kd * rate + st.integral);
+    const unlimited = pid + ff;
+    if (Number.isFinite(cf.faultPosErr) && Math.abs(measured) > cf.faultPosErr) { st.mode = 1; st.fault = 49; return 0; }
+    if (Number.isFinite(cf.faultVelErr) && Math.abs(rate) > cf.faultVelErr) { st.mode = 1; st.fault = 50; return 0; }
+    let torque = unlimited;
+    if (torque > maxTorque) { torque = maxTorque; st.fault = 102; } else if (torque < -maxTorque) { torque = -maxTorque; st.fault = 102; }
+    let q = torque * cf.ratio / cf.kt;
+    if (!c.ignoreBounds) {
+      if (this.pos > cf.pmax && q > 0) { q *= Math.max(0, 1 - (this.pos - cf.pmax) / cf.pderate); st.fault = 103; }
+      else if (this.pos < cf.pmin && q < 0) { q *= Math.max(0, 1 - (cf.pmin - this.pos) / cf.pderate); st.fault = 103; }
+    }
+    const av = Math.abs(this.vel);
+    if (!(av < cf.maxVel || this.vel * q < 0)) {
+      const frac = 1 - (av - cf.maxVel) / cf.maxVelDerate, l = Math.max(0, frac * cf.maxI);
+      if (Math.abs(q) > l) { q = Math.sign(q) * l; st.fault = frac < 1 ? 96 : 99; }
+    }
+    const dT = cf.faultT - cf.tMargin, frac = (this.temp - dT) / cf.tMargin;
+    const tl = Math.min(cf.maxI, Math.max(0, frac * (cf.derateI - cf.maxI) + cf.maxI));
+    if (Math.abs(q) > tl) { q = Math.sign(q) * tl; st.fault = frac > 0 ? 100 : 99; }
+    return q * cf.kt / cf.ratio;
+  }
+  // the joint: a rigid output inertia with friction, or a pendulum (theta 0 = hanging down)
+  physics(torque, dt) {
+    const J = 0.004, b = 0.05, coulomb = 0.08, th = this.pos * TAU;   // a 10:1 geared joint: noticeable friction
+    let w = this.vel * TAU;
+    let net = torque - b * w;
+    if (this.load === 'pend') net -= 0.6 * Math.sin(th);
+    if (Math.abs(w) > 1e-3) net -= Math.sign(w) * coulomb;
+    else if (Math.abs(net) <= coulomb) { this.vel = 0; return; }
+    else net -= Math.sign(net) * coulomb;
+    w += net / J * dt;
+    this.vel = w / TAU;
+    this.pos += this.vel * dt;
+  }
+}
+
+// =====================================================================================================================
+// Page plumbing: the board, a sample ring for plots, the console, the status strip, the stop.
+// =====================================================================================================================
+const board = new FakeMoteus();
+const samples = [];       // {t, target, ctrl, pos, tq, mode}  (degrees, N·m)
+let lastTarget = NaN;     // the position the last d pos asked for (deg), for plots
+const SAMPLE_MAX = 3000;
+
+const out = $('#out'), cmdIn = $('#cmd'), hint = $('#hint');
+let lastEcho = null;
+function print(text, cls) {
+  const d = document.createElement('div'); d.className = cls; d.textContent = text; out.appendChild(d);
+  while (out.childElementCount > 600) out.firstChild.remove();
+  out.scrollTop = out.scrollHeight; lastEcho = null; return d;
+}
+function printReplies(rs) { rs.forEach(r => print(r, r.startsWith('ERR') ? 'err' : r.startsWith('#') ? 'info' : 'ok')); }
+
+// send a line to the board. source: 'term' (typed) or 'gui'. stream: a GUI resend (collapses into one echo with a counter)
+function send(line, { source = 'term', stream = false, why = '' } = {}) {
+  const rs = board.exec(line);
+  const m = line.match(/^d pos (\S+)/);
+  if (m && !rs[0].startsWith('ERR')) lastTarget = deg(strtof(m[1]));
+  if (/^d (stop|brake)/.test(line)) lastTarget = NaN;
+  if (source === 'term') { print(line, 'in'); printReplies(rs); return rs; }
+  // GUI echo: the exact line, tagged, so the GUI teaches the syntax
+  if (stream && lastEcho && lastEcho.key === stream) {
+    lastEcho.n++; lastEcho.code.textContent = line; lastEcho.cnt.textContent = '×' + lastEcho.n + ' sent';
+  } else {
+    const d = document.createElement('div'); d.className = 'echo';
+    const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = 'GUI';
+    const code = document.createElement('span'); code.textContent = line;
+    const cnt = document.createElement('span'); cnt.className = 'cnt';
+    d.append(tag, code, cnt);
+    if (why) { const w = document.createElement('span'); w.className = 'why'; w.textContent = why; d.append(w); }
+    out.appendChild(d); out.scrollTop = out.scrollHeight;
+    if (rs.some(r => r.startsWith('ERR'))) { printReplies(rs); lastEcho = null; }
+    else lastEcho = stream ? { key: stream, n: 1, code, cnt } : null;
+  }
+  return rs;
+}
+
+// board events into the console (a mode change is worth a line; it is what tview users miss)
+board.on(ev => {
+  if (ev.type !== 'mode') return;
+  if (ev.to === MODE.TIMEOUT) print(`board: watchdog expired, no command for ${fmt(board.c.dto, 3)} s (servo.default_timeout_s) → Timeout (mode 11). It ignores d pos until d stop.`, 'ev');
+  else if (ev.to === MODE.FAULT) print(`board: Fault (mode 1): ${FAULT_NAME[ev.fault] || 'code'} (fault ${ev.fault}). Send d stop to clear.`, 'ev');
+});
+
+// ---------------------------------------------------------------- the GUI stream: resend the current line so the watchdog stays fed
+// WHY paced by the board's clock, not setInterval: a browser timer can stall (busy tab, background tab) while the board
+// runs on, and the watchdog would trip for a reason the page made up. In RobotDx the server would own this resend.
+const stream = { line: null, hz: 50, key: null, active: false, next: 0, why: '' };
+const streamLine = () => typeof stream.line === 'function' ? stream.line() : stream.line;
+function startStream(line, key, hz = 50, why = '') {
+  if (stream.key !== key || stream.hz !== hz || !stream.active) { stopStream(); stream.key = key; stream.hz = hz; stream.active = true; }
+  stream.line = line; stream.why = why;
+  send(streamLine(), { source: 'gui', stream: key, why });
+  stream.next = board.t + 1 / hz;
+}
+function pumpStream() {
+  if (!stream.active || board.t < stream.next) return;
+  stream.next = board.t + 1 / stream.hz;
+  send(streamLine(), { source: 'gui', stream: stream.key, why: stream.why });
+}
+function stopStream() { stream.active = false; stream.line = null; stream.key = null; }
+
+function doStop(source = 'gui') {
+  stopStream(); active.onStop && active.onStop();
+  if (source === 'gui') send('d stop', { source: 'gui', why: 'STOP' }); else send('d stop');
+}
+$('#stop').addEventListener('click', () => doStop());
+$('#s-clear').addEventListener('click', () => doStop());
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); doStop(); } });
+
+// ---------------------------------------------------------------- the console's input: history, completion, live syntax hint
+const SYNTAX = {
+  'd pos': ['position', 'velocity', 'max_torque'],
+};
+const DPOS_OPTS = 'p<kp scale> d<kd scale> i<ilimit scale> f<feedforward N·m> t<timeout s> v<velocity limit> a<accel limit> b1(ignore position bounds)';
+const LOCAL = new Set(['help', 'clear', 'wave']);
+let history = store.get('history', []);
+let hIdx = history.length;
+const KEYS = CONF_ROWS.map(r => r[0]);
+function candidates(text) {
+  const parts = text.split(' ');
+  const last = parts[parts.length - 1], head = parts.slice(0, -1).join(' ');
+  let pool = [];
+  if (parts.length === 1) pool = ['d', 'conf', 'tel', 'help', 'clear', ...(active.id === 3 ? ['wave'] : [])];
+  else if (head === 'd') pool = ['pos', 'stop', 'brake', 'rezero', 'cfg-set-output'];
+  else if (head === 'conf') pool = ['get', 'set', 'enumerate', 'write', 'load'];
+  else if (head === 'conf get' || head === 'conf set') pool = KEYS;
+  else if (head === 'tel') pool = ['get', 'list', 'stop'];
+  else if (head === 'tel get') pool = ['servo_stats', 'servo_cmd'];
+  else if (head === 'wave') pool = ['step', 'square', 'sine', 'chirp', 'stop'];
+  return { head, last, list: pool.filter(p => p.startsWith(last)) };
+}
+function commonPrefix(a) { if (!a.length) return ''; let p = a[0]; for (const s of a) while (!s.startsWith(p)) p = p.slice(0, -1); return p; }
+function renderHint() {
+  const text = cmdIn.value;
+  const t = text.trim().split(/\s+/);
+  let h = '';
+  if (!text.trim()) {
+    h = 'd pos <position rev> <velocity rev/s> <max_torque N·m> [options]   d stop   conf get|set <key> [value]   tel get servo_stats   help';
+  } else if (t[0] === 'd' && t[1] === 'pos') {
+    const args = t.slice(2), idx = text.endsWith(' ') ? args.length : Math.max(0, args.length - 1);
+    const names = ['position rev', 'velocity rev/s', 'max_torque N·m'];
+    h = 'd pos ' + names.map((n, i) => i === idx ? `<b>&lt;${n}&gt;</b>` : `&lt;${n}&gt;`).join(' ') + (idx >= 3 ? ' <b>[' + DPOS_OPTS + ']</b>' : ' [' + DPOS_OPTS + ']');
+    const conv = [];
+    if (args[0] !== undefined) conv.push(args[0] === 'nan' ? 'position nan = hold/track velocity' : `position ${args[0]} rev = ${fmt(deg(strtof(args[0])), 1)}°` + (Math.abs(strtof(args[0])) > 1 ? ' (outside servopos ±1 rev: the board saturates there)' : ''));
+    if (args[1] !== undefined) conv.push(`velocity = ${fmt(deg(strtof(args[1])), 1)} °/s`);
+    if (args[2] !== undefined) conv.push(`max torque ${args[2]} N·m` + (strtof(args[2]) > board.maxOutputTorque ? ` (the 4 A current limit caps it at ${fmt(board.maxOutputTorque, 2)})` : ''));
+    if (args.length >= 3 && !args.slice(3).some(o => o[0] === 't')) conv.push(`watchdog: stops obeying after ${fmt(board.c.dto, 3)} s unless resent; add tnan to hold`);
+    if (conv.length) h += '\n<span class="conv">' + conv.join(' · ') + '</span>';
+  } else {
+    const c = candidates(text);
+    if (c.list.length && c.list.length <= 14) h = c.list.map(x => (c.head ? c.head + ' ' : '') + x).join('   ');
+    else if (c.list.length) h = c.list.length + ' matches: ' + c.list.slice(0, 10).join('  ') + ' …';
+    if (t[0] === 'conf' && t[1] === 'set' && t[2] in CONF_TYPE) h = `conf set ${t[2]} <b>&lt;value&gt;</b>    now ${fmt(board.ram[t[2]], 6)} · type ${CONF_TYPE[t[2]]} · RAM only until conf write`;
+    if (t[0] === 'wave') h = 'wave step|square|sine|chirp <amplitude deg> <frequency Hz>   (local: streams d pos at 100 Hz)   wave stop';
+  }
+  hint.innerHTML = h;
+}
+cmdIn.addEventListener('input', renderHint);
+cmdIn.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const line = cmdIn.value.trim(); cmdIn.value = ''; renderHint();
+    if (!line) return;
+    if (history[history.length - 1] !== line) { history.push(line); history = history.slice(-200); store.set('history', history); }
+    hIdx = history.length;
+    runTyped(line);
+  } else if (e.key === 'ArrowUp') { e.preventDefault(); if (hIdx > 0) { hIdx--; cmdIn.value = history[hIdx]; renderHint(); } }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); if (hIdx < history.length) { hIdx++; cmdIn.value = history[hIdx] || ''; renderHint(); } }
+  else if (e.key === 'Tab') {
+    e.preventDefault();
+    const c = candidates(cmdIn.value);
+    if (c.list.length) {
+      const p = c.list.length === 1 ? c.list[0] + ' ' : commonPrefix(c.list);
+      cmdIn.value = (c.head ? c.head + ' ' : '') + p; renderHint();
+    }
+  }
+});
+function runTyped(line) {
+  const word = line.split(/\s+/)[0];
+  if (LOCAL.has(word)) {
+    print(line, 'in');
+    if (word === 'clear') { out.innerHTML = ''; return; }
+    if (word === 'help') {
+      ['d pos <pos> <vel> <max_torque> [options]  position mode; pos nan = velocity; p0 d0 i0 f<N·m> = torque',
+        '   options: ' + DPOS_OPTS,
+        'd stop · d brake · d rezero [pos] · d cfg-set-output <pos>',
+        'conf get <key> · conf set <key> <value> · conf enumerate · conf write (flash) · conf load (flash → RAM)',
+        'tel get servo_stats · tel get servo_cmd · tel list',
+        'Units are the board\'s: output revolutions (1 rev = 360°), rev/s, N·m. Esc = d stop anywhere.',
+        ...(active.id === 3 ? ['wave step|square|sine|chirp <amp deg> <Hz> · wave stop   (local to this page: streams d pos)'] : [])].forEach(l => print(l, 'info'));
+      return;
+    }
+    if (word === 'wave') { active.wave ? active.wave(line.split(/\s+/).slice(1)) : print('wave is part of Proposal 3', 'err'); return; }
+  }
+  // a typed board command takes over from the GUI: its stream stops so the two never fight
+  if (stream.active && /^d /.test(line)) { stopStream(); active.onStop && active.onStop(); print('GUI stream paused: a typed d command takes over', 'info'); }
+  send(line);
+}
+
+// ---------------------------------------------------------------- the status strip
+function updateStrip() {
+  const m = board.mode, f = board.fault;
+  const el = $('#s-mode');
+  el.textContent = `${MODE_NAME[m] || 'Mode'} (mode ${m})`;
+  el.dataset.kind = m === 1 ? 'bad' : m === 11 ? 'warn' : [10, 12, 15].includes(m) ? 'active' : '';
+  $('#s-pos').textContent = fmt(deg(board.pos), 1) + '°';
+  $('#s-vel').textContent = fmt(deg(board.vel), 0) + ' °/s';
+  $('#s-tq').textContent = board.st.torque.toFixed(2) + ' N·m';
+  $('#s-v').textContent = board.volt.toFixed(1) + ' V';
+  $('#s-t').textContent = board.temp.toFixed(0) + ' °C';
+  const fe = $('#s-fault');
+  fe.textContent = f ? `${FAULT_NAME[f] || 'fault'} (fault ${f})` : (m === 11 ? 'watchdog expired: needs d stop' : 'no fault');
+  fe.className = 'fault' + (m === 1 ? ' bad' : (f >= 96 || m === 11) ? ' warn' : '');
+  const to = board.st.timeout, dto = board.c.dto;
+  const wd = $('#s-wd');
+  if (m === 10 && Number.isNaN(to)) { wd.style.width = '100%'; wd.style.background = 'var(--dv-muted)'; wd.parentElement.title = 'No watchdog on this command (tnan)'; }
+  else if (m === 10) { wd.style.width = (100 * lim(to / Math.max(dto, 1e-3), 0, 1)) + '%'; wd.style.background = 'var(--dv-series-3)'; wd.parentElement.title = `${fmt(to, 3)} s left`; }
+  else { wd.style.width = '0%'; }
+  $('#s-clear').hidden = !(m === 1 || m === 11);
+}
+
+// ---------------------------------------------------------------- a small canvas plot
+function themeColor(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888'; }
+function drawPlot(canvas, { window: win = 5, torqueLane = false, maxTq = null }) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const now = board.t, t0 = now - win;
+  const pts = samples.filter(s => s.t >= t0);
+  const left = 44, right = 8, top = 8, laneH = torqueLane ? Math.round(h * 0.3) : 0, mainH = h - top - 18 - (torqueLane ? laneH + 10 : 0);
+  // y range from the data (degrees), padded
+  let lo = Infinity, hi = -Infinity;
+  for (const s of pts) for (const v of [s.pos, s.target, s.ctrl]) if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  if (!Number.isFinite(lo)) { lo = -10; hi = 10; }
+  const span = Math.max(10, hi - lo); lo -= span * 0.12; hi += span * 0.12;
+  const X = t => left + (t - t0) / win * (w - left - right), Y = v => top + (hi - v) / (hi - lo) * mainH;
+  const fg = themeColor('--dv-muted'), rule = themeColor('--dv-rule');
+  g.font = '10.5px ' + themeColor('--dv-mono'); g.fillStyle = fg; g.strokeStyle = rule; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4, y = Y(v); g.beginPath(); g.moveTo(left, y); g.lineTo(w - right, y); g.stroke(); g.fillText(v.toFixed(0) + '°', 2, y + 3); }
+  g.fillText(`−${win} s`, left, h - 4); g.fillText('now', w - right - 22, h - 4);
+  const line = (key, color, dash = [], width = 1.6, Yf = Y) => {
+    g.strokeStyle = color; g.setLineDash(dash); g.lineWidth = width; g.beginPath(); let pen = false;
+    for (const s of pts) { const v = s[key]; if (!Number.isFinite(v)) { pen = false; continue; } const x = X(s.t), y = Yf(v); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; }
+    g.stroke(); g.setLineDash([]);
+  };
+  // mode bands: shade time spent in Timeout / Fault
+  for (let i = 0; i < pts.length; i++) {
+    const m = pts[i].mode; if (m !== 11 && m !== 1) continue;
+    let j = i; while (j + 1 < pts.length && pts[j + 1].mode === m) j++;   // one rectangle per run: no seams
+    g.fillStyle = m === 1 ? 'rgba(200,60,50,.12)' : 'rgba(200,140,40,.12)';
+    g.fillRect(X(pts[i].t), top, X(pts[j].t) - X(pts[i].t), mainH);
+    i = j;
+  }
+  line('target', themeColor('--dv-accent'), [5, 4], 1.4);
+  line('ctrl', themeColor('--dv-series-7'), [], 1, Y);
+  line('pos', themeColor('--dv-series-1'), [], 2);
+  if (torqueLane) {
+    const ly = top + mainH + 10, tq = maxTq || 3;
+    const TY = v => ly + (tq - v) / (2 * tq) * laneH;
+    g.strokeStyle = rule; g.strokeRect(left, ly, w - left - right, laneH);
+    g.fillStyle = fg; g.fillText('+' + tq.toFixed(1), 2, ly + 9); g.fillText('N·m', 2, ly + laneH / 2 + 3); g.fillText('−' + tq.toFixed(1), 2, ly + laneH);
+    const ml = board.maxOutputTorque;
+    if (ml < tq) { g.strokeStyle = themeColor('--dv-limit'); g.setLineDash([2, 3]); for (const v of [ml, -ml]) { g.beginPath(); g.moveTo(left, TY(v)); g.lineTo(w - right, TY(v)); g.stroke(); } g.setLineDash([]); }
+    line('tq', themeColor('--dv-series-2'), [], 1.4, TY);
+  }
+}
+const LEGEND = `<div class="legend"><span><i style="background:var(--dv-accent)"></i>commanded (last d pos)</span><span><i style="background:var(--dv-series-7)"></i>board's trajectory (control position)</span><span><i style="background:var(--dv-series-1)"></i>measured</span>`;
+
+// =====================================================================================================================
+// Proposal 1 · Dial + modes
+// =====================================================================================================================
+function P1(root) {
+  const s = store.get('p1', { mode: 'pos', live: true, maxTq: 2, smooth: false, vlim: 180, alim: 720, kp: 1, kd: 1, vel: 90, tq: 0.15 });
+  root.innerHTML = `
+  <div class="p1">
+    <div>
+      <svg class="dial" id="dial" viewBox="-120 -120 240 240" tabindex="0" role="slider" aria-label="Target position (degrees)"></svg>
+      <div class="dial-read" id="dread"></div>
+      <div class="live"><button class="switch" id="live" role="switch"></button><span><b>Live</b> resend 50 Hz while on <span class="muted small">(off: one line per release, the 0.1 s watchdog then trips)</span></span></div>
+      <div class="small muted">Drag the knob, or focus the dial and use ← → (Shift ×10). Limits: ${board.boundsDeg[0]}° … ${board.boundsDeg[1]}° (<code>servopos</code>).</div>
+    </div>
+    <div>
+      <h4>Mode</h4>
+      <div class="seg" id="mode"><button data-m="pos">Position</button><button data-m="vel">Velocity</button><button data-m="tq">Torque</button></div>
+      <div id="modectl"></div>
+      <h4>Always</h4>
+      <div class="ctl"><label>Max torque</label><input type="range" id="maxTq" min="0" max="3" step="0.05"><output id="o-maxTq"></output><span class="key">3rd argument; the board's 4 A limit caps it at ${board.maxOutputTorque.toFixed(2)} N·m</span></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="go">Send now</button><button class="btn" id="limp" title="d stop: no torque, the shaft is free">Let go (d stop)</button><button class="btn" id="hold" title="d pos nan 0 max: hold where it is">Hold here</button></div>
+    </div>
+  </div>
+  <h4>Commanded vs measured · last 5 s</h4>
+  <canvas class="plot" id="plot1" style="height:200px"></canvas>
+  ${LEGEND}<span><i style="background:var(--dv-series-2)"></i>torque</span><span style="opacity:.8">shaded: Timeout / Fault</span></div>`;
+  const dial = $('#dial', root);
+  let target = deg(board.pos), dragging = false, gesture = 0;
+
+  // --- dial drawing
+  const NS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, attrs, parent = dial) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  mk('circle', { r: 100, fill: 'var(--dv-subtle)', stroke: 'var(--dv-border)' });
+  for (let a = 0; a < 360; a += 10) {
+    const r1 = a % 90 === 0 ? 84 : a % 30 === 0 ? 88 : 93, th = (a - 90) * Math.PI / 180;
+    mk('line', { x1: r1 * Math.cos(th), y1: r1 * Math.sin(th), x2: 98 * Math.cos(th), y2: 98 * Math.sin(th), stroke: 'var(--dv-muted)', 'stroke-width': a % 90 === 0 ? 1.6 : 0.8 });
+  }
+  for (const a of [0, 90, 180, 270]) { const th = (a - 90) * Math.PI / 180; const t = mk('text', { x: 72 * Math.cos(th), y: 72 * Math.sin(th) + 4, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--dv-muted)' }); t.textContent = a + '°'; }
+  const ctrlNeedle = mk('line', { x1: 0, y1: 0, x2: 0, y2: -70, stroke: 'var(--dv-series-7)', 'stroke-width': 2, 'stroke-dasharray': '3 3' });
+  const needle = mk('line', { x1: 0, y1: 0, x2: 0, y2: -80, stroke: 'var(--dv-series-1)', 'stroke-width': 4, 'stroke-linecap': 'round' });
+  mk('circle', { r: 7, fill: 'var(--dv-series-1)' });
+  const knob = mk('circle', { r: 9, cx: 0, cy: -100, fill: 'var(--dv-accent)', stroke: 'var(--dv-bg)', 'stroke-width': 2.5 });
+  const turnTxt = mk('text', { x: 0, y: 32, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--dv-muted)' });
+  const setRot = (el, a) => el.setAttribute('transform', `rotate(${a})`);
+
+  // --- the line this GUI state means (the exact one it sends)
+  function lineFor() {
+    const T = fmt(s.maxTq, 2);
+    if (s.mode === 'vel') return `d pos nan ${fmt(rev(s.vel))} ${T}`;
+    if (s.mode === 'tq') return `d pos nan 0 ${T} p0 d0 i0 f${fmt(s.tq, 2)}`;
+    let l = `d pos ${fmt(rev(target))} 0 ${T}`;
+    if (s.kp !== 1) l += ` p${fmt(s.kp, 2)}`;
+    if (s.kd !== 1) l += ` d${fmt(s.kd, 2)}`;
+    if (s.smooth) l += ` v${fmt(rev(s.vlim))} a${fmt(rev(s.alim))}`;
+    return l;
+  }
+  function commit(why) {
+    store.set('p1', s);
+    // Timeout and Fault are left only by a stop: the GUI clears them first, and says so
+    if ((board.mode === 11 || board.mode === 1)) send('d stop', { source: 'gui', why: 'clears Timeout/Fault first' });
+    if (s.live) startStream(lineFor, 'p1-' + gesture, 50, why);
+    else { stopStream(); send(lineFor(), { source: 'gui', why }); }
+  }
+  // --- mode controls
+  function renderMode() {
+    root.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === s.mode));
+    const mc = $('#modectl', root);
+    if (s.mode === 'pos') mc.innerHTML = `
+      <div class="ctl"><label>Stiffness ×</label><input type="range" id="kp" min="0" max="1" step="0.05"><output id="o-kp"></output><span class="key">p&lt;kp scale&gt; · 1 = servo.pid_position.kp (200)</span></div>
+      <div class="ctl"><label>Damping ×</label><input type="range" id="kd" min="0" max="1" step="0.05"><output id="o-kd"></output><span class="key">d&lt;kd scale&gt; · 1 = servo.pid_position.kd (4)</span></div>
+      <div class="ctl"><label><input type="checkbox" id="smooth"> Smooth move</label><span class="small muted">board plans a trapezoid: v&lt;limit&gt; a&lt;limit&gt;</span><span></span></div>
+      <div class="ctl"><label>Speed limit</label><input type="range" id="vlim" min="10" max="720" step="10"><output id="o-vlim"></output></div>
+      <div class="ctl"><label>Accel limit</label><input type="range" id="alim" min="90" max="7200" step="90"><output id="o-alim"></output></div>`;
+    else if (s.mode === 'vel') mc.innerHTML = `
+      <div class="ctl"><label>Velocity</label><input type="range" id="vel" min="-720" max="720" step="5"><output id="o-vel"></output><span class="key">d pos nan &lt;velocity&gt; … (position nan = track velocity)</span></div>
+      <div class="small muted">The dial shows where it is; dragging switches back to Position.</div>`;
+    else mc.innerHTML = `
+      <div class="ctl"><label>Torque</label><input type="range" id="tq" min="-2" max="2" step="0.05"><output id="o-tq"></output><span class="key">d pos nan 0 &lt;max&gt; p0 d0 i0 f&lt;torque&gt; (loop off, feedforward only; i0 matters: this board's ki is 16000)</span></div>
+      <div class="small muted">Free shaft: it spins up until friction balances it, and the position bounds derate the current past ±360°.</div>`;
+    bindRanges();
+  }
+  const units = { maxTq: v => v.toFixed(2) + ' N·m', kp: v => '×' + v.toFixed(2), kd: v => '×' + v.toFixed(2), vlim: v => v + ' °/s', alim: v => v + ' °/s²', vel: v => v + ' °/s', tq: v => v.toFixed(2) + ' N·m' };
+  function bindRanges() {
+    for (const k of Object.keys(units)) {
+      const el = root.querySelector('#' + k); if (!el) continue;
+      el.value = s[k]; root.querySelector('#o-' + k).textContent = units[k](+s[k]);
+      el.oninput = () => { s[k] = +el.value; root.querySelector('#o-' + k).textContent = units[k](s[k]); if (stream.active || k === 'vel' || k === 'tq') { if (!stream.active) gesture++; commit(''); } else store.set('p1', s); };
+    }
+    const sm = root.querySelector('#smooth'); if (sm) { sm.checked = s.smooth; sm.onchange = () => { s.smooth = sm.checked; store.set('p1', s); }; }
+  }
+  root.querySelectorAll('#mode button').forEach(b => b.onclick = () => { s.mode = b.dataset.m; gesture++; renderMode(); if (s.mode !== 'pos') commit('mode: ' + b.textContent); else store.set('p1', s); });
+  const live = $('#live', root);
+  const renderLive = () => live.setAttribute('aria-checked', s.live);
+  live.onclick = () => { s.live = !s.live; renderLive(); store.set('p1', s); if (!s.live) stopStream(); };
+  renderLive(); renderMode();
+
+  // --- dial drag: unwrap across 0°, clamp to the servopos bounds
+  function angleAt(e) { const r = dial.getBoundingClientRect(); const x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; return (Math.atan2(y, x) * 180 / Math.PI + 90 + 360) % 360; }
+  let prevA = 0;
+  dial.addEventListener('pointerdown', e => {
+    dragging = true; dial.classList.add('drag'); dial.setPointerCapture(e.pointerId); gesture++;
+    if (s.mode !== 'pos') { s.mode = 'pos'; renderMode(); }
+    if (![10].includes(board.mode)) target = deg(board.pos);
+    prevA = angleAt(e); moveTo(e);
+  });
+  function moveTo(e) {
+    const a = angleAt(e); let d = a - prevA; if (d > 180) d -= 360; if (d < -180) d += 360; prevA = a;
+    const [lo, hi] = board.boundsDeg;
+    // first touch jumps to where you grabbed (in the current turn)
+    if (Math.abs(d) < 1e-9 && e.type === 'pointerdown') { const base = Math.floor(target / 360) * 360; let cand = base + a; if (cand - target > 180) cand -= 360; if (target - cand > 180) cand += 360; target = lim(cand, lo, hi); }
+    else target = lim(target + d, lo, hi);
+    target = Math.round(target * 10) / 10;
+    if (s.live) commit('dial'); else renderDial();
+  }
+  dial.addEventListener('pointermove', e => { if (dragging) moveTo(e); });
+  const end = () => { if (!dragging) return; dragging = false; dial.classList.remove('drag'); if (!s.live) commit('dial (one line)'); };
+  dial.addEventListener('pointerup', end); dial.addEventListener('pointercancel', end);
+  dial.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); if (s.mode !== 'pos') { s.mode = 'pos'; renderMode(); }
+    if (board.mode !== 10) target = Math.round(deg(board.pos));
+    const step = (e.shiftKey ? 10 : 1) * (e.key === 'ArrowRight' ? 1 : -1);
+    const [lo, hi] = board.boundsDeg; target = lim(target + step, lo, hi); gesture++; commit(`key ${step > 0 ? '+' : ''}${step}°`);
+  });
+  $('#maxTq', root);
+  $('#go', root).onclick = () => { gesture++; commit('Send now'); };
+  $('#limp', root).onclick = () => { stopStream(); send('d stop', { source: 'gui', why: 'Let go' }); };
+  $('#hold', root).onclick = () => { s.mode = 'pos'; renderMode(); target = Math.round(deg(board.pos) * 10) / 10; gesture++; stopStream(); if (s.live) startStream(`d pos nan 0 ${fmt(s.maxTq, 2)}`, 'p1h' + gesture, 50, 'Hold here'); else send(`d pos nan 0 ${fmt(s.maxTq, 2)}`, { source: 'gui', why: 'Hold here' }); };
+
+  function renderDial() {
+    const p = deg(board.pos), c = board.st.cpos === null ? NaN : deg(board.st.cpos);
+    setRot(needle, p); setRot(knob, target);
+    if (Number.isFinite(c) && board.mode === 10) { ctrlNeedle.style.display = ''; setRot(ctrlNeedle, c); } else ctrlNeedle.style.display = 'none';
+    const turns = Math.trunc(p / 360);
+    turnTxt.textContent = turns ? (turns > 0 ? '+' : '') + turns + ' turn' : '';
+    $('#dread', root).innerHTML = `target <b>${target.toFixed(1)}°</b> · measured ${p.toFixed(1)}°`;
+    dial.setAttribute('aria-valuenow', target.toFixed(1));
+  }
+  const plot = $('#plot1', root);
+  return {
+    id: 1,
+    frame() { renderDial(); drawPlot(plot, { window: 5, torqueLane: true, maxTq: 3 }); },
+    onStop() {},
+  };
+}
+
+// =====================================================================================================================
+// Proposal 2 · Jog + saved positions
+// =====================================================================================================================
+function P2(root) {
+  const s = store.get('p2', { step: 10, speed: 90, accel: 720, maxTq: 2, hold: true, wps: [] });
+  root.innerHTML = `
+  <h4>Step size</h4>
+  <div class="seg" id="steps">${[0.1, 1, 10, 45, 90].map(v => `<button data-v="${v}">${v}°</button>`).join('')}</div>
+  <h4>Jog <span class="muted small" style="text-transform:none;letter-spacing:0">focus the pad: ← → step, Shift ×10, H hold, L let go</span></h4>
+  <div class="pad" id="pad" tabindex="0">
+    <button class="btn" data-j="-10">−10×</button><button class="btn" data-j="-1">−1×</button>
+    <button class="btn" id="jhold" title="d pos nan 0 max tnan">Hold</button>
+    <button class="btn" data-j="1">+1×</button><button class="btn" data-j="10">+10×</button>
+    <button class="btn" id="jzero" title="go to 0°">Go 0°</button>
+    <button class="btn" id="jlimp" title="d stop">Let go</button>
+  </div>
+  <div class="ruler" id="ruler" title="Click to go there (snaps to the step size)"><canvas id="rc" style="height:62px"></canvas></div>
+  <div class="small muted" id="jread"></div>
+  <div class="two">
+    <div>
+      <h4>Each move</h4>
+      <div class="ctl"><label>Speed</label><input type="range" id="speed" min="10" max="720" step="10"><output id="o-speed"></output><span class="key">v&lt;velocity limit rev/s&gt;</span></div>
+      <div class="ctl"><label>Accel</label><input type="range" id="accel" min="90" max="7200" step="90"><output id="o-accel"></output><span class="key">a&lt;accel limit rev/s²&gt;</span></div>
+      <div class="ctl"><label>Max torque</label><input type="range" id="maxTq" min="0" max="3" step="0.05"><output id="o-maxTq"></output></div>
+      <div style="margin:8px 0"><div class="small muted" style="margin-bottom:4px">After the move</div><div class="seg" id="after"><button data-h="1">Hold (tnan)</button><button data-h="0">Let go after 1 s (t…)</button></div></div>
+    </div>
+    <div>
+      <h4>Saved positions <span class="muted small" style="text-transform:none;letter-spacing:0">a script: each row is the line it sends</span></h4>
+      <ul class="wps" id="wps"></ul>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="save">Save here</button><button class="btn primary" id="play">Play in order</button><button class="btn" id="copy">Copy as script</button><button class="btn" id="clearw">Clear</button></div>
+    </div>
+  </div>`;
+  let target = deg(board.pos), playing = null;
+  const moveLine = (toDeg) => {
+    const dist = Math.abs(toDeg - deg(board.pos)), v = s.speed, a = s.accel;
+    // the move's own watchdog: long enough to finish (trapezoid time), plus a margin; or tnan to hold after
+    const tMove = dist / v + v / a + 1.0;
+    return `d pos ${fmt(rev(toDeg))} 0 ${fmt(s.maxTq, 2)} v${fmt(rev(v))} a${fmt(rev(a))} ${s.hold ? 'tnan' : 't' + fmt(tMove, 2)}`;
+  };
+  function go(toDeg, why) {
+    const [lo, hi] = board.boundsDeg; toDeg = lim(Math.round(toDeg * 10) / 10, lo, hi); target = toDeg;
+    if (board.mode === 11 || board.mode === 1) send('d stop', { source: 'gui', why: 'clears Timeout/Fault first' });
+    stopStream(); send(moveLine(toDeg), { source: 'gui', why });
+  }
+  function jog(mult) {
+    const base = board.mode === 10 && Number.isFinite(target) ? target : deg(board.pos);
+    go(base + s.step * mult, `jog ${mult > 0 ? '+' : '−'}${Math.abs(s.step * mult)}°`);
+  }
+  root.querySelectorAll('[data-j]').forEach(b => b.onclick = () => jog(+b.dataset.j));
+  $('#jhold', root).onclick = () => { target = deg(board.pos); stopStream(); send(`d pos nan 0 ${fmt(s.maxTq, 2)} tnan`, { source: 'gui', why: 'Hold' }); };
+  $('#jzero', root).onclick = () => go(0, 'Go 0°');
+  $('#jlimp', root).onclick = () => { playing = null; stopStream(); send('d stop', { source: 'gui', why: 'Let go' }); };
+  $('#pad', root).addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); jog((e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 10 : 1)); }
+    else if (e.key === 'h' || e.key === 'H') $('#jhold', root).click();
+    else if (e.key === 'l' || e.key === 'L') $('#jlimp', root).click();
+  });
+  const segSteps = () => root.querySelectorAll('#steps button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === s.step));
+  root.querySelectorAll('#steps button').forEach(b => b.onclick = () => { s.step = +b.dataset.v; segSteps(); store.set('p2', s); });
+  const segAfter = () => root.querySelectorAll('#after button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.h === '1') === s.hold));
+  root.querySelectorAll('#after button').forEach(b => b.onclick = () => { s.hold = b.dataset.h === '1'; segAfter(); store.set('p2', s); renderWps(); });
+  segSteps(); segAfter();
+  const units = { speed: v => v + ' °/s', accel: v => v + ' °/s²', maxTq: v => v.toFixed(2) + ' N·m' };
+  for (const k in units) { const el = $('#' + k, root); el.value = s[k]; $('#o-' + k, root).textContent = units[k](s[k]); el.oninput = () => { s[k] = +el.value; $('#o-' + k, root).textContent = units[k](s[k]); store.set('p2', s); renderWps(); }; }
+
+  // ruler: -360 … +360, bounds shaded, click to go
+  const rc = $('#rc', root), ruler = $('#ruler', root);
+  const span = [-380, 380];
+  const xOf = (dg, w) => 10 + (dg - span[0]) / (span[1] - span[0]) * (w - 20);
+  ruler.addEventListener('pointerdown', e => {
+    const r = ruler.getBoundingClientRect(); const dg = span[0] + (e.clientX - r.left - 10) / (r.width - 20) * (span[1] - span[0]);
+    go(Math.round(dg / s.step) * s.step, 'ruler click');
+  });
+  function drawRuler() {
+    const dpr = window.devicePixelRatio || 1, w = rc.clientWidth, h = rc.clientHeight; if (!w) return;
+    if (rc.width !== Math.round(w * dpr)) { rc.width = Math.round(w * dpr); rc.height = Math.round(h * dpr); }
+    const g = rc.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const [lo, hi] = board.boundsDeg;
+    g.fillStyle = 'rgba(180,68,47,.12)'; g.fillRect(xOf(span[0], w), 0, xOf(lo, w) - xOf(span[0], w), h); g.fillRect(xOf(hi, w), 0, xOf(span[1], w) - xOf(hi, w), h);
+    g.strokeStyle = themeColor('--dv-muted'); g.fillStyle = themeColor('--dv-muted'); g.font = '10px ' + themeColor('--dv-mono'); g.lineWidth = 1;
+    for (let a = -360; a <= 360; a += 30) { const x = xOf(a, w); const big = a % 90 === 0; g.beginPath(); g.moveTo(x, h - (big ? 16 : 9)); g.lineTo(x, h); g.stroke(); if (a % 180 === 0) g.fillText(a + '°', x - 12, h - 19); }
+    for (const wp of s.wps) { const x = xOf(wp, w); g.fillStyle = themeColor('--dv-series-4'); g.beginPath(); g.moveTo(x, 4); g.lineTo(x - 5, 12); g.lineTo(x + 5, 12); g.fill(); }
+    if (board.mode === 10 && Number.isFinite(target)) { const x = xOf(target, w); g.strokeStyle = themeColor('--dv-accent'); g.setLineDash([4, 3]); g.lineWidth = 2; g.beginPath(); g.moveTo(x, 2); g.lineTo(x, h); g.stroke(); g.setLineDash([]); }
+    const x = xOf(deg(board.pos), w); g.fillStyle = themeColor('--dv-series-1'); g.fillRect(x - 2, 6, 4, h - 8);
+  }
+
+  // saved positions
+  function renderWps() {
+    const ul = $('#wps', root);
+    if (!s.wps.length) { ul.innerHTML = '<li class="empty">Nothing saved. Jog somewhere, then Save here.</li>'; return; }
+    ul.innerHTML = s.wps.map((a, i) => `<li data-i="${i}" class="${playing && playing.i === i ? 'now' : ''}"><span class="ang">${a.toFixed(1)}°</span><code>${moveLine(a).replace(/ t[\d.]+$/, ' t…')}</code><button class="btn" data-go="${i}">Go</button><button class="x" data-del="${i}" title="Remove">✕</button></li>`).join('');
+    ul.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(s.wps[+b.dataset.go], `saved #${+b.dataset.go + 1}`));
+    ul.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { s.wps.splice(+b.dataset.del, 1); store.set('p2', s); renderWps(); });
+  }
+  $('#save', root).onclick = () => { s.wps.push(Math.round(deg(board.pos) * 10) / 10); store.set('p2', s); renderWps(); };
+  $('#clearw', root).onclick = () => { s.wps = []; store.set('p2', s); renderWps(); };
+  $('#copy', root).onclick = () => {
+    const txt = s.wps.map(a => moveLine(a)).join('\n');
+    try { navigator.clipboard.writeText(txt); } catch (e) {}
+    print('copied ' + s.wps.length + ' lines:\n' + txt, 'info');
+  };
+  $('#play', root).onclick = () => { if (!s.wps.length) return; playing = { i: 0, since: null }; go(s.wps[0], 'play #1'); renderWps(); };
+  renderWps();
+  return {
+    id: 2,
+    frame() {
+      drawRuler();
+      $('#jread', root).textContent = `measured ${deg(board.pos).toFixed(1)}° · target ${board.mode === 10 ? target.toFixed(1) + '°' : '—'} · step ${s.step}°`;
+      if (playing) {
+        // arrived: within 0.5° and nearly still, then a 0.3 s dwell, then the next row
+        const at = Math.abs(deg(board.pos) - s.wps[playing.i]) < 0.5 && Math.abs(deg(board.vel)) < 2;
+        if (board.mode !== 10 && board.mode !== 11) { playing = null; renderWps(); return; }
+        if (at && playing.since === null) playing.since = board.t;
+        if (playing.since !== null && board.t - playing.since > 0.3) {
+          playing.i++; playing.since = null;
+          if (playing.i >= s.wps.length) { print(`played ${s.wps.length} saved positions`, 'info'); playing = null; }
+          else go(s.wps[playing.i], `play #${playing.i + 1}`);
+          renderWps();
+        }
+      }
+    },
+    onStop() { playing = null; },
+  };
+}
+
+// =====================================================================================================================
+// Proposal 3 · Scope + signal generator
+// =====================================================================================================================
+function P3(root) {
+  const s = store.get('p3', { wave: 'step', amp: 45, offset: 0, hz: 1, maxTq: 2, win: 4 });
+  root.innerHTML = `
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <div class="seg" id="wave">${['step', 'square', 'sine', 'chirp'].map(w => `<button data-w="${w}">${w[0].toUpperCase() + w.slice(1)}</button>`).join('')}</div>
+    <button class="btn primary" id="run">Run</button>
+    <span class="small muted">streams <code>d pos &lt;p(t)&gt; &lt;v(t)&gt; max</code> at 100 Hz</span>
+    <span class="grow"></span>
+    <label class="small muted">Window <select id="win">${[2, 4, 8].map(v => `<option value="${v}">${v} s</option>`).join('')}</select></label>
+  </div>
+  <canvas class="plot" id="scope" style="height:270px;margin-top:8px"></canvas>
+  ${LEGEND}<span><i style="background:var(--dv-series-2)"></i>torque</span><span><i style="background:var(--dv-limit)"></i>4 A current limit</span></div>
+  <div class="metrics" id="metrics"></div>
+  <div class="two">
+    <div>
+      <h4>Signal</h4>
+      <div class="ctl"><label>Amplitude</label><input type="range" id="amp" min="1" max="180" step="1"><output id="o-amp"></output></div>
+      <div class="ctl"><label>Offset</label><input type="range" id="offset" min="-180" max="180" step="5"><output id="o-offset"></output></div>
+      <div class="ctl"><label>Frequency</label><input type="range" id="hz" min="0.2" max="8" step="0.1"><output id="o-hz"></output></div>
+      <div class="ctl"><label>Max torque</label><input type="range" id="maxTq" min="0" max="3" step="0.05"><output id="o-maxTq"></output></div>
+    </div>
+    <div>
+      <h4>Position loop gains <span class="muted small" style="text-transform:none;letter-spacing:0">conf set, RAM only</span></h4>
+      <div class="ctl"><label>kp</label><input type="range" id="kp" min="0" max="600" step="5"><output id="o-kp"></output><span class="key">servo.pid_position.kp  N·m/rev</span></div>
+      <div class="ctl"><label>kd</label><input type="range" id="kd" min="0" max="12" step="0.1"><output id="o-kd"></output><span class="key">servo.pid_position.kd  N·m/(rev/s)</span></div>
+      <div class="ctl"><label>ki</label><input type="range" id="ki" min="0" max="40000" step="500"><output id="o-ki"></output><span class="key">servo.pid_position.ki</span></div>
+      <div style="display:flex;gap:8px"><button class="btn" id="gflash" title="conf load: RAM back to flash">Back to flash (conf load)</button></div>
+    </div>
+  </div>`;
+  let running = false, t0 = 0, stepMark = null, metrics = null;
+  const units = { amp: v => v + '°', offset: v => v + '°', hz: v => (+v).toFixed(1) + ' Hz', maxTq: v => (+v).toFixed(2) + ' N·m' };
+  for (const k in units) { const el = $('#' + k, root); el.value = s[k]; $('#o-' + k, root).textContent = units[k](s[k]); el.oninput = () => { s[k] = +el.value; $('#o-' + k, root).textContent = units[k](s[k]); store.set('p3', s); if (running && s.wave === 'step') restart(); }; }
+  const gains = { kp: 'servo.pid_position.kp', kd: 'servo.pid_position.kd', ki: 'servo.pid_position.ki' };
+  let gTimer = null;
+  function syncGains() { for (const k in gains) { $('#' + k, root).value = board.ram[gains[k]]; $('#o-' + k, root).textContent = fmt(board.ram[gains[k]], 2); } }
+  for (const k in gains) {
+    const el = $('#' + k, root);
+    el.oninput = () => { $('#o-' + k, root).textContent = el.value; clearTimeout(gTimer); gTimer = setTimeout(() => send(`conf set ${gains[k]} ${el.value}`, { source: 'gui', why: 'gain' }), 120); };
+  }
+  syncGains();
+  board.on(ev => { if (ev.type === 'conf' && root.isConnected && $('#kp', root)) syncGains(); });
+  $('#gflash', root).onclick = () => send('conf load', { source: 'gui', why: 'gains back to flash' });
+  const segWave = () => root.querySelectorAll('#wave button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === s.wave));
+  root.querySelectorAll('#wave button').forEach(b => b.onclick = () => { s.wave = b.dataset.w; segWave(); store.set('p3', s); if (running) restart(); });
+  segWave();
+  const win = $('#win', root); win.value = s.win; win.onchange = () => { s.win = +win.value; store.set('p3', s); };
+
+  // the setpoint at time t (degrees, deg/s)
+  function setpoint(t) {
+    const A = s.amp, o = s.offset;
+    if (s.wave === 'step') return [o + (t >= 0.3 ? A : 0), 0];
+    if (s.wave === 'square') return [o + (Math.floor(t * s.hz * 2) % 2 ? -A / 2 : A / 2), 0];
+    if (s.wave === 'sine') return [o + A * Math.sin(TAU * s.hz * t), A * TAU * s.hz * Math.cos(TAU * s.hz * t)];
+    const f0 = 0.2, f1 = s.hz * 2, T = 10, k = (f1 - f0) / T, tt = t % T, ph = TAU * (f0 * tt + k * tt * tt / 2), f = f0 + k * tt;
+    return [o + A * Math.sin(ph), A * TAU * f * Math.cos(ph)];
+  }
+  const lineAt = () => { const [p, v] = setpoint(board.t - t0); return `d pos ${fmt(rev(p))} ${fmt(rev(v))} ${fmt(s.maxTq, 2)}`; };
+  function restart() {
+    if (board.mode === 11 || board.mode === 1) send('d stop', { source: 'gui', why: 'clears Timeout/Fault first' });
+    t0 = board.t; metrics = null;
+    stepMark = s.wave === 'step' ? { t: t0 + 0.3, from: s.offset, to: s.offset + s.amp } : null;
+    running = true; $('#run', root).textContent = 'Pause'; $('#run', root).classList.remove('primary');
+    startStream(lineAt, 'p3-' + t0, 100, s.wave + ' stream, 100 Hz');
+  }
+  function pause(holdHere = true) {
+    running = false; stopStream(); $('#run', root).textContent = 'Run'; $('#run', root).classList.add('primary');
+  }
+  $('#run', root).onclick = () => running ? pause() : restart();
+
+  function computeMetrics() {
+    if (!stepMark || board.t < stepMark.t + 1.2) return;
+    const pts = samples.filter(p => p.t >= stepMark.t && p.t <= stepMark.t + 1.2);
+    if (pts.length < 10) return;
+    const a = stepMark.from, b = stepMark.to, d = b - a; if (Math.abs(d) < 0.5) return;
+    const frac = p => (p.pos - a) / d;
+    const t10 = pts.find(p => frac(p) >= 0.1), t90 = pts.find(p => frac(p) >= 0.9);
+    const peak = Math.max(...pts.map(frac));
+    let settle = null; for (let i = pts.length - 1; i >= 0; i--) if (Math.abs(frac(pts[i]) - 1) > 0.02) { settle = i + 1 < pts.length ? pts[i + 1].t - stepMark.t : null; break; }
+    if (settle === null && Math.abs(frac(pts[0]) - 1) <= 0.02) settle = 0;
+    const atLimit = pts.filter(p => Math.abs(p.tq) >= board.maxOutputTorque * 0.98 || Math.abs(p.tq) >= s.maxTq * 0.98).length / pts.length;
+    metrics = { rise: t10 && t90 ? (t90.t - t10.t) * 1000 : NaN, over: Math.max(0, (peak - 1) * 100), settle: settle === null ? NaN : settle * 1000,
+      err: pts[pts.length - 1].pos - b, sat: atLimit * 100 };
+    stepMark = null;
+  }
+  function renderMetrics() {
+    const m = metrics, v = (x, u, d = 0) => Number.isFinite(x) ? x.toFixed(d) + u : '—';
+    $('#metrics', root).innerHTML = [['Rise 10–90 %', m ? v(m.rise, ' ms') : '—'], ['Overshoot', m ? v(m.over, ' %', 1) : '—'], ['Settles to 2 %', m ? v(m.settle, ' ms') : '—'],
+      ['Final error', m ? v(m.err, '°', 2) : '—'], ['Torque at limit', m ? v(m.sat, ' % of time') : '—']]
+      .map(([l, x]) => `<div class="metric"><div class="l">${l}</div><div class="v">${x}</div></div>`).join('');
+  }
+  renderMetrics();
+  const scope = $('#scope', root);
+  return {
+    id: 3,
+    frame() { drawPlot(scope, { window: s.win, torqueLane: true, maxTq: 3 }); if (stepMark) { computeMetrics(); if (metrics) renderMetrics(); } },
+    onStop() { if (running) pause(); },
+    wave(args) {
+      if (args[0] === 'stop') { pause(); print('wave stopped (the last d pos stays latched until the watchdog)', 'info'); return; }
+      if (!['step', 'square', 'sine', 'chirp'].includes(args[0])) { print('usage: wave step|square|sine|chirp <amp deg> <Hz> · wave stop', 'err'); return; }
+      s.wave = args[0]; if (args[1]) s.amp = lim(strtof(args[1]), 1, 180); if (args[2]) s.hz = lim(strtof(args[2]), 0.2, 8);
+      store.set('p3', s); segWave(); for (const k in units) { $('#' + k, root).value = s[k]; $('#o-' + k, root).textContent = units[k](s[k]); }
+      print(`local macro → streams d pos at 100 Hz (${s.wave}, ${s.amp}°, ${s.hz} Hz)`, 'info');
+      restart();
+    },
+  };
+}
+
+// =====================================================================================================================
+// switching proposals, the sash, the theme, the loop
+// =====================================================================================================================
+const PROPS = { 1: P1, 2: P2, 3: P3 };
+let active = { id: 0 };
+function choose(id) {
+  id = +id || 1; stopStream();
+  document.querySelectorAll('.pick').forEach(b => b.setAttribute('aria-selected', +b.dataset.p === id));
+  $('#c-prop').value = String(id);
+  store.set('proposal', id);
+  active = PROPS[id]($('#gui'));
+  const w = store.get('gui-w-' + id, null);
+  $('#split').style.setProperty('--gui-w', w ? w + '%' : '58%');
+  renderHint();
+}
+document.querySelectorAll('.pick').forEach(b => b.addEventListener('click', () => choose(b.dataset.p)));
+$('#c-prop').addEventListener('change', e => choose(e.target.value));
+
+// the GUI | console boundary: drag to resize, remembered per proposal, double-click resets
+(() => {
+  const sash = $('#sash'), split = $('#split');
+  let drag = false;
+  sash.addEventListener('pointerdown', e => { drag = true; sash.setPointerCapture(e.pointerId); document.body.classList.add('resizing'); });
+  sash.addEventListener('pointermove', e => {
+    if (!drag) return; const r = split.getBoundingClientRect();
+    const pct = lim((e.clientX - r.left) / r.width * 100, 30, 78);
+    split.style.setProperty('--gui-w', pct + '%'); store.set('gui-w-' + active.id, Math.round(pct * 10) / 10);
+  });
+  const end = () => { drag = false; document.body.classList.remove('resizing'); };
+  sash.addEventListener('pointerup', end); sash.addEventListener('pointercancel', end);
+  sash.addEventListener('dblclick', () => { split.style.setProperty('--gui-w', '58%'); try { localStorage.removeItem('cmdpage.moteus.gui-w-' + active.id); } catch (e) {} });
+  sash.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const cur = parseFloat(split.style.getPropertyValue('--gui-w')) || 58;
+    const pct = lim(cur + (e.key === 'ArrowRight' ? 2 : -2), 30, 78); split.style.setProperty('--gui-w', pct + '%'); store.set('gui-w-' + active.id, pct);
+  });
+})();
+
+// theme: Auto follows the OS; Light/Dark pin it (data-theme, as RobotDx's host pin)
+(() => {
+  const sel = $('#c-theme'); let t = 'auto'; try { t = localStorage.getItem('cmdpage.moteus.theme') || 'auto'; } catch (e) {}
+  sel.value = t;
+  sel.addEventListener('change', () => {
+    const v = sel.value;
+    if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+    try { v === 'auto' ? localStorage.removeItem('cmdpage.moteus.theme') : localStorage.setItem('cmdpage.moteus.theme', v); } catch (e) {}
+  });
+})();
+
+$('#load').addEventListener('change', e => { board.load = e.target.value; });
+
+let lastNow = performance.now(), sampleAcc = 0;
+function loop(now) {
+  const dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now;   // a slow frame still runs real time, up to 0.1 s
+  // advance in 5 ms slices so the plot gets a sample per slice
+  let left = dt;
+  while (left > 1e-6) {
+    const sl = Math.min(0.005, left); pumpStream(); board.advance(sl); left -= sl;
+    samples.push({ t: board.t, target: board.mode === 10 ? lastTarget : NaN, ctrl: board.st.cpos === null ? NaN : deg(board.st.cpos), pos: deg(board.pos), tq: board.st.torque, mode: board.mode });
+  }
+  if (samples.length > SAMPLE_MAX) samples.splice(0, samples.length - SAMPLE_MAX);
+  updateStrip();
+  active.frame && active.frame();
+  requestAnimationFrame(loop);
+}
+
+print('Mock moteus on CAN 11 (in-page fake of the firmware twin). Type help, or use the GUI on the left: every GUI action prints the line it sent, tagged GUI.', 'info');
+choose(store.get('proposal', 1));
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

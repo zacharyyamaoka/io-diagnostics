@@ -1,0 +1,1012 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RealSense Command Page</title>
+<style>
+/* Tokens: RobotDx's shell runs on data-ui's --dv-* tokens (io_diagnostics/web/dx/dx.css over vendor/data-ui/data-ui.css);
+   these are data-ui's own light / dark fallbacks, copied so the mock looks like the app. */
+:root {
+  color-scheme: light;
+  --dv-bg: #ffffff; --dv-fg: #18181b; --dv-muted: #71717a; --dv-subtle: #f4f4f5; --dv-border: #e4e4e7; --dv-rule: #ececef;
+  --dv-hover: #f4f4f5; --dv-accent: #2563eb; --dv-on-accent: #ffffff; --dv-warn: #b45309; --dv-limit: #b4442f;
+  --dv-good: #2f8a55; --dv-radius: 6px;
+  --dv-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --dv-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --dv-series-1: #2a78d6; --dv-series-2: #eb6834; --dv-series-3: #1baf7a;
+  --term-bg: #fafafa; --term-fg: #27272a; --term-cmd: #18181b; --term-gui: #2563eb; --term-ok: #2f8a55; --term-err: #b4442f; --term-dim: #8a8a93;
+  --frame-bg: #0f0f12;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --dv-bg: #111113; --dv-fg: #ececef; --dv-muted: #9a9aa3; --dv-subtle: #1c1c20; --dv-border: #2c2c31; --dv-rule: #222226;
+    --dv-hover: #1d1d22; --dv-accent: #7aa7f2; --dv-on-accent: #0b1220; --dv-warn: #f0a070; --dv-limit: #e0705c; --dv-good: #4cc38a;
+    --dv-series-1: #3987e5; --dv-series-2: #d95926; --dv-series-3: #199e70;
+    --term-bg: #0c0c0e; --term-fg: #d4d4d8; --term-cmd: #f4f4f5; --term-gui: #7aa7f2; --term-ok: #4cc38a; --term-err: #f2736b; --term-dim: #71717a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --dv-bg: #111113; --dv-fg: #ececef; --dv-muted: #9a9aa3; --dv-subtle: #1c1c20; --dv-border: #2c2c31; --dv-rule: #222226;
+  --dv-hover: #1d1d22; --dv-accent: #7aa7f2; --dv-on-accent: #0b1220; --dv-warn: #f0a070; --dv-limit: #e0705c; --dv-good: #4cc38a;
+  --dv-series-1: #3987e5; --dv-series-2: #d95926; --dv-series-3: #199e70;
+  --term-bg: #0c0c0e; --term-fg: #d4d4d8; --term-cmd: #f4f4f5; --term-gui: #7aa7f2; --term-ok: #4cc38a; --term-err: #f2736b; --term-dim: #71717a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--dv-bg); color: var(--dv-fg); font: 14px/1.45 var(--dv-font); display: flex; flex-direction: column; overflow-y: auto; }
+header.top, .ent-tabs, .devbar { flex: none; }
+button, input, select { font: inherit; color: inherit; }
+code, .mono { font-family: var(--dv-mono); font-size: 12px; }
+.muted { color: var(--dv-muted); }
+
+/* ---- header ------------------------------------------------------------------------------ */
+header.top { padding: 14px 20px 10px; border-bottom: 1px solid var(--dv-border); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px 24px; }
+header.top h1 { margin: 0 0 4px; font-size: 18px; grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+header.top h1 .crumb { font-weight: 400; color: var(--dv-muted); font-size: 13px; }
+.verdict { margin: 0; }
+.verdict b { color: var(--dv-fg); }
+.note { margin: 6px 0 0; color: var(--dv-muted); font-size: 13px; }
+.prior { border: 1px solid var(--dv-border); border-radius: var(--dv-radius); padding: 8px 12px; font-size: 12.5px; background: var(--dv-subtle); align-self: start; }
+.prior h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--dv-muted); }
+.prior p { margin: 2px 0; }
+.themebtn { margin-left: auto; border: 1px solid var(--dv-border); background: var(--dv-bg); border-radius: var(--dv-radius); padding: 2px 10px; font-size: 12px; cursor: pointer; font-weight: 400; }
+
+/* ---- entity tabs (RobotDx's) + proposal switcher ----------------------------------------- */
+.ent-tabs { display: flex; gap: 2px; padding: 0 20px; border-bottom: 1px solid var(--dv-border); align-items: flex-end; flex-wrap: wrap; }
+.ent-tabs span { padding: 8px 12px 7px; font-size: 13px; color: var(--dv-muted); border-bottom: 2px solid transparent; }
+.ent-tabs span.on { color: var(--dv-fg); border-bottom-color: var(--dv-accent); font-weight: 600; }
+.ent-tabs .ghost { opacity: .55; }
+.devbar { display: flex; gap: 14px; align-items: center; padding: 8px 20px; border-bottom: 1px solid var(--dv-border); flex-wrap: wrap; font-size: 13px; }
+.propsw { display: inline-flex; border: 1px solid var(--dv-border); border-radius: var(--dv-radius); padding: 2px; background: var(--dv-subtle); }
+.propsw button { border: 0; background: transparent; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.propsw button.on { background: var(--dv-bg); box-shadow: 0 0 0 1px var(--dv-border); font-weight: 600; }
+.tradeoff { color: var(--dv-muted); font-size: 12.5px; flex: 1 1 320px; min-width: 0; }
+.status { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--dv-muted); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dv-muted); display: inline-block; }
+.dot.on { background: var(--dv-good); }
+.dot.busy { background: var(--dv-warn); }
+select.small, .btn { border: 1px solid var(--dv-border); background: var(--dv-bg); border-radius: var(--dv-radius); padding: 3px 9px; font-size: 12.5px; cursor: pointer; }
+.btn:hover { background: var(--dv-hover); }
+.btn.primary { background: var(--dv-accent); color: var(--dv-on-accent); border-color: var(--dv-accent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.on { box-shadow: inset 0 0 0 1px var(--dv-accent); color: var(--dv-accent); }
+
+/* ---- a proposal: work area over a terminal, every boundary a sash ------------------------- */
+.prop { display: none; flex: 1 0 600px; min-height: 600px; grid-template-rows: minmax(0, 1fr) 7px var(--term-h, 230px); }
+.prop.on { display: grid; }
+.work { display: grid; min-height: 0; min-width: 0; }
+.work.rail-left { grid-template-columns: var(--side-w, 300px) 7px minmax(0, 1fr); }
+.work.rail-right { grid-template-columns: minmax(0, 1fr) 7px var(--side-w, 320px); }
+.pane { min-width: 0; min-height: 0; overflow: auto; }
+.side { background: var(--dv-subtle); padding: 10px 12px; }
+.mainpane { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.sash { position: relative; background: transparent; touch-action: none; outline: none; }
+.sash::before { content: ""; position: absolute; background: var(--dv-border); }
+.sash.x { cursor: col-resize; } .sash.x::before { top: 0; bottom: 0; left: 3px; width: 1px; }
+.sash.y { cursor: row-resize; } .sash.y::before { left: 0; right: 0; top: 3px; height: 1px; }
+.sash:hover::before, .sash.drag::before { background: var(--dv-accent); }
+.sash.x:hover::before, .sash.x.drag::before { left: 2px; width: 3px; }
+.sash.y:hover::before, .sash.y.drag::before { top: 2px; height: 3px; }
+body.resizing { user-select: none; }
+
+/* ---- controls ------------------------------------------------------------------------------ */
+.group { margin: 0 0 12px; }
+.group h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--dv-muted); display: flex; justify-content: space-between; gap: 8px; }
+.ctl { display: grid; grid-template-columns: minmax(0, 1fr) 74px; gap: 2px 8px; padding: 5px 0; border-bottom: 1px solid var(--dv-rule); align-items: center; }
+.ctl label { font-size: 12.5px; min-width: 0; }
+.ctl label code { color: var(--dv-muted); font-size: 10.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctl input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--dv-accent); margin: 0; }
+.ctl input[type=number], .ctl select { width: 74px; border: 1px solid var(--dv-border); background: var(--dv-bg); border-radius: 4px; padding: 1px 4px; font-size: 12px; font-family: var(--dv-mono); }
+.ctl .rng { grid-column: 1 / -1; font-size: 10.5px; color: var(--dv-muted); font-family: var(--dv-mono); }
+.ctl.dim label, .ctl.dim input { opacity: .55; }
+.switch { justify-self: end; width: 34px; height: 18px; border-radius: 9px; border: 1px solid var(--dv-border); background: var(--dv-bg); position: relative; cursor: pointer; padding: 0; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--dv-muted); transition: left .12s; }
+.switch.on { background: var(--dv-accent); border-color: var(--dv-accent); }
+.switch.on::after { left: 18px; background: var(--dv-on-accent); }
+.toolrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.viewonly { font-size: 11px; color: var(--dv-muted); }
+
+/* ---- frames ------------------------------------------------------------------------------- */
+.frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.frame { position: relative; background: var(--frame-bg); border-radius: var(--dv-radius); overflow: hidden; aspect-ratio: 4 / 3; }
+.frame canvas { width: 100%; height: 100%; display: block; }
+.frame .cap { position: absolute; left: 6px; top: 6px; font-size: 11.5px; color: #f4f4f5; background: rgba(0,0,0,.6); border-radius: 3px; padding: 0 5px; font-family: var(--dv-mono); pointer-events: none; }
+.frame .off { position: absolute; inset: 0; display: grid; place-items: center; color: #a1a1aa; font-size: 13px; text-align: center; padding: 20px; }
+.frame .hover:not(:empty) { position: absolute; right: 6px; bottom: 6px; font-size: 11.5px; color: #f4f4f5; background: rgba(0,0,0,.6); border-radius: 3px; padding: 0 5px; font-family: var(--dv-mono); pointer-events: none; }
+.strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; min-height: 30px; }
+.strip .snap { flex: none; width: 150px; font-size: 11px; color: var(--dv-muted); font-family: var(--dv-mono); }
+.strip .snap img { width: 150px; height: 56px; object-fit: cover; border-radius: 4px; display: block; background: var(--frame-bg); }
+.bigwrap { flex: 1 1 auto; min-height: 220px; container-type: size; display: grid; place-items: center; }
+.big { position: relative; background: var(--frame-bg); border-radius: var(--dv-radius); overflow: hidden; width: min(100cqw, 133.33cqh); aspect-ratio: 4 / 3; cursor: crosshair; touch-action: none; }
+.big canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ---- cards / tables ------------------------------------------------------------------------ */
+.card { background: var(--dv-bg); border: 1px solid var(--dv-border); border-radius: var(--dv-radius); padding: 8px 10px; margin-bottom: 10px; font-size: 12.5px; }
+.card h4 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--dv-muted); }
+.readout { font-family: var(--dv-mono); font-size: 13px; }
+.readout .z { font-size: 20px; font-weight: 600; font-family: var(--dv-font); }
+table.t { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.t th { text-align: left; font-weight: 500; color: var(--dv-muted); font-size: 11px; padding: 2px 4px; border-bottom: 1px solid var(--dv-border); }
+table.t td { padding: 3px 4px; border-bottom: 1px solid var(--dv-rule); font-family: var(--dv-mono); font-size: 11.5px; white-space: nowrap; }
+.sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cell { border: 1px solid var(--dv-border); border-radius: var(--dv-radius); overflow: hidden; font-size: 11px; background: var(--dv-bg); }
+.cell img { width: 100%; display: block; aspect-ratio: 4/3; object-fit: cover; background: var(--frame-bg); }
+.cell .lab { padding: 4px 6px; font-family: var(--dv-mono); }
+.cell.best { border-color: var(--dv-good); box-shadow: 0 0 0 1px var(--dv-good); }
+.cell.refused { border-color: var(--dv-limit); }
+.cell.refused .lab b { color: var(--dv-limit); }
+.cell .refusedbox { aspect-ratio: 4/3; display: grid; place-items: center; color: var(--dv-limit); font-size: 11px; padding: 8px; text-align: center; background: var(--dv-subtle); }
+.chartwrap { border: 1px solid var(--dv-border); border-radius: var(--dv-radius); padding: 6px; background: var(--dv-bg); }
+.chartwrap canvas { width: 100%; height: 170px; display: block; }
+.minilive { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.minilive .frame { aspect-ratio: 4/3; }
+.fld { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: 12.5px; margin-bottom: 8px; }
+.fld input, .fld select { border: 1px solid var(--dv-border); background: var(--dv-bg); border-radius: 4px; padding: 2px 6px; font-size: 12.5px; min-width: 0; width: 100%; }
+
+/* ---- terminal ------------------------------------------------------------------------------ */
+.term { display: flex; flex-direction: column; min-height: 0; background: var(--term-bg); color: var(--term-fg); font: 12.5px/1.5 var(--dv-mono); }
+.term-head { flex: none; display: flex; gap: 10px; align-items: center; padding: 4px 12px; font: 12px var(--dv-font); color: var(--dv-muted); border-bottom: 1px solid var(--dv-rule); }
+.term-head b { color: var(--dv-fg); font-weight: 600; }
+.term-out { flex: 1; overflow: auto; padding: 6px 12px; white-space: pre-wrap; word-break: break-word; }
+.term-out .cmd { color: var(--term-cmd); }
+.term-out .cmd .pr { color: var(--term-dim); }
+.term-out .gui { color: var(--term-gui); }
+.term-out .gui .src { color: var(--term-dim); font-size: 10.5px; border: 1px solid var(--term-dim); border-radius: 3px; padding: 0 3px; margin-right: 6px; }
+.term-out .ok { color: var(--term-ok); }
+.term-out .err { color: var(--term-err); }
+.term-out .dim { color: var(--term-dim); }
+.term-hints { flex: none; min-height: 22px; padding: 2px 12px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--dv-rule); font-size: 11.5px; color: var(--term-dim); }
+.term-hints .chip { border: 1px solid var(--dv-border); border-radius: 3px; padding: 0 5px; cursor: pointer; color: var(--term-fg); background: var(--dv-bg); }
+.term-hints .chip.sel { border-color: var(--dv-accent); }
+.term-in { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 12px 6px; }
+.term-in .pr { color: var(--term-dim); white-space: nowrap; }
+.term-in input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--term-cmd); }
+
+@media (max-width: 760px) {
+  header.top { grid-template-columns: 1fr; padding: 12px 16px; }
+  .devbar, .ent-tabs { padding-left: 16px; padding-right: 16px; }
+  .work.rail-left, .work.rail-right { grid-template-columns: 1fr; grid-template-rows: auto auto; }
+  .work .sash.x { display: none; }
+  .prop { flex: none; min-height: 0; grid-template-rows: auto 7px 260px; }
+  .pane { overflow: visible; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Command tab: three proposals <span class="crumb">RobotDx › Intel RealSense D435 / D405 › Command</span>
+    <button class="themebtn" id="themeBtn" title="Light / dark (remembered)">Theme: auto</button></h1>
+  <div>
+    <p class="verdict"><b>Recommend B, Probe the frame.</b> What you do to a depth camera at the bench is: start it, look, click on something to read its distance, and turn the laser up or down. B does that in one click, and the lines it echoes are the driver's own Python calls, so they paste straight into a script. A's sliders duplicate the Config tab. C's sweeps answer "which setting is best?", which fits better as a Utilities action. Take A's start / stop / snapshot / reset toolbar into B.</p>
+    <p class="note"><b>Next to it:</b> <i>State</i> (read only) shows the live RGB + depth tiles, what the device actually holds (<code>read_back()</code>, so the exposure the auto loop chose), frame rate, USB link, temperatures. <i>Config</i> (read + edit) is realsense-viewer's option panel: every row of the option table grouped by sensor, with range, step, default, and a "measured / not checked" mark. Edits go through <code>conf_set</code>, so a refusal shows inline. Command owns actions and live nudges. The device bar below sets which camera the mock is (D435 or D405). All three proposals drive the same fake device, so a setting changed in one shows in the others.</p>
+  </div>
+  <div class="prior">
+    <h3>Prior art</h3>
+    <p><b>realsense-viewer</b>: per-sensor stream toggles and option sliders next to live 2D views, with the depth under the cursor shown in the corner. A copies that layout, B the cursor depth.</p>
+    <p><b>rs-enumerate-devices -o / librealsense <code>rs.option</code></b>: the option table as text. A's <code>set</code> / <code>get</code> / <code>options</code> use these exact names, the same ones the driver's <code>conf_set</code> takes.</p>
+    <p><b>realsense-ros <code>ros2 param set</code></b> (and tview's typed lines): C uses its syntax, including rclcpp's strict int / float / bool typing, so a line that works here works on the robot.</p>
+  </div>
+</header>
+
+<nav class="ent-tabs" aria-label="Entity tabs (mock)">
+  <span class="ghost">Overview</span><span class="ghost">State</span><span class="ghost">Config</span><span class="ghost">Log</span><span class="ghost">Utilities</span><span class="on">Command</span>
+</nav>
+
+<div class="devbar">
+  <div class="propsw" id="propsw" role="tablist">
+    <button data-p="a" role="tab">A · Viewer console</button>
+    <button data-p="b" role="tab">B · Probe the frame</button>
+    <button data-p="c" role="tab">C · Sweep &amp; compare</button>
+  </div>
+  <span class="tradeoff" id="tradeoff"></span>
+  <span class="status"><span class="dot" id="stDot"></span><span id="stText">stopped</span></span>
+  <label class="status">camera <select class="small" id="modelSel"><option>D435</option><option>D405</option></select></label>
+</div>
+
+<!-- ============================ A · Viewer console ============================ -->
+<section class="prop" id="prop-a" data-key="a">
+  <div class="work rail-left" id="a-work">
+    <div class="pane side" id="a-rail"></div>
+    <div class="sash x" data-target="a-work" data-var="--side-w" data-def="300" data-min="220" data-max="560"></div>
+    <div class="pane mainpane">
+      <div class="toolrow">
+        <button class="btn primary" id="a-start">Start</button>
+        <button class="btn" id="a-snap">Snapshot</button>
+        <button class="btn" id="a-reset">Hardware reset</button>
+        <span style="flex:1"></span>
+        <button class="btn on" id="a-showrgb">RGB</button><button class="btn on" id="a-showdepth">Depth</button>
+        <span class="viewonly">(view only, sends nothing)</span>
+      </div>
+      <div class="frames">
+        <div class="frame" id="a-f-rgb"><canvas width="320" height="240"></canvas><div class="cap">Color 640×480</div><div class="hover"></div><div class="off">stream stopped<br>press Start or type <code>start</code></div></div>
+        <div class="frame" id="a-f-depth"><canvas width="320" height="240"></canvas><div class="cap">Depth (aligned to color)</div><div class="hover"></div><div class="off">stream stopped</div></div>
+      </div>
+      <div class="group"><h4><span>Snapshots</span><span class="muted" style="text-transform:none;letter-spacing:0">capture(): kept in the page</span></h4><div class="strip" id="a-strip"><span class="muted" style="font-size:12px">none yet</span></div></div>
+    </div>
+  </div>
+  <div class="sash y" data-target="prop-a" data-var="--term-h" data-def="230" data-min="110" data-max="600" data-invert="1"></div>
+  <div class="term" id="a-term"></div>
+</section>
+
+<!-- ============================ B · Probe the frame ============================ -->
+<section class="prop" id="prop-b" data-key="b">
+  <div class="work rail-right" id="b-work">
+    <div class="pane mainpane">
+      <div class="toolrow">
+        <button class="btn primary" id="b-start">Start</button>
+        <button class="btn" id="b-freeze">Freeze</button>
+        <button class="btn" id="b-reset">Hardware reset</button>
+        <span style="flex:1"></span>
+        <span class="propsw" id="b-view"><button data-v="depth" class="on">Depth</button><button data-v="rgb">RGB</button><button data-v="blend">Blend</button></span>
+        <span class="viewonly">click = point · drag = region</span>
+      </div>
+      <div class="bigwrap"><div class="big" id="b-big"><canvas id="b-cv" width="320" height="240"></canvas><canvas id="b-ov" width="640" height="480"></canvas>
+        <div class="off" id="b-off" style="position:absolute;inset:0;display:grid;place-items:center;color:#a1a1aa;font-size:13px">stream stopped: press Start or type <code>cam.start()</code></div></div></div>
+    </div>
+    <div class="sash x" data-target="b-work" data-var="--side-w" data-def="330" data-min="240" data-max="600" data-invert="1"></div>
+    <div class="pane side">
+      <div class="card"><h4>Last point</h4><div class="readout" id="b-read"><span class="muted">Click the frame.</span></div></div>
+      <div class="card"><h4>Region</h4><div class="readout" id="b-roi"><span class="muted">Drag a box on the frame.</span></div></div>
+      <div class="card"><h4>Pinned points <span style="text-transform:none;letter-spacing:0;font-weight:400">(last 6)</span></h4><table class="t" id="b-pins"><thead><tr><th>#</th><th>u,v px</th><th>Z mm</th><th>X, Y mm</th><th>ray °</th></tr></thead><tbody></tbody></table></div>
+      <div class="group" id="b-knobs"></div>
+    </div>
+  </div>
+  <div class="sash y" data-target="prop-b" data-var="--term-h" data-def="230" data-min="110" data-max="600" data-invert="1"></div>
+  <div class="term" id="b-term"></div>
+</section>
+
+<!-- ============================ C · Sweep & compare ============================ -->
+<section class="prop" id="prop-c" data-key="c">
+  <div class="work rail-left" id="c-work">
+    <div class="pane side">
+      <div class="minilive">
+        <div class="frame" id="c-f-rgb"><canvas width="320" height="240"></canvas><div class="cap">color</div><div class="off">stopped</div></div>
+        <div class="frame" id="c-f-depth"><canvas width="320" height="240"></canvas><div class="cap">depth</div><div class="off">stopped</div></div>
+      </div>
+      <div class="toolrow" style="margin-bottom:10px"><button class="btn primary" id="c-start">Start</button><button class="btn" id="c-reset">Hardware reset</button></div>
+      <div class="group"><h4>Sweep one parameter</h4>
+        <div class="fld"><span>param</span><select id="c-param"></select></div>
+        <div class="fld"><span>from</span><input id="c-from" type="number"></div>
+        <div class="fld"><span>to</span><input id="c-to" type="number"></div>
+        <div class="fld"><span>step</span><input id="c-step" type="number"></div>
+        <div class="toolrow"><button class="btn primary" id="c-run">Run sweep</button><span class="muted" style="font-size:11.5px">≤ 12 steps, then the old value is put back</span></div>
+      </div>
+      <div class="group"><h4>A / B</h4>
+        <div class="fld"><span>param</span><select id="c-abparam"></select></div>
+        <div class="fld"><span>A</span><input id="c-a"></div>
+        <div class="fld"><span>B</span><input id="c-b"></div>
+        <div class="toolrow"><button class="btn" id="c-abrun">Run A / B</button></div>
+      </div>
+    </div>
+    <div class="sash x" data-target="c-work" data-var="--side-w" data-def="300" data-min="230" data-max="560"></div>
+    <div class="pane mainpane">
+      <div class="toolrow"><b id="c-title">No run yet</b><span style="flex:1"></span><button class="btn" id="c-best" disabled>Use best</button></div>
+      <div class="chartwrap"><canvas id="c-chart" width="800" height="170"></canvas></div>
+      <div class="sheet" id="c-sheet"></div>
+    </div>
+  </div>
+  <div class="sash y" data-target="prop-c" data-var="--term-h" data-def="230" data-min="110" data-max="600" data-invert="1"></div>
+  <div class="term" id="c-term"></div>
+</section>
+
+<script>
+'use strict';
+/* =====================================================================================================================
+   1. The option table and write rule: a port of driver_realsense options.py + firmware_twin.step (2026-12-10).
+      Out of range is REFUSED (never clamped), steps SNAP host-side, read-only and missing options are refused, a bare
+      name must be unique, laser_power re-enables the emitter, a redundant colour AE=0 write resets exposure to 166, and
+      every get / set is refused while the sensor is not streaming.
+   ===================================================================================================================== */
+const ROW = (sensor, name, min, max, step, def, extra = {}) => ({ sensor, name, min, max, step, def, ro: false, verified: false, note: '', ...extra });
+const B = (sensor, name, def, extra = {}) => ROW(sensor, name, 0, 1, 1, def, extra);
+const V = { verified: true };
+const TABLES = {
+  D435: { sensors: { color: 'color', depth: 'depth' }, mount: 0.64, fx: 615, baseline: 0.0499, minZ: 0.28, rows: [
+    B('color', 'enable_auto_exposure', 1, V), ROW('color', 'exposure', 1, 10000, 1, 166, { ...V, note: '~100 µs units' }),
+    ROW('color', 'gain', 0, 128, 1, 64, V), B('color', 'enable_auto_white_balance', 1, V),
+    ROW('color', 'white_balance', 2800, 6500, 10, 4600, { ...V, note: 'K, step 10' }), ROW('color', 'brightness', -64, 64, 1, 0, V),
+    ROW('color', 'contrast', 0, 100, 1, 50, V), ROW('color', 'gamma', 100, 500, 1, 300, V), ROW('color', 'saturation', 0, 100, 1, 64, V),
+    ROW('color', 'sharpness', 0, 100, 1, 50, V), ROW('color', 'hue', -180, 180, 1, 0, V), B('color', 'backlight_compensation', 0),
+    ROW('color', 'power_line_frequency', 0, 3, 1, 3), B('color', 'auto_exposure_priority', 0), B('color', 'global_time_enabled', 1),
+    ROW('color', 'frames_queue_size', 0, 32, 1, 16),
+    B('depth', 'enable_auto_exposure', 1, V), ROW('depth', 'exposure', 1, 165000, 1, 8500, { ...V, note: 'µs' }),
+    ROW('depth', 'gain', 16, 248, 1, 16, V), ROW('depth', 'laser_power', 0, 360, 30, 150, { ...V, note: 'mW, step 30; re-enables the emitter' }),
+    ROW('depth', 'emitter_enabled', 0, 2, 1, 1, { note: '0 off, 1 on, 2 auto (2 not read from a device)' }),
+    ROW('depth', 'visual_preset', 0, 5, 1, 0), ROW('depth', 'depth_units', 0.000001, 0.01, 0.000001, 0.001),
+    B('depth', 'error_polling_enabled', 1), B('depth', 'global_time_enabled', 1), B('depth', 'output_trigger_enabled', 0),
+    B('depth', 'hdr_enabled', 0), B('depth', 'emitter_on_off', 0), B('depth', 'emitter_always_on', 0),
+    ROW('depth', 'inter_cam_sync_mode', 0, 260, 1, 0), ROW('depth', 'auto_exposure_limit', 1, 165000, 1, 165000),
+    ROW('depth', 'auto_gain_limit', 16, 248, 1, 248), ROW('depth', 'frames_queue_size', 0, 32, 1, 16),
+    ROW('depth', 'asic_temperature', -40, 125, 0, 35, { ro: true }), ROW('depth', 'projector_temperature', -40, 125, 0, 33, { ro: true }),
+  ] },
+  D405: { sensors: { color: 'stereo', depth: 'stereo', stereo: 'stereo' }, mount: 0.29, fx: 337, baseline: 0.018, minZ: 0.07, rows: [
+    B('stereo', 'enable_auto_exposure', 1), ROW('stereo', 'exposure', 1, 165000, 1, 1200, { note: 'µs; one exposure for colour AND depth' }),
+    ROW('stereo', 'gain', 16, 248, 1, 16), B('stereo', 'enable_auto_white_balance', 1), ROW('stereo', 'white_balance', 2800, 6500, 10, 4600),
+    ROW('stereo', 'brightness', -64, 64, 1, 0), ROW('stereo', 'contrast', 0, 100, 1, 50), ROW('stereo', 'gamma', 100, 500, 1, 300),
+    ROW('stereo', 'saturation', 0, 100, 1, 64), ROW('stereo', 'sharpness', 0, 100, 1, 50), ROW('stereo', 'hue', -180, 180, 1, 0),
+    B('stereo', 'backlight_compensation', 0), ROW('stereo', 'power_line_frequency', 0, 3, 1, 3), ROW('stereo', 'visual_preset', 0, 5, 1, 0),
+    ROW('stereo', 'depth_units', 0.000001, 0.01, 0.000001, 0.0001), B('stereo', 'error_polling_enabled', 1), B('stereo', 'global_time_enabled', 1),
+    B('stereo', 'output_trigger_enabled', 0), B('stereo', 'hdr_enabled', 0), ROW('stereo', 'auto_exposure_limit', 1, 165000, 1, 165000),
+    ROW('stereo', 'auto_gain_limit', 16, 248, 1, 248), ROW('stereo', 'frames_queue_size', 0, 32, 1, 16),
+    ROW('stereo', 'asic_temperature', -40, 125, 0, 35, { ro: true }),
+  ] },
+};
+const PRESETS = ['Custom', 'Default', 'Hand', 'High Accuracy', 'High Density', 'Medium Density'];
+const fmt = (x) => { if (!isFinite(x)) return String(x); const r = Math.round(x * 1e6) / 1e6; return String(r); };
+const pyList = (a) => '[' + a.map((s) => `'${s}'`).join(', ') + ']';
+
+class Fault { constructor(code, msg) { this.code = code; this.msg = msg; } }
+const PY_ERR = { OptionOutOfRange: 'OptionOutOfRangeError', OptionReadOnly: 'OptionReadOnlyError', OptionNotSupported: 'OptionNotSupportedError', OptionAmbiguous: 'OptionAmbiguousError', NotStreaming: 'SensorNotStartedError' };
+
+function resolve(model, option) {
+  const t = TABLES[model];
+  if (option.includes('.')) {
+    const i = option.indexOf('.'); const sensor = option.slice(0, i), name = option.slice(i + 1);
+    const physical = t.sensors[sensor] || sensor;
+    if (!Object.values(t.sensors).includes(physical)) throw new Fault('OptionNotSupported', `${model} has no sensor '${sensor}'; sensors: ${pyList(Object.keys(t.sensors).sort())}`);
+    const row = t.rows.find((r) => r.sensor === physical && r.name === name);
+    if (!row) throw new Fault('OptionNotSupported', `${model} ${sensor} sensor has no option '${name}'`);
+    return row;
+  }
+  const m = t.rows.filter((r) => r.name === option);
+  if (!m.length) throw new Fault('OptionNotSupported', `${model} has no option '${option}'`);
+  if (m.length > 1) throw new Fault('OptionAmbiguous', `'${option}' is on more than one ${model} sensor: name one of ${pyList(m.map((r) => r.sensor + '.' + r.name).sort())}`);
+  return m[0];
+}
+function quantizeChecked(name, value, row) {
+  const n = typeof value === 'number' ? value : (String(value).trim() === '' ? NaN : Number(value));
+  if (Number.isNaN(n) && !/^nan$/i.test(String(value).trim())) throw new Fault('OptionOutOfRange', `${name}: '${value}' is not a number`);
+  if (!isFinite(n)) throw new Fault('OptionOutOfRange', `${name}: ${n} is not finite`);
+  if (n < row.min || n > row.max) throw new Fault('OptionOutOfRange', `${name}: ${fmt(n)} is outside [${fmt(row.min)}, ${fmt(row.max)}]`);
+  let q = n;
+  if (row.step > 0) { q = row.min + Math.round((n - row.min) / row.step) * row.step; q = Math.min(Math.max(q, row.min), row.max); q = Math.round(q * 1e9) / 1e9; }
+  return q;
+}
+const keyOf = (r) => r.sensor + '.' + r.name;
+
+/* =====================================================================================================================
+   2. The fake camera: state + commands (start, stop, hardware_reset, conf_get, conf_set, capture), an auto-exposure loop
+      per sensor (the twin's isp.auto_exposure_step: target 0.18 linear luma, gain 0.6 per frame, capped at the frame
+      interval) and a frame clock (15 fps in the page, labelled 30 like the default stream).
+   ===================================================================================================================== */
+const cam = {
+  model: 'D435', values: {}, streaming: false, resetting: false, frameNo: 0, aeColor: 166, aeDepth: 1, frame: null, listeners: new Set(),
+  table() { return TABLES[this.model]; },
+  defaults() { const v = {}; for (const r of this.table().rows) v[keyOf(r)] = r.def; return v; },
+  setModel(m) { this.model = m; this.values = this.defaults(); this.streaming = false; this.frame = null; this.aeColor = m === 'D405' ? 1200 : 166; this.aeDepth = 1; buildScene(); this.emit('model'); },
+  emit(why) { for (const f of this.listeners) { try { f(why); } catch (e) { console.error(e); } } },
+  start() { if (this.resetting) return { fault: new Fault('NotStreaming', 'device is re-enumerating after hardware_reset (0.25 s)') }; this.streaming = true; this.frameNo = 0; this.emit('start'); return { ok: true }; },
+  stop() { this.streaming = false; this.emit('stop'); return { ok: true }; },
+  hardwareReset() {
+    this.values = this.defaults(); this.streaming = false; this.resetting = true; this.aeColor = this.model === 'D405' ? 1200 : 166; this.aeDepth = 1;
+    this.emit('reset'); setTimeout(() => { this.resetting = false; this.emit('reset-done'); }, 250); return { ok: true };
+  },
+  get(option) {
+    if (!this.streaming) return { fault: new Fault('NotStreaming', 'sensor is not streaming; call start(config)') };
+    try { const row = resolve(this.model, option); return { ok: true, value: this.values[keyOf(row)], row }; } catch (f) { return { fault: f }; }
+  },
+  set(option, value) {
+    if (!this.streaming) return { fault: new Fault('NotStreaming', 'sensor is not streaming; call start(config)') };
+    try {
+      const row = resolve(this.model, option);
+      if (row.ro) throw new Fault('OptionReadOnly', `${this.model} ${keyOf(row)} is read-only`);
+      const held = quantizeChecked(keyOf(row), value, row);
+      const before = this.values[keyOf(row)]; const coupled = [];
+      this.values[keyOf(row)] = held;
+      if (this.model === 'D435') {
+        if (keyOf(row) === 'depth.laser_power' && this.values['depth.emitter_enabled'] !== 1) { coupled.push(`depth.emitter_enabled ${fmt(this.values['depth.emitter_enabled'])} → 1`); this.values['depth.emitter_enabled'] = 1; }
+        if (keyOf(row) === 'color.enable_auto_exposure' && before === 0 && held === 0 && this.values['color.exposure'] !== 166) { coupled.push(`color.exposure ${fmt(this.values['color.exposure'])} → 166`); this.values['color.exposure'] = 166; }
+      }
+      const ce = this.colorKey('enable_auto_exposure'), cx = this.colorKey('exposure');
+      if (this.values[ce] === 0) this.aeColor = this.values[cx];
+      this.emit('set');
+      const asked = typeof value === 'number' ? value : Number(value);
+      return { ok: true, value: held, row, snapped: Math.abs(asked - held) > 1e-9 ? asked : null, coupled };
+    } catch (f) { if (f instanceof Fault) return { fault: f }; throw f; }
+  },
+  capture() { if (!this.streaming || !this.frame) return { fault: new Fault('NotStreaming', 'sensor is not streaming; call start(config)') }; return { ok: true, frame: this.frame }; },
+  colorKey(n) { return (this.model === 'D405' ? 'stereo.' : 'color.') + n; },
+  depthKey(n) { return (this.model === 'D405' ? 'stereo.' : 'depth.') + n; },
+  has(k) { return k in this.values; },
+};
+
+/* =====================================================================================================================
+   3. The page's drawing: a sort-belt scene seen from above, as per-pixel layers (true depth, colour albedo, near-IR
+      albedo, texture), and per frame the colour exposure / gain / white balance and the stereo match (ambient texture +
+      projector dots vs a preset threshold, IR saturation, stereo shadow, the twin's z² noise law and dropout).
+      This is a stand-in for the twin's robot_models render: illustrative, not measured.
+   ===================================================================================================================== */
+const W = 320, H = 240, N = W * H;
+const scene = { z: new Float32Array(N), alb: new Float32Array(N * 3), ir: new Float32Array(N), tex: new Float32Array(N), shadow: new Uint8Array(N), dots: new Float32Array(N) };
+const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+const GAUSS = (() => { const g = new Float32Array(1 << 16); for (let i = 0; i < g.length; i += 2) { const u = Math.max(1e-9, Math.random()), v = Math.random(); const r = Math.sqrt(-2 * Math.log(u)); g[i] = r * Math.cos(2 * Math.PI * v); g[i + 1] = r * Math.sin(2 * Math.PI * v); } return g; })();
+const RAND = (() => { const g = new Float32Array(1 << 16); for (let i = 0; i < g.length; i++) g[i] = Math.random(); return g; })();
+const BELT_ROI = [0.44, 0.62, 0.52, 0.92];  // an empty stretch of belt: the flat patch the noise metric reads
+const TRAY_ROI = [0.57, 0.68, 0.83, 0.84];
+function buildScene() {
+  const m = TABLES[cam.model].mount, fx320 = TABLES[cam.model].fx / 2, Bl = TABLES[cam.model].baseline;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, u = x / W, v = y / H, n = hash(x, y), n2 = hash(x >> 2, y >> 2);
+    let z = m, r = 0.16, g = 0.165, b = 0.17, ir = 0.3, tex = 0.03 + 0.02 * n;
+    if (u < 0.06 || u > 0.94) { z = m * 0.94; r = g = b = 0.5 + 0.1 * n2; ir = 0.5; tex = 0.25 + 0.2 * n2; }
+    if (u > 0.18 && u < 0.40 && v > 0.22 && v < 0.58) {                             // cardboard box, printed
+      z = m * 0.8125; const ink = Math.sin(x * 0.55) * Math.sin(y * 0.8) > 0.55 || (y % 34 < 5 && x % 40 < 28);
+      r = ink ? 0.08 : 0.52; g = ink ? 0.07 : 0.38; b = ink ? 0.06 : 0.22; ir = 0.55; tex = 0.7 + 0.3 * n;
+    }
+    const bx = (u - 0.62) / 0.07, by = (v - 0.40) / 0.17;                             // white bottle, lying down
+    if (bx * bx + by * by < 1) { const d = Math.sqrt(Math.max(0, 1 - bx * bx)); z = m * (0.93 - 0.06 * d); r = 0.82; g = 0.85; b = 0.9; ir = 0.92; tex = 0.05 + 0.03 * n; }
+    if (u > 0.55 && u < 0.85 && v > 0.66 && v < 0.86) { z = m * 0.945; r = g = b = 0.035 + 0.01 * n; ir = 0.04; tex = 0.05; } // black tray
+    const px = (u - 0.30) / 0.075, py = (v - 0.78) / 0.1;                             // crumpled paper
+    if (px * px + py * py < 1 + 0.25 * Math.sin(Math.atan2(py, px) * 5)) { z = m * (0.93 - 0.02 * n2); r = 0.86; g = 0.86; b = 0.84; ir = 0.85; tex = 0.45 + 0.4 * n2; }
+    scene.z[i] = z; scene.alb[i * 3] = r; scene.alb[i * 3 + 1] = g; scene.alb[i * 3 + 2] = b; scene.ir[i] = ir; scene.tex[i] = tex;
+    scene.dots[i] = hash(x * 7 + 3, y * 13 + 5) > 0.82 ? 1 : 0.15;
+  }
+  scene.shadow.fill(0);
+  for (let y = 0; y < H; y++) for (let x = 1; x < W; x++) {                         // stereo shadow left of every step up
+    const zl = scene.z[y * W + x - 1], zr = scene.z[y * W + x];
+    if (zr < zl - 0.005) { const k = Math.round(fx320 * Bl * (1 / zr - 1 / zl)); for (let j = 1; j <= k && x - j >= 0; j++) scene.shadow[y * W + x - j] = 1; }
+  }
+}
+const SRGB = (() => { const t = new Uint8ClampedArray(1025); for (let i = 0; i <= 1024; i++) { const l = i / 1024; t[i] = 255 * (l <= 0.0031308 ? 12.92 * l : 1.055 * Math.pow(l, 1 / 2.4) - 0.055); } return t; })();
+function turbo(t) { t = Math.min(1, Math.max(0, t));
+  const r = 0.1357 + t * (4.5974 - t * (42.3277 - t * (130.5887 - t * (150.5666 - t * 58.1375))));
+  const g = 0.0914 + t * (2.1856 + t * (4.8052 - t * (14.0195 - t * (4.2109 + t * 2.7747))));
+  const b = 0.1067 + t * (12.5925 - t * (60.1097 - t * (109.0745 - t * (88.5066 - t * 26.8183))));
+  return [255 * Math.min(1, Math.max(0, r)), 255 * Math.min(1, Math.max(0, g)), 255 * Math.min(1, Math.max(0, b))]; }
+const TURBO = (() => { const t = []; for (let i = 0; i < 256; i++) t.push(turbo(i / 255)); return t; })();
+
+function renderFrame() {
+  const T = cam.table(), m = T.mount, val = cam.values, d405 = cam.model === 'D405';
+  const expRef = d405 ? 1200 : 166, gainRef = d405 ? 16 : 64;
+  const cAE = val[cam.colorKey('enable_auto_exposure')] >= 1, cExp = cAE ? cam.aeColor : val[cam.colorKey('exposure')], cGain = val[cam.colorKey('gain')];
+  const Fc = (cExp / expRef) * (cGain / gainRef);
+  const awb = val[cam.colorKey('enable_auto_white_balance')] >= 1, wb = awb ? 4600 : val[cam.colorKey('white_balance')];
+  const tr = Math.pow(wb / 4600, 0.7), tb = Math.pow(4600 / wb, 0.7);
+  const dAE = val[cam.depthKey('enable_auto_exposure')] >= 1;
+  const Fd = d405 ? Fc * 0.9 : (dAE ? cam.aeDepth : (val['depth.exposure'] / 8500) * (val['depth.gain'] / 16));
+  const lp = d405 ? 0 : val['depth.laser_power'], laserOn = !d405 && val['depth.emitter_enabled'] >= 1 && lp > 0, assist = laserOn ? lp / 150 : 0;
+  const preset = val[cam.depthKey('visual_preset')] | 0;
+  const thrK = [1, 1, 0.9, 2.2, 0.5, 0.75][preset] || 1, noiseK = [1, 1, 1.1, 0.7, 1.6, 1.2][preset] || 1;
+  const sub = laserOn ? 0.08 / Math.sqrt(assist) : 0.16;                               // the twin's subpixel law
+  const dropout = laserOn ? 0.004 + (0.12 - 0.004) * Math.max(0, 1 - assist) : 0.12;  // the twin's dropout law
+  const rgb = new ImageData(W, H), px = rgb.data, depth = new Uint16Array(N);
+  let lumSum = 0, irSum = 0, clipped = 0, valid = 0;
+  const go = (Math.random() * 60000) | 0, ro = (Math.random() * 60000) | 0, ro2 = (Math.random() * 60000) | 0;
+  for (let i = 0; i < N; i++) {
+    const z = scene.z[i], shot = 1 + 0.03 * GAUSS[(go + i) & 65535];
+    let r = scene.alb[i * 3] * Fc * tr * shot, g = scene.alb[i * 3 + 1] * Fc * shot, b = scene.alb[i * 3 + 2] * Fc * tb * shot;
+    lumSum += Math.min(1, 0.2126 * r + 0.7152 * g + 0.0722 * b);
+    if (r >= 1 || g >= 1 || b >= 1) clipped++;
+    px[i * 4] = SRGB[Math.min(1024, (r * 1024) | 0)]; px[i * 4 + 1] = SRGB[Math.min(1024, (g * 1024) | 0)]; px[i * 4 + 2] = SRGB[Math.min(1024, (b * 1024) | 0)]; px[i * 4 + 3] = 255;
+    const near = (m / z) * (m / z), laserTex = laserOn ? 0.4 * assist * near * scene.dots[i] * 2.2 : 0;
+    const irLevel = scene.ir[i] * Fd * (0.6 + (laserOn ? 0.9 * assist * near : 0));
+    irSum += Math.min(2, irLevel);
+    const signal = (scene.tex[i] * 0.6 + laserTex) * Math.min(1, irLevel / 0.3);
+    const thr = 0.08 * thrK * (0.6 + 0.8 * RAND[(ro + i) & 65535]);
+    const ok = !scene.shadow[i] && irLevel < 1.5 && signal > thr && RAND[(ro2 + i * 7) & 65535] > dropout && z >= T.minZ;
+    if (ok) { const sig = z * z * sub / (T.fx * T.baseline) * noiseK / Math.sqrt(Math.min(4, Math.max(1, signal / thr)));
+      depth[i] = Math.max(1, Math.round((z + sig * GAUSS[(ro + i * 3) & 65535]) * 1000)); valid++; }
+  }
+  const meanLum = lumSum / N, meanIr = irSum / N;
+  const step = (cur, meas, target, gain, lo, hi) => Math.min(hi, Math.max(lo, cur * Math.pow(target / Math.max(meas, 1e-5), gain)));
+  if (cAE) cam.aeColor = step(cExp, meanLum, 0.18, 0.6, 1, d405 ? 33333 : 333);       // capped at the 30 fps frame budget
+  if (dAE && !d405) cam.aeDepth = step(cam.aeDepth, meanIr, 0.45, 0.4, 0.02, 20);
+  cam.frameNo++;
+  return { n: cam.frameNo, t: performance.now(), model: cam.model, rgb, depth, meanLum, clippedPct: 100 * clipped / N, fillPct: 100 * valid / N,
+    exposure: cExp, gain: cGain, auto: cAE, laser: laserOn ? lp : 0, preset, mount: m };
+}
+function regionStats(f, r) {   // r = [u0, v0, u1, v1] in 0..1
+  const x0 = Math.floor(r[0] * W), y0 = Math.floor(r[1] * H), x1 = Math.ceil(r[2] * W), y1 = Math.ceil(r[3] * H);
+  let n = 0, s = 0, s2 = 0, tot = 0, mn = 1e9, mx = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { tot++; const d = f.depth[y * W + x]; if (!d) continue; n++; s += d; s2 += d * d; mn = Math.min(mn, d); mx = Math.max(mx, d); }
+  const mean = n ? s / n : 0; return { n, tot, fill: tot ? 100 * n / tot : 0, mean, std: n > 1 ? Math.sqrt(Math.max(0, s2 / n - mean * mean)) : 0, min: n ? mn : 0, max: mx };
+}
+function metrics(f) { const belt = regionStats(f, BELT_ROI), tray = regionStats(f, TRAY_ROI);
+  return { luma: Math.round(100 * Math.pow(f.meanLum, 1 / 2.2)), clipped: f.clippedPct, fill: f.fillPct, noise: belt.n >= 20 ? belt.std : null, trayFill: tray.fill }; }
+
+/* drawing helpers */
+const depthCache = new WeakMap();
+function depthImage(f) {
+  if (depthCache.has(f)) return depthCache.get(f);
+  const img = new ImageData(W, H), p = img.data, lo = f.mount * 0.74 * 1000, hi = f.mount * 1.12 * 1000;
+  for (let i = 0; i < N; i++) { const d = f.depth[i]; if (!d) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 0; } else { const c = TURBO[Math.max(0, Math.min(255, ((d - lo) / (hi - lo) * 255) | 0))]; p[i * 4] = c[0]; p[i * 4 + 1] = c[1]; p[i * 4 + 2] = c[2]; } p[i * 4 + 3] = 255; }
+  depthCache.set(f, img); return img;
+}
+function drawTo(canvas, f, kind) {
+  const ctx = canvas.getContext('2d');
+  if (kind === 'blend') { ctx.putImageData(f.rgb, 0, 0); const tmp = drawTo.tmp || (drawTo.tmp = Object.assign(document.createElement('canvas'), { width: W, height: H }));
+    tmp.getContext('2d').putImageData(depthImage(f), 0, 0); ctx.globalAlpha = 0.5; ctx.drawImage(tmp, 0, 0); ctx.globalAlpha = 1; return; }
+  ctx.putImageData(kind === 'rgb' ? f.rgb : depthImage(f), 0, 0);
+}
+function thumb(f, kind, w = 160) { const c = Object.assign(document.createElement('canvas'), { width: W, height: H }); drawTo(c, f, kind);
+  const t = Object.assign(document.createElement('canvas'), { width: w, height: w * 3 / 4 }); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); return t.toDataURL('image/jpeg', 0.8); }
+// a pixel on the 640x480 colour stream -> the 3D point (aligned depth, nominal colour intrinsics) and the ray's angles
+function deproject(f, u, v) {
+  const T = TABLES[f.model], fx = T.fx, cx = 320, cy = 240;
+  const x = Math.min(W - 1, Math.max(0, Math.floor(u / 2))), y = Math.min(H - 1, Math.max(0, Math.floor(v / 2)));
+  const d = f.depth[y * W + x]; const ax = Math.atan((u - cx) / fx) * 180 / Math.PI, ay = Math.atan((v - cy) / fx) * 180 / Math.PI;
+  return { u, v, z: d, x: d ? (u - cx) / fx * d : 0, y: d ? (v - cy) / fx * d : 0, ax, ay };
+}
+const rayText = (p) => `${Math.abs(p.ax).toFixed(1)}° ${p.ax >= 0 ? 'right' : 'left'}, ${Math.abs(p.ay).toFixed(1)}° ${p.ay >= 0 ? 'down' : 'up'}`;
+
+/* =====================================================================================================================
+   4. The terminal: history (↑ ↓, kept per proposal), completion hints (Tab takes the first / common prefix, click a
+      chip), the reply printed under each line. GUI actions call term.run(line, 'gui'): the line is printed with a
+      "gui" tag, so the GUI teaches the syntax.
+   ===================================================================================================================== */
+function makeTerm(root, { title, prompt, intro, run, complete }) {
+  root.innerHTML = `<div class="term-head"><b>Terminal</b><span>${title}</span><span style="flex:1"></span><span>↑↓ history · Tab complete · Esc clear</span></div>
+    <div class="term-out"></div><div class="term-hints"></div><div class="term-in"><span class="pr"></span><input spellcheck="false" autocomplete="off" aria-label="command"></div>`;
+  const out = root.querySelector('.term-out'), hints = root.querySelector('.term-hints'), input = root.querySelector('input');
+  root.querySelector('.term-in .pr').textContent = prompt;
+  const hkey = 'rs-cmd-hist-' + root.id; let hist = []; try { hist = JSON.parse(localStorage.getItem(hkey) || '[]'); } catch (e) { hist = []; }
+  let hi = hist.length, cands = [];
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function print(text, cls = '') { const d = document.createElement('div'); d.className = cls; d.innerHTML = esc(text); out.appendChild(d); out.scrollTop = out.scrollHeight; }
+  function printHtml(html, cls = '') { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; out.appendChild(d); out.scrollTop = out.scrollHeight; }
+  async function exec(line, src = 'typed') {
+    line = line.trim(); if (!line) return;
+    if (src === 'gui') printHtml(`<span class="src">gui</span>${esc(line)}`, 'gui'); else printHtml(`<span class="pr">${esc(prompt)} </span>${esc(line)}`, 'cmd');
+    if (hist[hist.length - 1] !== line) { hist.push(line); hist = hist.slice(-200); try { localStorage.setItem(hkey, JSON.stringify(hist)); } catch (e) { /* storage off */ } }
+    hi = hist.length;
+    // WHY not always await: a sync reply must print under its own line before the next GUI action prints its line
+    let res; try { res = run(line, src); if (res && typeof res.then === 'function') res = await res; } catch (e) { res = [[String(e && e.message || e), 'err']]; console.error(e); }
+    for (const r of res || []) print(r[0], r[1] || '');
+    updateHints();
+  }
+  function updateHints() {
+    const c = complete(input.value) || { items: [], note: '' }; cands = c.items.slice(0, 10);
+    hints.innerHTML = ''; if (c.note) { const s = document.createElement('span'); s.textContent = c.note; hints.appendChild(s); }
+    cands.forEach((it, k) => { const s = document.createElement('span'); s.className = 'chip' + (k === 0 ? ' sel' : ''); s.textContent = it.label; s.title = it.insert;
+      s.onmousedown = (e) => { e.preventDefault(); input.value = it.insert; updateHints(); input.focus(); }; hints.appendChild(s); });
+  }
+  input.addEventListener('input', updateHints);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { const v = input.value; input.value = ''; exec(v); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { if (hi > 0) { hi--; input.value = hist[hi]; updateHints(); } e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { if (hi < hist.length) { hi++; input.value = hist[hi] || ''; updateHints(); } e.preventDefault(); }
+    else if (e.key === 'Tab') { e.preventDefault(); if (!cands.length) return;
+      const ins = cands.map((c) => c.insert); let p = ins[0]; for (const s of ins) { while (!s.startsWith(p)) p = p.slice(0, -1); }
+      input.value = p.length > input.value.length ? p : ins[0]; updateHints(); }
+    else if (e.key === 'Escape') { input.value = ''; updateHints(); }
+  });
+  root.addEventListener('mousedown', (e) => { if (e.target === out || out.contains(e.target)) { if (!window.getSelection().toString()) setTimeout(() => input.focus(), 0); } });
+  for (const l of intro) print(l, 'dim');
+  updateHints();
+  return { exec, print, input, updateHints };
+}
+const faultLine = (f) => [`✗ ${f.code}: ${f.msg}`, 'err'];
+const optionNames = () => { const out = []; const T = cam.table(); const logical = cam.model === 'D405' ? ['stereo'] : ['color', 'depth'];
+  for (const r of T.rows) for (const l of logical) if (T.sensors[l] === r.sensor) out.push(l + '.' + r.name); return out; };
+const rangeNote = (opt) => { try { const r = resolve(cam.model, opt); return `${keyOf(r)}  [${fmt(r.min)} … ${fmt(r.max)}] step ${fmt(r.step)} · default ${fmt(r.def)}${r.ro ? ' · read-only' : ''}${r.note ? ' · ' + r.note : ''}${r.verified ? ' · measured' : ' · not checked on a device'}`; } catch (f) { return ''; } };
+
+/* =====================================================================================================================
+   5. Sashes: every split is draggable; the size is remembered per proposal; double-click resets.
+   ===================================================================================================================== */
+function initSash(s) {
+  const target = document.getElementById(s.dataset.target), v = s.dataset.var, def = +s.dataset.def, min = +s.dataset.min, max = +s.dataset.max, inv = s.dataset.invert === '1';
+  const axis = s.classList.contains('x') ? 'x' : 'y', key = 'rs-cmd-sash-' + s.dataset.target + v;
+  const apply = (px) => target.style.setProperty(v, Math.round(Math.min(max, Math.max(min, px))) + 'px');
+  try { const saved = +localStorage.getItem(key); if (saved) apply(saved); } catch (e) { /* storage off */ }
+  s.tabIndex = 0; s.title = 'Drag to resize · double-click resets';
+  s.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); s.setPointerCapture(e.pointerId); s.classList.add('drag'); document.body.classList.add('resizing');
+    const start = axis === 'x' ? e.clientX : e.clientY, cur = parseFloat(getComputedStyle(target).getPropertyValue(v)) || def;
+    const move = (ev) => { const d = (axis === 'x' ? ev.clientX : ev.clientY) - start; apply(cur + (inv ? -d : d)); };
+    const up = () => { s.classList.remove('drag'); document.body.classList.remove('resizing'); s.removeEventListener('pointermove', move); s.removeEventListener('pointerup', up);
+      try { localStorage.setItem(key, String(parseFloat(target.style.getPropertyValue(v)))); } catch (e) { /* storage off */ } };
+    s.addEventListener('pointermove', move); s.addEventListener('pointerup', up);
+  });
+  s.addEventListener('dblclick', () => { target.style.removeProperty(v); try { localStorage.removeItem(key); } catch (e) { /* storage off */ } });
+}
+document.querySelectorAll('.sash').forEach(initSash);
+
+/* =====================================================================================================================
+   6a. Proposal A · Viewer console: realsense-viewer's option rail + two live views + snapshots. Terminal: short verbs
+       over librealsense rs.option names (the driver's conf_set names), tview-style.
+   ===================================================================================================================== */
+const PLAIN = { enable_auto_exposure: 'Auto exposure', exposure: 'Exposure', gain: 'Gain', enable_auto_white_balance: 'Auto white balance', white_balance: 'White balance',
+  laser_power: 'Laser power', emitter_enabled: 'Projector', visual_preset: 'Depth preset' };
+const A = {};
+A.run = (line) => {
+  const t = line.split(/\s+/), verb = t[0].toLowerCase();
+  if (verb === 'help') return [['start | stop | reset            stream on / off, hardware_reset()', 'dim'], ['get <sensor.option>            conf_get, e.g. get depth.laser_power', 'dim'],
+    ['set <sensor.option> <value>    conf_set; on/off = 1/0, e.g. set laser_power 210', 'dim'], ['options [color|depth|stereo]   the option table (rs-enumerate-devices -o)', 'dim'], ['snapshot | info', 'dim']];
+  if (verb === 'start') { const r = cam.start(); return r.fault ? [faultLine(r.fault)] : [[`streaming · color 640×480 @30 · depth 848×480 @30 aligned to color`, 'ok']]; }
+  if (verb === 'stop') { cam.stop(); return [['stopped', 'ok']]; }
+  if (verb === 'reset' || verb === 'hardware_reset') { cam.hardwareReset(); return [['hardware_reset: stream dropped, every option back to its default; re-enumerating 0.25 s, then `start`', 'ok']]; }
+  if (verb === 'info') return [[`Intel RealSense ${cam.model} · serial TWIN-044322072026 · fw 5.15.1 · USB 3.2 · ${cam.streaming ? 'streaming' : 'stopped'} · frame ${cam.frameNo}`, '']];
+  if (verb === 'options') {
+    const T = cam.table(), want = t[1] ? (T.sensors[t[1]] || t[1]) : null;
+    const rows = T.rows.filter((r) => !want || r.sensor === want);
+    if (!rows.length) return [faultLine(new Fault('OptionNotSupported', `${cam.model} has no sensor '${t[1]}'; sensors: ${pyList(Object.keys(T.sensors).sort())}`))];
+    return rows.map((r) => [`${(keyOf(r)).padEnd(32)} ${String(fmt(cam.values[keyOf(r)])).padStart(8)}   [${fmt(r.min)} … ${fmt(r.max)}] / ${fmt(r.step)}${r.ro ? '  read-only' : ''}`, r.verified ? '' : 'dim']);
+  }
+  if (verb === 'get') { if (!t[1]) return [['usage: get <sensor.option>', 'err']]; const r = cam.get(t[1]); return r.fault ? [faultLine(r.fault)] : [[`${keyOf(r.row)} = ${fmt(r.value)}`, 'ok']]; }
+  if (verb === 'set') {
+    if (t.length < 3) return [['usage: set <sensor.option> <value>', 'err']];
+    let v = t[2]; if (/^(on|true)$/i.test(v)) v = 1; else if (/^(off|false)$/i.test(v)) v = 0;
+    const r = cam.set(t[1], v); if (r.fault) return [faultLine(r.fault)];
+    const out = [[`${keyOf(r.row)} = ${fmt(r.value)}${r.snapped !== null ? `   (asked ${fmt(r.snapped)}, snapped to the step ${fmt(r.row.step)})` : ''}`, 'ok']];
+    for (const c of r.coupled) out.push([`  coupled: ${c}`, 'dim']);
+    if (/exposure$|gain$/.test(r.row.name) && !/enable/.test(r.row.name) && cam.values[r.row.sensor + '.enable_auto_exposure'] >= 1) out.push(['  note: auto exposure is on, so the device ignores this value until auto is off', 'dim']);
+    return out;
+  }
+  if (verb === 'snapshot') { const r = cam.capture(); if (r.fault) return [faultLine(r.fault)]; A.addSnap(r.frame); const m = metrics(r.frame);
+    return [[`frame #${r.frame.n} · exposure ${Math.round(r.frame.exposure)}${r.frame.auto ? ' (auto)' : ''} · depth fill ${m.fill.toFixed(0)}% · kept in the strip`, 'ok']]; }
+  return [[`unknown command '${t[0]}'; type help`, 'err']];
+};
+A.complete = (line) => {
+  const verbs = ['start', 'stop', 'reset', 'get ', 'set ', 'options ', 'snapshot', 'info', 'help'];
+  const t = line.split(/\s+/);
+  if (t.length <= 1) return { items: verbs.filter((v) => v.startsWith(t[0] || '')).map((v) => ({ label: v.trim(), insert: v })), note: line ? '' : 'commands:' };
+  if ((t[0] === 'get' || t[0] === 'set') && t.length === 2) return { items: optionNames().filter((o) => o.startsWith(t[1]) || o.split('.')[1].startsWith(t[1])).map((o) => ({ label: o, insert: `${t[0]} ${o}` + (t[0] === 'set' ? ' ' : '') })), note: '' };
+  if (t[0] === 'set' && t.length === 3) return { items: [], note: rangeNote(t[1]) };
+  if (t[0] === 'options' && t.length === 2) return { items: Object.keys(cam.table().sensors).filter((s) => s.startsWith(t[1])).map((s) => ({ label: s, insert: 'options ' + s })), note: '' };
+  return { items: [], note: '' };
+};
+A.term = makeTerm(document.getElementById('a-term'), { title: 'librealsense option names (rs.option), the same ones conf_set takes', prompt: 'rs>', run: A.run, complete: A.complete,
+  intro: ['Type help. Option names are librealsense\'s rs.option names, the ones realsense-viewer labels and rs-enumerate-devices -o lists.', 'Every slider and button above prints the line it sent.'] });
+A.addSnap = (f) => { const s = document.getElementById('a-strip'); if (s.querySelector('.muted')) s.innerHTML = '';
+  const d = document.createElement('div'); d.className = 'snap'; d.innerHTML = `<img alt="snapshot ${f.n}"><span>#${f.n} · fill ${f.fillPct.toFixed(0)}%</span>`;
+  const c = Object.assign(document.createElement('canvas'), { width: 300, height: 112 }), x = c.getContext('2d');
+  const a = Object.assign(document.createElement('canvas'), { width: W, height: H }); drawTo(a, f, 'rgb'); x.drawImage(a, 0, 0, 150, 112);
+  drawTo(a, f, 'depth'); x.drawImage(a, 150, 0, 150, 112); d.querySelector('img').src = c.toDataURL('image/jpeg', 0.8); s.prepend(d); };
+A.buildRail = () => {
+  const rail = document.getElementById('a-rail'); rail.innerHTML = '';
+  const groups = cam.model === 'D405' ? [['Stereo module (colour + depth share it)', 'stereo', ['enable_auto_exposure', 'exposure', 'gain', 'enable_auto_white_balance', 'white_balance', 'visual_preset']]]
+    : [['RGB camera', 'color', ['enable_auto_exposure', 'exposure', 'gain', 'enable_auto_white_balance', 'white_balance']], ['Stereo module', 'depth', ['enable_auto_exposure', 'exposure', 'gain', 'laser_power', 'emitter_enabled', 'visual_preset']]];
+  A.ctls = [];
+  for (const [title, sensor, names] of groups) {
+    const g = document.createElement('div'); g.className = 'group'; g.innerHTML = `<h4><span>${title}</span><span>${sensor}</span></h4>`; rail.appendChild(g);
+    for (const name of names) {
+      const row = resolve(cam.model, sensor + '.' + name), key = keyOf(row), label = sensor + '.' + name;
+      const c = document.createElement('div'); c.className = 'ctl'; g.appendChild(c);
+      const lab = `<label>${PLAIN[name] || name}<code>${label}</code></label>`;
+      const send = (v) => { A.term.exec(`set ${label} ${fmt(v)}`, 'gui'); };
+      if (row.max === 1 && row.step === 1) {
+        c.innerHTML = lab + '<button class="switch" role="switch"></button>'; const sw = c.querySelector('.switch');
+        sw.onclick = () => send(cam.values[key] >= 1 ? 0 : 1);
+        A.ctls.push(() => { sw.classList.toggle('on', cam.values[key] >= 1); sw.setAttribute('aria-checked', cam.values[key] >= 1); });
+      } else if (name === 'emitter_enabled' || name === 'visual_preset') {
+        const opts = name === 'emitter_enabled' ? ['Off', 'On', 'Auto (unverified)'] : PRESETS;
+        c.innerHTML = lab + `<select>${opts.map((o, k) => `<option value="${k}">${o}</option>`).join('')}</select>`; const se = c.querySelector('select');
+        se.onchange = () => send(+se.value); A.ctls.push(() => { se.value = String(cam.values[key]); });
+      } else {
+        const logScale = row.max / Math.max(row.min, 1) > 500;   // WHY log: 1..165000 µs on a linear slider leaves the useful end in 2 px
+        const toS = (v) => logScale ? Math.round(1000 * Math.log(v / Math.max(row.min, 1)) / Math.log(row.max / Math.max(row.min, 1))) : v;
+        const fromS = (s) => logScale ? Math.max(row.min, 1) * Math.pow(row.max / Math.max(row.min, 1), s / 1000) : s;
+        c.innerHTML = lab + `<input type="number" min="${row.min}" max="${row.max}" step="${row.step}"><input type="range" min="${logScale ? 0 : row.min}" max="${logScale ? 1000 : row.max}" step="${logScale ? 1 : row.step}"><div class="rng">[${fmt(row.min)} … ${fmt(row.max)}] step ${fmt(row.step)}${row.note ? ' · ' + row.note : ''}</div>`;
+        const num = c.querySelector('input[type=number]'), sl = c.querySelector('input[type=range]');
+        sl.oninput = () => { num.value = Math.round(fromS(+sl.value)); };
+        sl.onchange = () => send(Math.round(fromS(+sl.value)));
+        num.onchange = () => send(num.value);
+        const autoKey = row.sensor + '.enable_auto_exposure';
+        A.ctls.push(() => { const v = cam.values[key]; if (document.activeElement !== num) num.value = fmt(v); if (document.activeElement !== sl) sl.value = toS(v);
+          c.classList.toggle('dim', (name === 'exposure' || name === 'gain') && cam.values[autoKey] >= 1 || name === 'white_balance' && cam.values[row.sensor + '.enable_auto_white_balance'] >= 1 || name === 'laser_power' && cam.values['depth.emitter_enabled'] === 0); });
+      }
+    }
+  }
+  const n = document.createElement('p'); n.className = 'muted'; n.style.fontSize = '11.5px';
+  n.textContent = 'The hot options only. Every other option is on the Config tab, or type options / set here. Greyed rows are held but ignored while their auto is on.'; rail.appendChild(n);
+  A.sync();
+};
+A.sync = () => { for (const f of A.ctls || []) f(); document.getElementById('a-start').textContent = cam.streaming ? 'Stop' : 'Start'; };
+A.show = { rgb: true, depth: true };
+A.onFrame = (f) => {
+  for (const [k, id] of [['rgb', 'a-f-rgb'], ['depth', 'a-f-depth']]) { const el = document.getElementById(id); el.style.display = A.show[k] ? '' : 'none'; el.querySelector('.off').style.display = 'none'; drawTo(el.querySelector('canvas'), f, k); }
+  document.querySelector('#a-f-rgb .cap').textContent = `Color 640×480 · exposure ${Math.round(f.exposure)}${f.auto ? ' auto' : ''} · #${f.n}`;
+  document.querySelector('#a-f-depth .cap').textContent = `Depth · fill ${f.fillPct.toFixed(0)}% · laser ${cam.model === 'D405' ? 'none' : f.laser}`;
+};
+document.getElementById('a-start').onclick = () => A.term.exec(cam.streaming ? 'stop' : 'start', 'gui');
+document.getElementById('a-snap').onclick = () => A.term.exec('snapshot', 'gui');
+document.getElementById('a-reset').onclick = () => A.term.exec('reset', 'gui');
+for (const [k, id] of [['rgb', 'a-showrgb'], ['depth', 'a-showdepth']]) document.getElementById(id).onclick = (e) => { A.show[k] = !A.show[k]; e.target.classList.toggle('on', A.show[k]); document.getElementById(k === 'rgb' ? 'a-f-rgb' : 'a-f-depth').style.display = A.show[k] ? '' : 'none'; };
+for (const id of ['a-f-rgb', 'a-f-depth']) { const el = document.getElementById(id);
+  el.addEventListener('mousemove', (e) => { if (!cam.frame) return; const b = el.getBoundingClientRect(); const p = deproject(cam.frame, (e.clientX - b.left) / b.width * 640, (e.clientY - b.top) / b.height * 480);
+    el.querySelector('.hover').textContent = `(${Math.round(p.u)}, ${Math.round(p.v)}) ${p.z ? p.z + ' mm' : 'no depth'}`; });
+  el.addEventListener('mouseleave', () => { el.querySelector('.hover').textContent = ''; }); }
+
+/* =====================================================================================================================
+   6b. Proposal B · Probe the frame: one big frame, click = a 3D point, drag = region stats, a few knobs that change the
+       depth. Terminal: the driver's own Python API (cam.conf_set, cam.capture, ...); f.point / f.roi are PROPOSED
+       helpers on RgbdFrame (today: f.depth_m[v, u]).
+   ===================================================================================================================== */
+const Bp = { view: 'depth', frozen: null, pins: [], roi: null, drag: null };
+const pyFault = (f) => [`${PY_ERR[f.code] || 'OptionError'}: ${f.msg}`, 'err'];
+const pyVal = (v) => Number.isInteger(v) ? v.toFixed(1) : String(fmt(v));
+Bp.frame = () => Bp.frozen || cam.frame;
+Bp.run = (line) => {
+  let m;
+  const s = line.replace(/\s+/g, ' ').trim();
+  if (s === 'help()' || s === 'help') return [['cam.start() · cam.stop() · cam.hardware_reset() · f = cam.capture()', 'dim'], ['cam.conf_get("laser_power") · cam.conf_set("depth.laser_power", 210) · cam.conf_options() · cam.read_back()', 'dim'],
+    ['f.point(u, v) → 3D point in mm · f.roi(u0, v0, u1, v1) → depth stats · f.depth_m[v, u]   (u, v on the 640×480 colour stream)', 'dim'], ['f is the frame on screen; Freeze holds it (f = cam.capture()).', 'dim']];
+  if (/^cam\.start\((RgbdConfig\(\))?\)$/.test(s)) { const r = cam.start(); return r.fault ? [pyFault(r.fault)] : []; }
+  if (s === 'cam.stop()') { cam.stop(); return []; }
+  if (s === 'cam.hardware_reset()') { cam.hardwareReset(); Bp.frozen = null; return [['# stream dropped, options at defaults; call cam.start() after 0.25 s', 'dim']]; }
+  if (/^(f ?= ?)?cam\.capture\(\)$/.test(s)) { const r = cam.capture(); if (r.fault) return [pyFault(r.fault)]; Bp.frozen = r.frame; Bp.syncFreeze();
+    return [[`RgbdFrame(n=${r.frame.n}, rgb=uint8[480, 640, 3], depth_m=float32[480, 640], actual_exposure=${Math.round(r.frame.exposure)}, actual_gain=${fmt(r.frame.gain)})`, 'ok']]; }
+  if ((m = s.match(/^cam\.conf_get\(\s*["']([^"']+)["']\s*\)$/))) { const r = cam.get(m[1]); return r.fault ? [pyFault(r.fault)] : [[pyVal(r.value), 'ok']]; }
+  if ((m = s.match(/^cam\.conf_set\(\s*["']([^"']+)["']\s*, ?(.+?)\s*\)$/))) {
+    let v = m[2]; if (v === 'True') v = 1; else if (v === 'False') v = 0; else if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) && !/^float\(["'](nan|inf)["']\)$/.test(v)) return [[`NameError: name '${v}' is not defined`, 'err']];
+    if (/^float/.test(v)) v = /nan/.test(v) ? NaN : Infinity;
+    const r = cam.set(m[1], v); if (r.fault) return [pyFault(r.fault)];
+    const out = [[pyVal(r.value), 'ok']]; if (r.snapped !== null) out.push([`# snapped to the ${fmt(r.row.step)} step (asked ${fmt(r.snapped)})`, 'dim']); for (const c of r.coupled) out.push([`# coupled: ${c}`, 'dim']); return out;
+  }
+  if (s === 'cam.conf_options()') return [['{' + cam.table().rows.map((r) => `'${keyOf(r)}': (${fmt(r.min)}, ${fmt(r.max)}, ${fmt(r.step)})`).join(', ') + '}', '']];
+  if (s === 'cam.read_back()') { if (!cam.streaming) return [pyFault(new Fault('NotStreaming', 'sensor is not streaming; call start(config)'))];
+    const c = (n) => cam.values[cam.colorKey(n)], d = (n) => cam.values[cam.depthKey(n)], ae = c('enable_auto_exposure') >= 1;
+    return [[`RealsenseConfig(color=ColorConfig(auto_exposure=${ae ? 'True' : 'False'}, exposure=${Math.round(ae ? cam.aeColor : c('exposure'))}, gain=${fmt(c('gain'))}, white_balance_k=${fmt(c('white_balance'))}, ...),`, 'ok'],
+      [`                 depth=DepthConfig(auto_exposure=${d('enable_auto_exposure') >= 1 ? 'True' : 'False'}, exposure_us=${fmt(d('exposure'))}, gain=${fmt(d('gain'))}${cam.model === 'D405' ? '' : `, laser_power=${fmt(d('laser_power'))}, emitter_enabled=${d('emitter_enabled') >= 1 ? 'True' : 'False'}`}))`, 'ok']]; }
+  const f = Bp.frame();
+  const needF = () => (f ? null : [[`NameError: name 'f' is not defined (start the camera, then f = cam.capture())`, 'err']]);
+  if ((m = s.match(/^f\.point\((\d+), ?(\d+)\)$/))) { const e = needF(); if (e) return e; const u = +m[1], v = +m[2];
+    if (u >= 640 || v >= 480) return [[`IndexError: (${u}, ${v}) is outside the 640×480 frame`, 'err']];
+    const p = deproject(f, u, v); Bp.addPin(p); return [[p.z ? `Point(x=${p.x.toFixed(1)}, y=${p.y.toFixed(1)}, z=${p.z.toFixed(1)})  # mm, camera frame · ray ${rayText(p)}` : `None  # no depth at (${u}, ${v}): a hole (shadow, no texture, or saturated) · ray ${rayText(p)}`, p.z ? 'ok' : 'err']]; }
+  if ((m = s.match(/^f\.depth_m\[(\d+), ?(\d+)\]$/))) { const e = needF(); if (e) return e; const p = deproject(f, +m[2], +m[1]); return [[(p.z / 1000).toFixed(3), 'ok']]; }
+  if ((m = s.match(/^f\.roi\((\d+), ?(\d+), ?(\d+), ?(\d+)\)$/))) { const e = needF(); if (e) return e;
+    const r = [+m[1] / 640, +m[2] / 480, +m[3] / 640, +m[4] / 480].map((x) => Math.min(1, x)); if (r[2] <= r[0] || r[3] <= r[1]) return [['ValueError: roi needs u0 < u1 and v0 < v1', 'err']];
+    Bp.roi = r; const st = regionStats(f, r); Bp.showRoi(st); Bp.drawOverlay();
+    return [[`RoiStats(fill=${st.fill.toFixed(1)}%, mean=${st.mean.toFixed(1)}, std=${st.std.toFixed(2)}, min=${st.min}, max=${st.max})  # mm, ${st.n}/${st.tot} px`, 'ok']]; }
+  if (/^[a-z_]+\(/.test(s) || /^cam\.\w+/.test(s)) return [[`AttributeError: '${s.split('(')[0]}' is not a command here; try help()`, 'err']];
+  return [[`SyntaxError: try help()`, 'err']];
+};
+Bp.complete = (line) => {
+  const snippets = ['cam.start()', 'cam.stop()', 'cam.hardware_reset()', 'f = cam.capture()', 'cam.conf_get("', 'cam.conf_set("', 'cam.conf_options()', 'cam.read_back()', 'f.point(', 'f.roi(', 'f.depth_m[', 'help()'];
+  let m;
+  if ((m = line.match(/^(cam\.conf_[gs]et\(\s*["'])([^"',]*)$/))) return { items: optionNames().filter((o) => o.startsWith(m[2]) || o.split('.')[1].startsWith(m[2])).map((o) => ({ label: o, insert: m[1] + o + '"' + (line.includes('set') ? ', ' : ')') })), note: '' };
+  if ((m = line.match(/^cam\.conf_set\(\s*["']([^"']+)["']\s*,\s*[^)]*$/))) return { items: [], note: rangeNote(m[1]) };
+  if (/^f\.point\(/.test(line)) return { items: [], note: 'u, v on the 640×480 colour stream: f.point(320, 240) is the centre' };
+  if (/^f\.roi\(/.test(line)) return { items: [], note: 'u0, v0, u1, v1 on the 640×480 colour stream' };
+  return { items: snippets.filter((x) => x.startsWith(line)).map((x) => ({ label: x, insert: x })), note: line ? '' : 'driver calls:' };
+};
+Bp.term = makeTerm(document.getElementById('b-term'), { title: 'Python: the driver API itself (RealSenseCamera / FirmwareTwin)', prompt: '>>>', run: Bp.run, complete: Bp.complete,
+  intro: ['cam is open_camera("real"). Type help(). Lines here paste into a script unchanged, except f.point / f.roi: proposed RgbdFrame helpers (today: f.depth_m[v, u]).'] });
+Bp.addPin = (p) => { Bp.pins.unshift({ ...p, k: (Bp.k = (Bp.k || 0) + 1) }); Bp.pins = Bp.pins.slice(0, 6); Bp.showRead(p); Bp.renderPins(); Bp.drawOverlay(); };
+Bp.showRead = (p) => { document.getElementById('b-read').innerHTML = p.z ? `<div class="z">${p.z} mm</div>x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)} mm<br>pixel (${Math.round(p.u)}, ${Math.round(p.v)}) · ray ${rayText(p)}`
+  : `<div class="z" style="color:var(--dv-limit)">no depth</div>pixel (${Math.round(p.u)}, ${Math.round(p.v)}): a hole. Shadow beside an edge, no texture (raise the laser), or IR saturated (lower it).`; };
+Bp.renderPins = () => { document.querySelector('#b-pins tbody').innerHTML = Bp.pins.map((p) => `<tr><td>${p.k}</td><td>${Math.round(p.u)},${Math.round(p.v)}</td><td>${p.z || '—'}</td><td>${p.z ? p.x.toFixed(0) + ', ' + p.y.toFixed(0) : '—'}</td><td>${p.ax.toFixed(1)}, ${p.ay.toFixed(1)}</td></tr>`).join(''); };
+Bp.showRoi = (st) => { document.getElementById('b-roi').innerHTML = `<div class="z">${st.n ? st.mean.toFixed(1) + ' mm' : 'no depth'}</div>flat-patch noise σ ${st.std.toFixed(2)} mm · fill ${st.fill.toFixed(0)}%<br>min ${st.min} · max ${st.max} mm · ${st.n}/${st.tot} px`; };
+Bp.drawOverlay = () => {
+  const ov = document.getElementById('b-ov'), x = ov.getContext('2d'); x.clearRect(0, 0, 640, 480); x.lineWidth = 2; x.font = '600 15px system-ui';
+  const roi = Bp.drag && Bp.drag.moved ? [Bp.drag.u0 / 640, Bp.drag.v0 / 480, Bp.drag.u1 / 640, Bp.drag.v1 / 480] : Bp.roi;
+  if (roi) { const [a, b, c, d] = [Math.min(roi[0], roi[2]), Math.min(roi[1], roi[3]), Math.max(roi[0], roi[2]), Math.max(roi[1], roi[3])]; x.strokeStyle = '#fff'; x.setLineDash([6, 4]); x.strokeRect(a * 640, b * 480, (c - a) * 640, (d - b) * 480); x.setLineDash([]); }
+  for (const p of Bp.pins) { x.strokeStyle = '#000'; x.lineWidth = 4; x.beginPath(); x.arc(p.u, p.v, 7, 0, 7); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(p.u, p.v, 7, 0, 7); x.stroke();
+    const t = `${p.k}: ${p.z ? p.z + ' mm' : 'hole'}`; x.fillStyle = 'rgba(0,0,0,.65)'; const w = x.measureText(t).width; x.fillRect(p.u + 10, p.v - 22, w + 8, 20); x.fillStyle = '#fff'; x.fillText(t, p.u + 14, p.v - 7); }
+};
+Bp.onFrame = (f) => { if (Bp.frozen) return; document.getElementById('b-off').style.display = 'none'; drawTo(document.getElementById('b-cv'), f, Bp.view); };
+Bp.syncFreeze = () => { const b = document.getElementById('b-freeze'); b.textContent = Bp.frozen ? `Frozen #${Bp.frozen.n}: go live` : 'Freeze'; b.classList.toggle('on', !!Bp.frozen); if (Bp.frozen) { document.getElementById('b-off').style.display = 'none'; drawTo(document.getElementById('b-cv'), Bp.frozen, Bp.view); } };
+document.getElementById('b-start').onclick = () => Bp.term.exec(cam.streaming ? 'cam.stop()' : 'cam.start()', 'gui');
+document.getElementById('b-freeze').onclick = () => { if (Bp.frozen) { Bp.frozen = null; Bp.syncFreeze(); Bp.term.print('# live: f follows the stream again (view only, nothing sent)', 'dim'); } else Bp.term.exec('f = cam.capture()', 'gui'); };
+document.getElementById('b-reset').onclick = () => Bp.term.exec('cam.hardware_reset()', 'gui');
+document.querySelectorAll('#b-view button').forEach((b) => b.onclick = () => { Bp.view = b.dataset.v; document.querySelectorAll('#b-view button').forEach((x) => x.classList.toggle('on', x === b)); const f = Bp.frame(); if (f) drawTo(document.getElementById('b-cv'), f, Bp.view); });
+(() => { const big = document.getElementById('b-big');
+  const uv = (e) => { const b = big.getBoundingClientRect(); return [Math.max(0, Math.min(639, Math.round((e.clientX - b.left) / b.width * 640))), Math.max(0, Math.min(479, Math.round((e.clientY - b.top) / b.height * 480)))]; };
+  big.addEventListener('pointerdown', (e) => { if (!Bp.frame()) return; const [u, v] = uv(e); Bp.drag = { u0: u, v0: v, u1: u, v1: v, moved: false }; try { big.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ } });
+  big.addEventListener('pointermove', (e) => { if (!Bp.drag) return; const [u, v] = uv(e); Bp.drag.u1 = u; Bp.drag.v1 = v; if (Math.abs(u - Bp.drag.u0) + Math.abs(v - Bp.drag.v0) > 8) Bp.drag.moved = true; Bp.drawOverlay(); });
+  big.addEventListener('pointerup', () => { const d = Bp.drag; Bp.drag = null; if (!d) return;
+    if (d.moved) Bp.term.exec(`f.roi(${Math.min(d.u0, d.u1)}, ${Math.min(d.v0, d.v1)}, ${Math.max(d.u0, d.u1)}, ${Math.max(d.v0, d.v1)})`, 'gui'); else Bp.term.exec(`f.point(${d.u0}, ${d.v0})`, 'gui'); });
+})();
+Bp.buildKnobs = () => {
+  const k = document.getElementById('b-knobs'); const d405 = cam.model === 'D405';
+  k.innerHTML = `<h4><span>Knobs that change the depth</span></h4>
+    <div class="ctl"><label>Laser power<code>depth.laser_power</code></label><input type="number" id="b-lp" step="30" ${d405 ? 'disabled' : ''}><input type="range" id="b-lps" min="0" max="360" step="30" ${d405 ? 'disabled' : ''}><div class="rng">${d405 ? 'a D405 has no projector: the driver refuses it (try typing it)' : '[0 … 360] step 30 mW · writing it turns the projector back on'}</div></div>
+    <div class="ctl"><label>Projector<code>depth.emitter_enabled</code></label><button class="switch" id="b-em" ${d405 ? 'disabled' : ''}></button></div>
+    <div class="ctl"><label>Depth preset<code>${d405 ? 'stereo' : 'depth'}.visual_preset</code></label><select id="b-pre">${PRESETS.map((p, i) => `<option value="${i}">${p}</option>`).join('')}</select></div>
+    <div class="ctl"><label>Auto exposure (IR)<code>${d405 ? 'stereo' : 'depth'}.enable_auto_exposure</code></label><button class="switch" id="b-ae"></button></div>`;
+  const set = (opt, v) => Bp.term.exec(`cam.conf_set("${opt}", ${v})`, 'gui');
+  const lp = document.getElementById('b-lp'), lps = document.getElementById('b-lps');
+  lps.oninput = () => { lp.value = lps.value; }; lps.onchange = () => set('depth.laser_power', lps.value); lp.onchange = () => set('depth.laser_power', lp.value);
+  document.getElementById('b-em').onclick = () => set('depth.emitter_enabled', cam.values['depth.emitter_enabled'] >= 1 ? 0 : 1);
+  document.getElementById('b-pre').onchange = (e) => set(cam.depthKey('visual_preset'), e.target.value);
+  document.getElementById('b-ae').onclick = () => set(cam.depthKey('enable_auto_exposure'), cam.values[cam.depthKey('enable_auto_exposure')] >= 1 ? 'False' : 'True');
+  Bp.sync();
+};
+Bp.sync = () => {
+  const d405 = cam.model === 'D405', lp = document.getElementById('b-lp'), lps = document.getElementById('b-lps');
+  if (lp && !d405) { if (document.activeElement !== lp) lp.value = cam.values['depth.laser_power']; if (document.activeElement !== lps) lps.value = cam.values['depth.laser_power']; document.getElementById('b-em').classList.toggle('on', cam.values['depth.emitter_enabled'] >= 1); }
+  if (document.getElementById('b-pre')) { document.getElementById('b-pre').value = String(cam.values[cam.depthKey('visual_preset')]); document.getElementById('b-ae').classList.toggle('on', cam.values[cam.depthKey('enable_auto_exposure')] >= 1); }
+  document.getElementById('b-start').textContent = cam.streaming ? 'Stop' : 'Start';
+};
+
+/* =====================================================================================================================
+   6c. Proposal C · Sweep & compare: pick a parameter and a range, the page sets each value, waits for the auto loops,
+       captures, scores, then puts the old value back. Terminal: realsense-ros parameter syntax (ros2 param set/get),
+       with rclcpp's strict typing; `sweep` and `ab` are this page's two verbs on top.
+   ===================================================================================================================== */
+const NODE = '/camera/camera';
+const C = { results: [], busy: false };
+// realsense-ros names: rgb_camera.<option>, depth_module.<option>; a D405 carries everything on depth_module
+C.toOption = (p) => { let m; if ((m = p.match(/^rgb_camera\.(.+)$/))) return (cam.model === 'D405' ? 'stereo.' : 'color.') + m[1]; if ((m = p.match(/^depth_module\.(.+)$/))) return (cam.model === 'D405' ? 'stereo.' : 'depth.') + m[1]; return null; };
+C.params = () => { const out = ['enable_color', 'enable_depth']; for (const r of cam.table().rows) { if (cam.model === 'D405') out.push('depth_module.' + r.name); else out.push((r.sensor === 'color' ? 'rgb_camera.' : 'depth_module.') + r.name); } return out; };
+C.typeOf = (row) => (row.max === 1 && row.step === 1 && row.min === 0) ? 'bool' : (Number.isInteger(row.step) && row.step >= 1 ? (row.name === 'laser_power' ? 'double' : 'integer') : 'double');
+C.parseRos = (s) => { if (/^(true|false)$/i.test(s)) return { type: 'bool', v: /^true$/i.test(s) ? 1 : 0 }; if (/^[-+]?\d+$/.test(s)) return { type: 'integer', v: +s }; if (/^[-+]?(\d+\.\d*|\.\d+|\d+e[-+]?\d+)$/i.test(s)) return { type: 'double', v: +s }; return { type: 'string', v: s }; };
+C.rosLit = (row, v) => { const t = C.typeOf(row); return t === 'bool' ? (v >= 1 ? 'true' : 'false') : t === 'double' ? (Number.isInteger(v) ? v.toFixed(1) : String(v)) : String(Math.round(v)); };
+C.setParam = (param, raw) => {   // -> {ok, held, row, msg}
+  if (param === 'enable_color' || param === 'enable_depth') { const p = C.parseRos(raw); if (p.type !== 'bool') return { msg: `Setting parameter failed: Wrong parameter type, parameter {${param}} is of type {bool}, setting it to {${p.type}} is not allowed.` };
+    if (p.v) cam.start(); else cam.stop(); return { ok: true, note: '(the twin starts colour and depth together)' }; }
+  const opt = C.toOption(param); if (!opt) return { msg: `Setting parameter failed: parameter '${param}' cannot be set because it was not declared` };
+  let row; try { row = resolve(cam.model, opt); } catch (f) { return { msg: `Setting parameter failed: parameter '${param}' cannot be set because it was not declared` }; }
+  const p = C.parseRos(raw), t = C.typeOf(row);
+  if (p.type !== t) return { msg: `Setting parameter failed: Wrong parameter type, parameter {${param}} is of type {${t}}, setting it to {${p.type}} is not allowed.`, row };
+  const r = cam.set(opt, p.v); if (r.fault) return { msg: `Setting parameter failed: ${r.fault.msg}`, row, fault: r.fault };
+  return { ok: true, held: r.value, row, snapped: r.snapped, coupled: r.coupled };
+};
+C.run = async (line) => {
+  const t = line.trim().split(/\s+/);
+  if (t[0] === 'help') return [['ros2 param set /camera/camera <param> <value>   e.g. depth_module.laser_power 210.0 (a double: 210 is refused, as rclcpp does)', 'dim'], ['ros2 param get /camera/camera <param> · ros2 param list /camera/camera · ros2 param dump /camera/camera', 'dim'],
+    ['sweep <param> <from>:<to>:<step>   set, settle, capture, score each value, then put the old value back', 'dim'], ['ab <param> <A> <B>                 two captures side by side', 'dim']];
+  if (t[0] === 'ros2' && t[1] === 'param') {
+    const sub = t[2], node = t[3];
+    if (sub === 'list') return C.params().map((p) => ['  ' + p, '']);
+    if (node && node !== NODE) return [[`Node not found`, 'err']];
+    if (sub === 'dump') return [[`${NODE}:\n  ros__parameters:\n` + C.params().filter((p) => C.toOption(p)).map((p) => { const r = resolve(cam.model, C.toOption(p)); return `    ${p}: ${C.rosLit(r, cam.values[keyOf(r)])}`; }).join('\n'), '']];
+    if (sub === 'get') { const p = t[4]; if (!p) return [['usage: ros2 param get /camera/camera <param>', 'err']];
+      if (p === 'enable_color' || p === 'enable_depth') return [[`Boolean value is: ${cam.streaming ? 'True' : 'False'}`, 'ok']];
+      const opt = C.toOption(p); if (!opt) return [['Parameter not set.', 'err']];
+      const r = cam.get(opt); if (r.fault) return [[r.fault.code === 'NotStreaming' ? `Parameter not set. (${r.fault.msg})` : 'Parameter not set.', 'err']];
+      const ty = C.typeOf(r.row); return [[`${ty === 'bool' ? 'Boolean' : ty === 'double' ? 'Double' : 'Integer'} value is: ${ty === 'bool' ? (r.value >= 1 ? 'True' : 'False') : C.rosLit(r.row, r.value)}`, 'ok']]; }
+    if (sub === 'set') { if (t.length < 6) return [['usage: ros2 param set /camera/camera <param> <value>', 'err']];
+      const r = C.setParam(t[4], t[5]); if (!r.ok) return [[r.msg, 'err']];
+      const out = [['Set parameter successful', 'ok']]; if (r.note) out.push(['  ' + r.note, 'dim']); if (r.snapped !== null && r.snapped !== undefined) out.push([`  device holds ${fmt(r.held)} (snapped to the ${fmt(r.row.step)} step)`, 'dim']); for (const c of r.coupled || []) out.push([`  coupled: ${c}`, 'dim']); return out; }
+    return [['usage: ros2 param {list,get,set,dump} ...', 'err']];
+  }
+  if (t[0] === 'sweep') { const m = (t[2] || '').match(/^(-?[\d.]+):(-?[\d.]+):([\d.]+)$/); if (!t[1] || !m) return [['usage: sweep <param> <from>:<to>:<step>', 'err']]; return C.sweep(t[1], +m[1], +m[2], +m[3]); }
+  if (t[0] === 'ab') { if (t.length < 4) return [['usage: ab <param> <A> <B>', 'err']]; return C.sweepValues(t[1], [t[2], t[3]], 'A / B'); }
+  if (t[0] === 'ros2') return [[`ros2: this page knows 'ros2 param ...'`, 'err']];
+  return [[`unknown command '${t[0]}'; type help`, 'err']];
+};
+C.sweep = (param, a, b, s) => {
+  if (s <= 0) return [['step must be > 0', 'err']];
+  const vals = []; for (let v = a; a <= b ? v <= b + 1e-9 : v >= b - 1e-9; v += a <= b ? s : -s) { vals.push(v); if (vals.length > 12) break; }
+  if (vals.length > 12) return [[`${vals.length}+ steps: keep a sweep to 12 or fewer (raise the step)`, 'err']];
+  const opt = C.toOption(param); let row = null; try { row = opt && resolve(cam.model, opt); } catch (f) { /* refused below */ }
+  return C.sweepValues(param, vals.map((v) => row ? C.rosLit(row, v) : String(v)), 'sweep');
+};
+C.sweepValues = async (param, values, kind) => {
+  if (C.busy) return [['a run is already going', 'err']];
+  if (!cam.streaming) return [['the camera is not streaming: ros2 param set /camera/camera enable_depth true (or press Start)', 'err']];
+  const opt = C.toOption(param); let row; try { row = resolve(cam.model, opt || '?'); } catch (f) { return [[`parameter '${param}' is not declared on this ${cam.model}`, 'err']]; }
+  C.busy = true; document.getElementById('c-run').disabled = document.getElementById('c-abrun').disabled = true;
+  const old = cam.values[keyOf(row)], depthSide = /depth_module\.(laser|emitter|visual|exposure|gain|enable_auto)/.test(param) && cam.model === 'D435' || cam.model === 'D405' && /visual_preset/.test(param);
+  C.results = []; C.param = param; C.row = row; C.depthSide = depthSide; C.kind = kind;
+  document.getElementById('c-title').textContent = `${kind}: ${param} (${cam.model})`; document.getElementById('c-best').disabled = true; C.render();
+  for (const raw of values) {
+    const r = C.setParam(param, raw);
+    if (!r.ok) { C.results.push({ raw, refused: r.msg.replace('Setting parameter failed: ', '') }); C.term.print(`  ${param} ${raw}: refused · ${r.msg.replace('Setting parameter failed: ', '')}`, 'err'); C.render(); continue; }
+    await new Promise((res) => setTimeout(res, 420));   // ~6 frames: let the auto loops settle
+    const f = cam.frame; if (!f) break; const m = metrics(f);
+    C.results.push({ raw, held: r.held, snapped: r.snapped, f, m, img: thumb(f, depthSide ? 'depth' : 'rgb') });
+    C.term.print(`  ${param} ${raw} → holds ${fmt(r.held)} · ${depthSide ? `fill ${m.fill.toFixed(0)}% · black tray ${m.trayFill.toFixed(0)}% · belt σ ${m.noise == null ? '— (no depth)' : m.noise.toFixed(2) + ' mm'}` : `brightness ${m.luma}% · clipped ${m.clipped.toFixed(1)}%`}`, '');
+    C.render();
+  }
+  const back = C.setParam(param, C.rosLit(row, old));
+  C.term.print(back.ok ? `  put back ${param} = ${C.rosLit(row, old)}` : `  could not put back ${param}: ${back.msg}`, back.ok ? 'dim' : 'err');
+  C.busy = false; document.getElementById('c-run').disabled = document.getElementById('c-abrun').disabled = false;
+  C.pickBest(); C.render(); document.getElementById('c-best').disabled = C.best == null;
+  return C.best != null ? [[`best: ${param} ${C.results[C.best].raw} (${C.depthSide ? 'most depth filled, then lowest noise' : 'brightness nearest 45% with the least clipping'}) · press Use best or type the set line`, 'ok']] : [['nothing usable captured', 'err']];
+};
+C.pickBest = () => { let best = null, score = -1e9;
+  C.results.forEach((r, i) => { if (!r.m) return; const s = C.depthSide ? r.m.fill + 0.5 * r.m.trayFill - 3 * (r.m.noise ?? 5) : -Math.abs(r.m.luma - 45) - 2 * r.m.clipped; if (s > score) { score = s; best = i; } }); C.best = best; };
+C.render = () => {
+  const sh = document.getElementById('c-sheet');
+  sh.innerHTML = C.results.map((r, i) => r.refused ? `<div class="cell refused"><div class="refusedbox">refused<br>${r.refused.replace(/</g, '&lt;')}</div><div class="lab"><b>${r.raw}</b></div></div>`
+    : `<div class="cell ${i === C.best ? 'best' : ''}"><img src="${r.img}" alt="${r.raw}"><div class="lab"><b>${r.raw}</b>${r.snapped !== null && r.snapped !== undefined ? ` → ${fmt(r.held)}` : ''}${i === C.best ? ' · best' : ''}<br>${C.depthSide ? `fill ${r.m.fill.toFixed(0)}% · tray ${r.m.trayFill.toFixed(0)}%<br>belt σ ${r.m.noise == null ? '— (no depth)' : r.m.noise.toFixed(2) + ' mm'}` : `brightness ${r.m.luma}%<br>clipped ${r.m.clipped.toFixed(1)}%`}</div></div>`).join('');
+  C.chart();
+};
+C.chart = () => {
+  const cv = document.getElementById('c-chart'), wpx = cv.clientWidth || 800; cv.width = wpx * devicePixelRatio; cv.height = 170 * devicePixelRatio;
+  const x = cv.getContext('2d'); x.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); x.clearRect(0, 0, wpx, 170);
+  const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(n).trim();
+  x.font = '11px system-ui'; x.fillStyle = col('--dv-muted');
+  const pts = C.results.filter((r) => r.m); if (!pts.length) { x.fillText('Run a sweep: each value is set, settled, captured and scored here.', 12, 90); return; }
+  const L = 44, R = wpx - 48, T = 22, Bt = 128;
+  const xs = pts.map((r) => r.held), x0 = Math.min(...xs), x1 = Math.max(...xs), X = (v) => x1 === x0 ? (L + R) / 2 : L + (v - x0) / (x1 - x0) * (R - L);
+  const s1 = C.depthSide ? { name: 'depth filled %', get: (r) => r.m.fill, max: 100 } : { name: 'brightness %', get: (r) => r.m.luma, max: 100 };
+  const s2 = C.depthSide ? { name: 'belt noise σ mm', get: (r) => r.m.noise } : { name: 'clipped %', get: (r) => r.m.clipped };
+  s2.max = Math.max(1, ...pts.map(s2.get).filter((v) => v != null)) * 1.15;
+  x.strokeStyle = col('--dv-rule'); x.lineWidth = 1; for (let k = 0; k <= 4; k++) { const y = T + (Bt - T) * k / 4; x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); }
+  x.fillStyle = col('--dv-muted'); x.textAlign = 'right'; for (let k = 0; k <= 4; k++) x.fillText(String(Math.round(s1.max * (1 - k / 4))), L - 6, T + (Bt - T) * k / 4 + 4);
+  x.textAlign = 'left'; for (let k = 0; k <= 4; k++) x.fillText((s2.max * (1 - k / 4)).toFixed(1), R + 6, T + (Bt - T) * k / 4 + 4);
+  x.textAlign = 'center'; for (const r of pts) x.fillText(fmt(r.held), X(r.held), Bt + 16); x.fillText(C.param + ' (value the device holds)', (L + R) / 2, Bt + 29);
+  for (const [s, c] of [[s1, col('--dv-series-1')], [s2, col('--dv-series-2')]]) { x.strokeStyle = c; x.fillStyle = c; x.lineWidth = 2; x.beginPath();
+    let first = true; pts.forEach((r) => { const v = s.get(r); if (v == null) { first = true; return; } const y = Bt - (v / s.max) * (Bt - T); if (first) x.moveTo(X(r.held), y); else x.lineTo(X(r.held), y); first = false; }); x.stroke();
+    for (const r of pts) { if (s.get(r) == null) continue; x.beginPath(); x.arc(X(r.held), Bt - (s.get(r) / s.max) * (Bt - T), 3, 0, 7); x.fill(); } }
+  x.textAlign = 'left'; x.fillStyle = col('--dv-series-1'); x.fillRect(L, 6, 10, 3); x.fillStyle = col('--dv-fg'); x.fillText(s1.name + ' (left axis)', L + 14, 11);
+  const off = L + 24 + x.measureText(s1.name + ' (left axis)').width; x.fillStyle = col('--dv-series-2'); x.fillRect(off, 6, 10, 3); x.fillStyle = col('--dv-fg'); x.fillText(s2.name + ' (right axis)', off + 14, 11);
+};
+C.term = makeTerm(document.getElementById('c-term'), { title: 'realsense-ros parameters (ros2 param set / get), plus sweep and ab', prompt: '$', run: C.run, complete: (line) => {
+  const t = line.split(' '); const head = ['ros2 param set ' + NODE + ' ', 'ros2 param get ' + NODE + ' ', 'ros2 param list ' + NODE, 'ros2 param dump ' + NODE, 'sweep ', 'ab ', 'help'];
+  if ((t[0] === 'ros2' && t.length === 5 && (t[2] === 'set' || t[2] === 'get')) || ((t[0] === 'sweep' || t[0] === 'ab') && t.length === 2)) {
+    const pre = t.slice(0, -1).join(' ') + ' ', cur = t[t.length - 1];
+    return { items: C.params().filter((p) => p.startsWith(cur) || p.split('.').pop().startsWith(cur)).map((p) => ({ label: p, insert: pre + p + ' ' })), note: '' }; }
+  if (t[0] === 'ros2' && t.length === 6 && t[2] === 'set' || t[0] === 'sweep' && t.length === 3) { const o = C.toOption(t[t[0] === 'sweep' ? 1 : 4]); let row = null; try { row = o && resolve(cam.model, o); } catch (f) { /* */ }
+    return { items: [], note: row ? `${C.typeOf(row)} · ${rangeNote(o)}${t[0] === 'sweep' ? ' · from:to:step' : ''}` : '' }; }
+  return { items: head.filter((h) => h.startsWith(line)).map((h) => ({ label: h.trim(), insert: h })), note: line ? '' : 'commands:' }; },
+  intro: ['realsense-ros names (rgb_camera.*, depth_module.*) and rclcpp typing: what works here works in the robot\'s launch / yaml. Type help.'] });
+C.fillParams = () => {
+  const ps = C.params().filter((p) => { const o = C.toOption(p); if (!o) return false; const r = resolve(cam.model, o); return !r.ro && /laser_power|exposure$|gain$|visual_preset|white_balance$|emitter_enabled/.test(r.name); });
+  for (const id of ['c-param', 'c-abparam']) document.getElementById(id).innerHTML = ps.map((p) => `<option>${p}</option>`).join('');
+  const def = cam.model === 'D405' ? 'depth_module.exposure' : 'depth_module.laser_power'; document.getElementById('c-param').value = def;
+  document.getElementById('c-abparam').value = cam.model === 'D405' ? 'depth_module.visual_preset' : 'depth_module.emitter_enabled'; C.fillRange(); C.fillAb();
+};
+C.fillRange = () => { const p = document.getElementById('c-param').value, r = resolve(cam.model, C.toOption(p));
+  const presets = { laser_power: [0, 360, 60], exposure: r.sensor === 'color' ? [50, 600, 50] : [300, 6000, 600], gain: [r.min, r.max, Math.round((r.max - r.min) / 8)], visual_preset: [0, 5, 1], white_balance: [2800, 6500, 400], emitter_enabled: [0, 1, 1] };
+  const [a, b, s] = presets[r.name] || [r.min, r.max, r.step]; document.getElementById('c-from').value = a; document.getElementById('c-to').value = b; document.getElementById('c-step').value = s; };
+C.fillAb = () => { const p = document.getElementById('c-abparam').value, r = resolve(cam.model, C.toOption(p)); const ty = C.typeOf(r);
+  const [a, b] = ty === 'bool' ? ['false', 'true'] : r.name === 'visual_preset' ? ['3', '4'] : r.name === 'emitter_enabled' ? ['0', '1'] : [C.rosLit(r, r.min), C.rosLit(r, r.def)];
+  document.getElementById('c-a').value = a; document.getElementById('c-b').value = b; };
+document.getElementById('c-param').onchange = C.fillRange; document.getElementById('c-abparam').onchange = C.fillAb;
+document.getElementById('c-run').onclick = () => C.term.exec(`sweep ${document.getElementById('c-param').value} ${document.getElementById('c-from').value}:${document.getElementById('c-to').value}:${document.getElementById('c-step').value}`, 'gui');
+document.getElementById('c-abrun').onclick = () => C.term.exec(`ab ${document.getElementById('c-abparam').value} ${document.getElementById('c-a').value} ${document.getElementById('c-b').value}`, 'gui');
+document.getElementById('c-best').onclick = () => { const r = C.results[C.best]; if (r) C.term.exec(`ros2 param set ${NODE} ${C.param} ${C.rosLit(C.row, r.held)}`, 'gui'); };
+document.getElementById('c-start').onclick = () => C.term.exec(`ros2 param set ${NODE} enable_depth ${cam.streaming ? 'false' : 'true'}`, 'gui');
+document.getElementById('c-reset').onclick = () => { cam.hardwareReset(); C.term.print('hardware_reset (RobotDx action; realsense-ros has no param for it): options back to defaults, stream dropped', 'dim'); };
+C.onFrame = (f) => { for (const [k, id] of [['rgb', 'c-f-rgb'], ['depth', 'c-f-depth']]) { const el = document.getElementById(id); el.querySelector('.off').style.display = 'none'; drawTo(el.querySelector('canvas'), f, k); } };
+C.sync = () => { document.getElementById('c-start').textContent = cam.streaming ? 'Stop' : 'Start'; };
+
+/* =====================================================================================================================
+   7. Wiring: proposal switcher (remembered), theme (remembered), the frame clock, the shared device's change events.
+   ===================================================================================================================== */
+const PROPS = { a: { obj: A, trade: 'Trade-off: zero relearning for anyone who has used realsense-viewer, but it is the Config tab again with a picture.' },
+  b: { obj: Bp, trade: 'Trade-off: answers "is the depth right here?" in one click; only the few options that change depth are on screen.' },
+  c: { obj: C, trade: 'Trade-off: answers "which setting is best?" with evidence; slow, and nothing live to poke.' } };
+let current = 'b';
+function showProp(k) { current = k; document.querySelectorAll('.prop').forEach((p) => p.classList.toggle('on', p.dataset.key === k));
+  document.querySelectorAll('#propsw button').forEach((b) => b.classList.toggle('on', b.dataset.p === k)); document.getElementById('tradeoff').textContent = PROPS[k].trade;
+  try { localStorage.setItem('rs-cmd-prop', k); } catch (e) { /* storage off */ } if (cam.frame) PROPS[k].obj.onFrame(cam.frame); if (k === 'c') C.chart(); }
+document.querySelectorAll('#propsw button').forEach((b) => b.onclick = () => showProp(b.dataset.p));
+const THEMES = ['auto', 'light', 'dark'];
+function setTheme(t) { if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+  document.getElementById('themeBtn').textContent = 'Theme: ' + t; try { localStorage.setItem('rs-cmd-theme', t); } catch (e) { /* storage off */ } if (current === 'c') C.chart(); }
+document.getElementById('themeBtn').onclick = () => { let t = 'auto'; try { t = localStorage.getItem('rs-cmd-theme') || 'auto'; } catch (e) { /* */ } setTheme(THEMES[(THEMES.indexOf(t) + 1) % 3]); };
+function syncAll(why) {
+  const dot = document.getElementById('stDot'), tx = document.getElementById('stText');
+  dot.className = 'dot' + (cam.resetting ? ' busy' : cam.streaming ? ' on' : '');
+  tx.textContent = cam.resetting ? 're-enumerating after reset' : cam.streaming ? `streaming · frame ${cam.frameNo}` : 'stopped';
+  if (why === 'model') { A.buildRail(); Bp.buildKnobs(); C.fillParams(); Bp.pins = []; Bp.roi = null; Bp.frozen = null; Bp.renderPins(); Bp.drawOverlay(); Bp.syncFreeze(); }
+  A.sync(); Bp.sync(); C.sync();
+  if (!cam.streaming) { for (const id of ['a-f-rgb', 'a-f-depth', 'c-f-rgb', 'c-f-depth']) document.querySelector('#' + id + ' .off').style.display = ''; if (!Bp.frozen) document.getElementById('b-off').style.display = 'grid'; }
+}
+cam.listeners.add(syncAll);
+document.getElementById('modelSel').onchange = (e) => { cam.setModel(e.target.value); for (const T of [A.term, Bp.term, C.term]) T.print(`# camera is now a ${cam.model} (stopped, options at defaults)`, 'dim'); };
+let lastTick = 0;
+function tick(ts) { requestAnimationFrame(tick); if (!cam.streaming || cam.resetting || ts - lastTick < 66) return; lastTick = ts;
+  cam.frame = renderFrame(); PROPS[current].obj.onFrame(cam.frame); document.getElementById('stText').textContent = `streaming · frame ${cam.frameNo}`; }
+// WHY setInterval as well: rAF does not run in a hidden tab or headless virtual time; the interval keeps the frame clock honest there
+setInterval(() => tick(performance.now() + 1000), 70);
+requestAnimationFrame(tick);
+
+cam.setModel('D435');
+let saved = 'b'; try { saved = localStorage.getItem('rs-cmd-prop') || 'b'; } catch (e) { /* storage off */ }
+let th = 'auto'; try { th = localStorage.getItem('rs-cmd-theme') || 'auto'; } catch (e) { /* storage off */ }
+const hp = new URLSearchParams(location.hash.slice(1));
+if (hp.get('theme')) th = hp.get('theme');
+setTheme(th); showProp(PROPS[hp.get('demo')] ? hp.get('demo') : (PROPS[saved] ? saved : 'b'));
+
+/* Demo hook for headless checks: #demo=a|b|c[&theme=dark] drives the proposal once (types a command, uses the GUI). */
+if (hp.get('demo')) (async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const d = hp.get('demo');
+  const typeInto = async (term, line) => { term.input.value = line; term.updateHints(); await wait(60); term.input.value = ''; await term.exec(line); };
+  if (d === 'a') { await typeInto(A.term, 'start'); await wait(500); await typeInto(A.term, 'set depth.laser_power 400'); await typeInto(A.term, 'set laser_power 100');
+    document.getElementById('a-snap').click(); const sw = document.querySelector('#a-rail .switch'); sw.click(); await wait(300);
+    const s = [...document.querySelectorAll('#a-rail .ctl')].find((c) => c.textContent.includes('color.exposure')).querySelector('input[type=range]'); s.value = 700; s.dispatchEvent(new Event('change'));
+    await wait(500); A.term.input.value = 'set depth.las'; A.term.updateHints(); }
+  if (d === 'b') { await typeInto(Bp.term, 'cam.start()'); await wait(700); await typeInto(Bp.term, 'cam.conf_set("laser_power", 155)');
+    await wait(500); const big = document.getElementById('b-big').getBoundingClientRect();
+    const click = (u, v, u2, v2) => { const el = document.getElementById('b-big'), p = (uu, vv) => ({ clientX: big.left + uu / 640 * big.width, clientY: big.top + vv / 480 * big.height, pointerId: 1, bubbles: true });
+      el.dispatchEvent(new PointerEvent('pointerdown', p(u, v))); el.dispatchEvent(new PointerEvent('pointermove', p(u2 ?? u, v2 ?? v))); el.dispatchEvent(new PointerEvent('pointerup', p(u2 ?? u, v2 ?? v))); };
+    click(185, 255); click(395, 190); click(470, 330); click(282, 330, 330, 430); await typeInto(Bp.term, 'f.point(530, 380)');
+    Bp.term.input.value = 'cam.conf_set("depth.'; Bp.term.updateHints(); }
+  if (d === 'c') { await typeInto(C.term, `ros2 param set ${NODE} enable_depth true`); await wait(600); await typeInto(C.term, `ros2 param set ${NODE} depth_module.laser_power 210`);
+    document.getElementById('c-to').value = 420; document.getElementById('c-run').click(); await wait(6800); C.term.input.value = 'ros2 param set /camera/camera depth_module.la'; C.term.updateHints(); }
+  if (d === 'd405') { document.getElementById('modelSel').value = 'D405'; document.getElementById('modelSel').dispatchEvent(new Event('change')); await typeInto(Bp.term, 'cam.start()'); await wait(600);
+    await typeInto(Bp.term, 'cam.conf_set("laser_power", 150)'); await typeInto(Bp.term, 'cam.conf_get("exposure")'); }
+  await wait(400); document.title = 'demo-done';
+})();
+</script>
+</body>
+</html>
