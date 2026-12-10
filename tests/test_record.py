@@ -360,8 +360,9 @@ def test_validate_names_each_broken_rule():
     unordered = DiagnosticStatus(OK, "n", path="p", measurements=[Measurement("t", 1.0, warn_high=70.0, error_high=60.0)])
     assert any("limits must satisfy" in problem for problem in validate(unordered))
     assert any("one parent edge" in problem for problem in validate(Entity("x", via="a", part_of="b")))
-    assert any("a part carries no hardware_id" in problem
-               for problem in validate(Entity("leg", part_of="spider", hardware_id="serial")))
+    assert any("a part carries no identity" in problem
+               for problem in validate(Entity("leg", part_of="spider", identity={"serial_number": "S1"})))
+    assert validate(Entity("gpu-0000-01-00-0", part_of="host", hardware_id="pci:0000:01:00.0")) == []  # its own address (PEP 0006)
     assert any("severity" in problem for problem in validate(Event("Plugged", NOW, severity="notice")))
     assert any("danger" in problem for problem in validate(Action("reset", "Reset", "", "risky", "node", "")))
 

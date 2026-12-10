@@ -7,6 +7,7 @@ the real read-only runs, are driver_computer's tests/test_plugin_*.py). These te
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from test_host_support import ROOT, SetClock, FakeOs, host_dict, make_host, standard_skeleton, usb_bus, usb_device, write_plugin
@@ -25,7 +26,8 @@ def test_the_declaration_runs_the_driver_package_on_the_host():
     assert spec.enabled and spec.period_s == 10 and [match.text() for match in spec.matches] == ["host:*"]
     assert spec.cwd == Path("/home/bam/driver_computer") and "driver_computer.diagnostics" in spec.command
     assert not [problem for problem in problems if problem.startswith("computer.toml")]
-    driver = Path("/home/bam/driver_computer/robotdx/computer.toml")
+    # IO_DIAG_DRIVER_COMPUTER: compare with a driver checkout under review (a branch), as tests/test_contract_pages.js runs it
+    driver = Path(os.environ.get("IO_DIAG_DRIVER_COMPUTER", "/home/bam/driver_computer")) / "robotdx" / "computer.toml"
     if driver.exists():
         def body(path: Path) -> list[str]:
             return [line for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")]

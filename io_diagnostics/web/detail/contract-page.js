@@ -82,10 +82,19 @@
   const sourceValue = (panel, env) => (panel.source === 'state' || !panel.source ? env.value : (env.sources || {})[panel.source]);
 
   // ------------------------------------------------------------------------------------ one renderer per panel kind ----
+  // WHY a stamp is a time of day, not a duration: a message's ``header.stamp`` is seconds since the epoch (robot_msgs Header);
+  // shown as a duration it read "20797 d 17 h". Local time, to the second, like the Log tab.
+  const isStamp = (field) => /(^|\.)stamp$/.test(field.path) && (field.unit || 's') === 's';
+  function stampDisplay(value) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return display(value === 0 ? null : value, 's');
+    const t = new Date(value * 1000), pad = (n) => String(n).padStart(2, '0');
+    return { text: `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}`, unit: '' };
+  }
+
   function valuesPanel(panel, env) {
     const value = sourceValue(panel, env);
     const rows = fieldsOf(panel).map((field) => {
-      const shown = display(at(value, field.path), field.unit);
+      const shown = isStamp(field) ? stampDisplay(at(value, field.path)) : display(at(value, field.path), field.unit);
       return `<tr data-cp-field="${esc(field.path)}"><th scope="row">${esc(field.label)}</th>`
         + `<td class="${shown.missing ? 'cp-missing' : 'cp-num'}"${shown.missing ? ' title="not read on this machine"' : ''}>${esc(shown.text)}</td><td class="cp-unit">${esc(shown.unit)}</td></tr>`;
     }).join('');
@@ -149,26 +158,6 @@
     return `<section class="cp-panel cp-stream" data-cp-kind="stream">${head(panel)}${body}</section>`;
   }
 
-  function childrenPanel(panel, env) {
-    const items = at(sourceValue(panel, env), panel.field) || [];
-    const paths = (env.children || {})[panel.field] || [];
-    const page = panel.page || { sections: [] };
-    const firstValues = page.sections.flatMap((s) => s.panels).find((p) => p.kind === 'values');
-    const columns = (firstValues ? firstValues.fields : []).slice(0, 5);
-    if (!items.length) return `<section class="cp-panel cp-children" data-cp-kind="children">${head(panel)}<div class="cp-empty">none on this machine</div></section>`;
-    const rows = items.map((item, index) => {
-      const path = paths[index];
-      const node = path && env.byPath ? env.byPath.get(path) : null;
-      const level = node ? (node.level || (node.own && node.own.level) || '') : '';
-      const mark = env.shape ? env.shape(level || 'ok') : '';
-      const name = esc(item[panel.name_field] ?? `#${index + 1}`);
-      const cells = columns.map((field) => { const shown = display(at(item, field.path), field.unit); return `<td class="${shown.missing ? 'cp-missing' : 'cp-num'}">${esc(shown.text)}${shown.unit ? ` <span class="cp-unit">${esc(shown.unit)}</span>` : ''}</td>`; }).join('');
-      return `<tr${path ? ` data-go="${esc(path)}" class="cp-go"` : ''}><td class="cp-st">${mark}</td><th scope="row">${path ? `<a class="link">${name}</a>` : name}</th>${cells}</tr>`;
-    }).join('');
-    return `<section class="cp-panel cp-children" data-cp-kind="children">${head(panel, `<span class="cp-span">${items.length}</span>`)}`
-      + `<table class="cp-tbl cp-kids"><thead><tr><th></th><th>${esc(panel.name_field.replace(/_/g, ' '))}</th>${columns.map((f) => `<th>${esc(f.label)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></section>`;
-  }
-
   function linkPanel(panel, env) {
     const value = at(sourceValue(panel, env), panel.field);
     const names = Array.isArray(value) ? value : value ? [value] : [];
@@ -196,7 +185,7 @@
     }
   }
 
-  const PANELS = { values: valuesPanel, plot: plotPanel, stream: streamPanel, children: childrenPanel, link: linkPanel,
+  const PANELS = { values: valuesPanel, plot: plotPanel, stream: streamPanel, link: linkPanel,
     settings_form: formPanel, command_form: formPanel, custom: customPanel };
 
   function panelHtml(panel, env) {
@@ -218,7 +207,7 @@
     const section = cp && cp.page && cp.page.sections[index];
     if (!section) return `<div class="cp-missing">${esc((cp && cp.problem) || 'no page')}</div>`;
     const reading = (live && live.reading) || cp;
-    const full = { ...env, value: reading.value, children: reading.children || cp.children, live };
+    const full = { ...env, value: reading.value, live };
     const age = typeof reading.age_s === 'number' ? `read ${reading.age_s < 1 ? 'just now' : `${Math.round(reading.age_s)} s ago`}` : '';
     const note = `<div class="cp-note">${esc(cp.page.title)} page${cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp.stale ? ' · <b>stale</b>' : ''}</div>`;
     return `<div class="cp-page" data-cp-page="${esc(cp.id)}" data-cp-section="${esc(section.title)}">${note}${section.panels.map((panel) => panelHtml(panel, full)).join('')}</div>`;
@@ -239,10 +228,6 @@
 .cp-num { font: 12.5px var(--io-font-mono); color: var(--io-text); font-variant-numeric: tabular-nums; }
 .cp-unit { color: var(--io-faint); font-size: 12px; }
 .cp-missing, .cp-empty, .cp-dim { color: var(--io-faint); font-size: 12px; }
-.cp-kids thead th { font-weight: 600; color: var(--io-muted); font-size: 11.5px; }
-.cp-kids .cp-st { width: 18px; }
-.cp-go { cursor: pointer; }
-.cp-go:hover { background: var(--io-hover); }
 .cp-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--io-muted); margin-bottom: 6px; }
 .cp-latest b { font: 600 12.5px var(--io-font-mono); color: var(--io-text-strong); }
 .cp-key { display: inline-block; width: 10px; height: 3px; margin-right: 5px; vertical-align: middle; border-radius: 2px; }

@@ -319,8 +319,12 @@ class Reading:
 
     ``value`` is the entity's slice of the contract message as plain JSON (robot_models' ``ComputerState`` for the Computer, one
     ``GpuState`` for a GPU). ``page`` names the page it is drawn with: a key of the plugin's describe ``pages``, each a page
-    as JSON (``contract-page/0``). ``children`` maps each Children field of that page to its items' entity paths, in item order,
-    written like ``path`` (relative to the device). Like State it makes no health claim: no level, no code."""
+    as JSON (``contract-page/0``). Like State it makes no health claim: no level, no code.
+
+    Addendum revision (2026-12-10, docs/peps/0006): the first cut's ``children`` field (a page's Children panel -> its items'
+    entity paths) is gone. A sub-part is a Part with its own contract, its own entity and its own reading; how parts connect
+    is RobotDx's tree (``entity`` lines), never a page's. Its only producer was driver_computer's first cut; a line that still
+    carries ``children`` reads fine (open world: unknown fields are ignored)."""
 
     path: str = ""
     page: str = ""
@@ -329,10 +333,6 @@ class Reading:
     expected_period_s: float | None = None
     source: str = ""
     value: Mapping[str, Any] = field(default_factory=dict)
-    children: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-
-    def __post_init__(self):
-        object.__setattr__(self, "children", {str(key): tuple(paths) for key, paths in dict(self.children).items()})
 
 
 @dataclass(frozen=True)
@@ -363,7 +363,7 @@ class Entity:
     kind: str = ""  # host / port / device / bus / node / part / stream: the UI's icon and wording
     via: str | None = None  # connectivity parent: the port, hub, adapter or bus it is reached through
     part_of: str | None = None  # composition parent: the product it is a logical part of
-    hardware_id: str = ""  # the repeatable identifier; parts carry none (it belongs to the physical parent)
+    hardware_id: str = ""  # the repeatable identifier; a part carries one only when it has an address of its own (PEP 0006)
     identity: Mapping[str, str] = field(default_factory=dict)  # descriptive, may change: IDENTITY_KEYS
     owner: str = ""  # who registered it and executes its actions ("whoever owns the port does the talking")
     actions: tuple[Action, ...] = ()
@@ -680,8 +680,11 @@ def validate(record) -> list[str]:
             problems.append(f"{where}: has both via and part_of; an entity has one parent edge")
         if record.path and record.path in (record.via, record.part_of):
             problems.append(f"{where}: is its own parent")
-        if record.part_of and (record.hardware_id or record.identity):
-            problems.append(f"{where}: a part carries no hardware_id or identity; they belong to the physical parent")
+        # WHY a part may carry a hardware_id (PEP 0006, 2026-12-10): a sub-part with an address of its own (robot_msgs
+        # DeviceAddress: pci:, block:, hwmon:<chip>/<ch>, cpu:, memory:) is a Part like any other (Zach: "each of these are
+        # actually their own Part"). Its descriptive identity (serial, model, firmware) still belongs to the physical parent.
+        if record.part_of and record.identity:
+            problems.append(f"{where}: a part carries no identity; it belongs to the physical parent")
         for key in record.identity:
             if key not in IDENTITY_KEYS:
                 problems.append(f"{where}: identity key {key!r} is not one of {IDENTITY_KEYS}")
@@ -720,9 +723,6 @@ def validate(record) -> list[str]:
             problems.append(f"{where}: value must be a JSON object")
         if record.expected_period_s is not None and not (_finite(record.expected_period_s) and record.expected_period_s > 0):
             problems.append(f"{where}: expected_period_s must be a positive number or None")
-        for key, paths in record.children.items():
-            if any(not isinstance(member, str) or not member for member in paths):
-                problems.append(f"{where}: children {key!r} must list entity paths (non-empty strings)")
     elif isinstance(record, Frame):
         where = f"frame {record.path or '?'} / {record.stream or '?'}"
         if not record.stream:

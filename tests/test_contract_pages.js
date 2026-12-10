@@ -1,10 +1,13 @@
-// Contract pages in the real page (docs/contract-pages.md): the Computer as a nested tree drawn from robot_models COMPUTE's page
-// by ONE renderer per panel kind (detail/contract-page.js), its Parts roll-up, a fan and a CPU child page, and the same renderer
-// drawing a servo (SERVO) and an RGBD camera (CAMERA_RGBD, with a Custom panel no plugin draws) from fixture readings.
+// Contract pages in the real page (docs/contract-pages.md): the Computer and each of its parts as their own entities, each drawn
+// with ITS OWN robot_models contract's page (COMPUTE, CPU, MEMORY, GPU, FAN, DISK, NETWORK_INTERFACE) by ONE renderer per panel
+// kind (detail/contract-page.js); the Parts roll-up; USB bandwidth on RobotDx's own OS bus row; and the same renderer drawing a
+// servo (SERVO) and an RGBD camera (CAMERA_RGBD, with a Custom panel no plugin draws) from fixture readings.
 //
 //   node tests/test_contract_pages.js      (fixture F1 + tests/fixtures/plugins-contract-pages; the computer plugin replays its
 //                                           recording: no machine read, no hardware, never :8820-8822)
 // IO_DIAG_SHOTS=<dir> also saves the screenshots there.
+// IO_DIAG_DRIVER_COMPUTER=<driver_computer checkout> (default /home/bam/driver_computer) and IO_DIAG_DRIVER_PYTHON=<a python that
+// imports driver_computer> run another checkout of the driver (a branch under review) instead of `uv run` in the main one.
 'use strict';
 
 const fs = require('fs');
@@ -14,15 +17,33 @@ const H = require('./entity_harness');
 const { chromium } = require(H.PLAYWRIGHT);
 const { check } = H;
 
-const PLUGINS = path.join(H.ROOT, 'tests', 'fixtures', 'plugins-contract-pages');
+const SOURCE = path.join(H.ROOT, 'tests', 'fixtures', 'plugins-contract-pages');
 const SERVO = 'host/usb1/port-1-3/usb-1-3/can/11';
 const SHOTS = process.env.IO_DIAG_SHOTS || '';
+const DRIVER = '/home/bam/driver_computer';
+const PARTS = ['cpu-0', 'memory-0', 'gpu-0000-01-00-0', 'fan-it8689-fan1', 'fan-it8689-fan2', 'fan-it8689-fan3', 'disk-nvme0n1', 'disk-sdb',
+  'net-enp6s0', 'net-wlp5s0'];
+
+// a scratch copy of the fixture plugins, with the computer declaration pointed at the driver checkout under test
+function pluginDir(root) {
+  const dir = path.join(root, 'plugins');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of fs.readdirSync(SOURCE)) fs.copyFileSync(path.join(SOURCE, name), path.join(dir, name));
+  const driver = process.env.IO_DIAG_DRIVER_COMPUTER || DRIVER;
+  let text = fs.readFileSync(path.join(SOURCE, 'computer.toml'), 'utf8').split(DRIVER).join(driver);
+  if (process.env.IO_DIAG_DRIVER_PYTHON) {
+    text = text.replace(`"uv", "run", "--quiet", "--project", "${driver}", "python"`, JSON.stringify(process.env.IO_DIAG_DRIVER_PYTHON));
+  }
+  fs.writeFileSync(path.join(dir, 'computer.toml'), text);
+  return dir;
+}
 
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'contract-pages-'));
-  const server = await H.startServer(root, 'F1', {}, { plugins: PLUGINS });
+  const server = await H.startServer(root, 'F1', {}, { plugins: pluginDir(root) });
   const browser = await chromium.launch({ executablePath: H.CHROME, headless: true });
   const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name), fullPage: false }); } };
+  const tabsOf = (page) => page.$$eval('.d6-tab', (els) => els.map((el) => el.textContent.replace(/\d+$/, '').trim()));
   try {
     const { base } = server;
     const ready = await H.waitFor(async () => {
@@ -36,48 +57,73 @@ const SHOTS = process.env.IO_DIAG_SHOTS || '';
     const page = await context.newPage();
     const watch = H.watchErrors(page, base);
 
-    // ---- the Computer: tabs from COMPUTE's page, the roll-up, nested parts ------------------------------------------
+    // ---- the Computer: its own COMPUTE page, the roll-up, its parts flat beside the OS bus rows ----------------------
     await H.open(page, base, 'host');
-    const tabs = await page.$$eval('.d6-tab', (els) => els.map((el) => el.textContent.replace(/\d+$/, '').trim()));
-    check('the Computer has one tab per COMPUTE section after Diagnostics', tabs.slice(0, 11).join() === 'Diagnostics,Overview,CPU,Memory,GPUs,Fans,Disks,Network,Clock,USB,Settings', tabs.join());
+    const tabs = await tabsOf(page);
+    check('the Computer has one tab per COMPUTE section after Diagnostics', tabs.slice(0, 5).join() === 'Diagnostics,Overview,Clock,Filesystems,Settings', tabs.join());
     check('the contract page replaces the State tab, the driver tab stays', !tabs.includes('State') && tabs.includes('Processes'), tabs.join());
     const diag = await page.textContent('.d6-panel');
-    check('Diagnostics rolls the parts up on the Computer: Parts names the fan alarm', /Parts/.test(diag) && /1 of \d+ parts not OK: Fans \(warn\)/.test(diag), diag.slice(0, 400));
+    check('Diagnostics rolls the parts up on the Computer: Parts names the fan alarm', /Parts/.test(diag) && /1 of \d+ parts not OK: it8689 fan2 \(warn\)/.test(diag), diag.slice(0, 400));
     await shot(page, 'computer-diagnostics-rollup.png');
     await H.goTab(page, 'page-0');
     const overview = await page.$$eval('[data-cp-kind="values"] tr', (rows) => rows.map((r) => r.textContent));
-    check('Overview shows the host, uptime as a duration and memory in GiB', overview.some((t) => /host\s*bam-GPU/.test(t)) && overview.some((t) => /uptime.*h/.test(t)) && overview.some((t) => /memory.*GiB/.test(t)), overview.join(' | '));
+    check('Overview shows the host and uptime as a duration', overview.some((t) => /bam-GPU/.test(t)) && overview.some((t) => /uptime.*h/.test(t)), overview.join(' | '));
+    check('no page lists another entity (the children panel is gone)', (await page.$$('[data-cp-kind="children"]')).length === 0);
     await shot(page, 'computer-overview.png');
-    await H.goTab(page, 'page-4');
-    const fans = await page.$$eval('[data-cp-kind="children"] tr[data-go]', (rows) => rows.map((r) => r.dataset.go));
-    check('the Fans tab lists each fan as a child entry linking to its own page', fans.join() === 'host/fans/it8689-fan1,host/fans/it8689-fan2,host/fans/it8689-sys-fan2', fans.join());
-    const tree = await H.getJson(base, '/api/v1/state');
-    const host = tree.tree;
-    const parts = host.children.filter((c) => c.kind === 'part').map((c) => c.path.replace('host/', ''));
-    check('the tree nests the parts under the Computer', parts.join() === 'cpu,memory,gpus,fans,disks,networks,clock,usb_buses', parts.join());
 
-    // ---- a fan's page (one child) and the CPU's (a section re-rooted), plotted live ---------------------------------
-    await page.click('[data-go="host/fans/it8689-fan2"]');
-    await page.waitForFunction(() => S.node && S.node.node.path === 'host/fans/it8689-fan2', null, { timeout: 15000 });
-    await page.waitForTimeout(400);
-    const fanTabs = await page.$$eval('.d6-tab', (els) => els.map((el) => el.textContent.trim()));
-    if (!fanTabs.includes('Fan')) check('the fan page has its Fan tab', false, fanTabs.join());
-    await H.goTab(page, 'page-0');
+    const state = await H.getJson(base, '/api/v1/state');
+    const host = state.tree;
+    const parts = host.children.filter((c) => c.kind === 'part');
+    check('each part sits flat under the Computer', parts.map((c) => c.path.replace('host/', '')).sort().join() === [...PARTS].sort().join(), parts.map((c) => c.path).join());
+    check('no part nests another part', parts.every((c) => !c.children.length), parts.filter((c) => c.children.length).map((c) => c.path).join());
+    const levels = parts.map((c) => [c.path, c.level || (c.own && c.own.level) || '']);
+    check('every part row has a level', levels.every(([, level]) => level), JSON.stringify(levels.filter(([, l]) => !l)));
+    const every = [];
+    const walk = (node) => { every.push(node); node.children.forEach(walk); };
+    walk(host);
+    const usb1 = every.filter((n) => n.path.split('/').pop() === 'usb1');
+    check('exactly one usb1 row: the OS bus, no second USB part', usb1.length === 1 && usb1[0].path === 'host/usb1', usb1.map((n) => n.path).join());
+    const grouping = every.map((n) => n.path).filter((p) => /\/(usb_buses|gpus|fans|disks|networks)(\/|$)/.test(p));
+    check('no "USB buses" / "GPUs" grouping rows any more', grouping.length === 0, grouping.join());
+    const bus = await H.getJson(base, '/api/v1/node?path=host%2Fusb1');
+    check('usb1: USB Bandwidth lands on the OS bus row host/usb1', (bus.checks || []).some((c) => c.name === 'usb1: USB Bandwidth'), (bus.checks || []).map((c) => c.name).join());
+
+    // ---- each part drawn with its own contract page ----------------------------------------------------------------
+    const pageIds = {};
+    for (const part of PARTS) pageIds[part] = ((await H.getJson(base, `/api/v1/node?path=${encodeURIComponent(`host/${part}`)}`)).contract_page || {}).id;
+    const wanted = { 'cpu-0': 'cpu', 'memory-0': 'memory', 'gpu-0000-01-00-0': 'gpu', 'fan-it8689-fan2': 'fan', 'disk-nvme0n1': 'disk', 'net-enp6s0': 'network_interface' };
+    check('each part is drawn with its own contract page', Object.entries(wanted).every(([part, id]) => pageIds[part] === id), JSON.stringify(pageIds));
+
+    await H.open(page, base, 'host/fan-it8689-fan2', 'page-0');
     await page.waitForTimeout(1500);
-    const fanNow = await page.$$eval('[data-cp-kind="values"] tr', (rows) => rows.map((r) => [...r.cells].map((c) => c.innerText.trim()).filter(Boolean).join(' ')));
-    check('the fan page shows its speed, its drive and the chip alarm', fanNow.join('|') === 'speed 0 rpm|duty 50.2 %|alarm yes', fanNow.join('|'));
-    await shot(page, 'fan-child-page.png');
-    await H.open(page, base, 'host/cpu', 'page-0');
+    const fanTabs = await tabsOf(page);
+    check('the fan page has its Fan tab', fanTabs.includes('Fan'), fanTabs.join());
+    const fanNow = await page.$$eval('[data-cp-page="fan"] [data-cp-kind="values"] tr', (rows) => rows.map((r) => [...r.cells].map((c) => c.innerText.trim()).filter(Boolean).join(' ')));
+    check('the fan page shows its speed, its drive and the chip alarm', ['0 rpm', '50.2 %', 'alarm yes'].every((t) => fanNow.join('|').includes(t)), fanNow.join('|'));
+    await shot(page, 'fan-part-page.png');
+    await H.open(page, base, 'host/cpu-0', 'page-0');
     await page.waitForTimeout(2500);
-    const lines = await page.$$eval('[data-cp-kind="plot"] svg path', (paths) => paths.length);
+    const lines = await page.$$eval('[data-cp-page="cpu"] [data-cp-kind="plot"] svg path', (paths) => paths.length);
     check('the CPU page plots one line per core from the reading history', lines >= 24, String(lines));
     const units = await page.$$eval('.cp-axis', (axes) => axes.map((a) => a.textContent));
     check('frequencies are shown in GHz and temperatures in °C (stored Hz, degC)', units.some((t) => /GHz/.test(t)) && units.some((t) => /°C/.test(t)), units.join(' | '));
-    await H.open(page, base, 'host/gpus/nvidia-geforce-rtx-4080-super', 'page-0');
+    await H.open(page, base, 'host/gpu-0000-01-00-0', 'page-0');
     await page.waitForTimeout(2000);
     const gpu = await page.textContent('.d6-panel');
-    check('the GPU page fills: load, heat and power, memory in GiB, PCI bus', /Heat and power/.test(gpu) && /GiB/.test(gpu) && /00000000:01:00\.0/.test(gpu), gpu.slice(0, 300));
-    await shot(page, 'gpu-child-page.png');
+    check('the GPU page is the GPU contract\'s page: heat and power, memory in GiB', Boolean(await page.$('[data-cp-page="gpu"]')) && /Heat and power/.test(gpu) && /GiB/.test(gpu) && /RTX 4080/.test(gpu), gpu.slice(0, 300));
+    check('the GPU page names its own contract (gpu), not the Computer\'s', /contract gpu\b/.test(gpu) && !/contract compute/.test(gpu), gpu.slice(0, 120));
+    await shot(page, 'gpu-part-page.png');
+    await H.open(page, base, 'host/memory-0', 'page-0');
+    await page.waitForTimeout(1500);
+    const memory = await page.textContent('.d6-panel');
+    check('the Memory page shows total and used in GiB', Boolean(await page.$('[data-cp-page="memory"]')) && /total/.test(memory) && /GiB/.test(memory), memory.slice(0, 300));
+    check('a header stamp reads as a time, never a duration', /stamp\s*20\d\d-\d\d-\d\d \d\d:\d\d:\d\d/.test(memory) && !/stamp\s*\d+ d /.test(memory), (memory.match(/stamp.{0,30}/) || [''])[0]);
+    await shot(page, 'memory-part-page.png');
+    await H.open(page, base, 'host/disk-nvme0n1', 'page-0');
+    await page.waitForTimeout(1500);
+    const disk = await page.textContent('.d6-panel');
+    check('the disk page shows its traffic and temperature', Boolean(await page.$('[data-cp-page="disk"]')) && /Traffic/.test(disk) && /°C/.test(disk), disk.slice(0, 300));
+    await shot(page, 'disk-part-page.png');
 
     // ---- the same renderer on SERVO and CAMERA_RGBD -----------------------------------------------------------------
     await H.open(page, base, SERVO, 'page-0');

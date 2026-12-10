@@ -1,5 +1,6 @@
-# The RobotDx (io-diagnostics) declaration for this driver: the Computer as a tree of its parts, each drawn with robot_models
-# COMPUTE's page (contract pages, docs/peps/0007 in robot_models), plus the ROS-style statuses with their sourced limits.
+# The RobotDx (io-diagnostics) declaration for this driver: the Computer and each of its parts, each drawn with
+# its own robot_models contract's page (contract pages, docs/peps/0007 and 0009 in robot_models), plus the ROS-style statuses
+# with their sourced limits.
 # A copy of /home/bam/driver_computer/robotdx/computer.toml, the driver's own declaration (robotparts PEP 0008): keep them the same.
 # Boundary: io-diagnostics docs/build-plan-v1.md "Plugin boundary". The host appends one verb to `command`:
 #   describe | diagnose --device <host id> | follow --device <host id>
@@ -10,7 +11,7 @@
 # WHY the same name as before: the Computer's rows, owner and history stay continuous; only the package that runs it moved
 # (io-diagnostics plugins/computer -> driver_computer, 2026-12-10).
 name = "computer"
-description = "the Computer as a tree of its parts: CPU, memory, GPUs, fans, disks, network interfaces, clock, USB buses (robot_models COMPUTE pages; ROS diagnostic_common_diagnostics checks)"
+description = "the Computer and each of its parts (CPU, memory, GPUs, fans, drives, network interfaces), each on its own robot_models contract page; ROS diagnostic_common_diagnostics checks"
 
 # WHY enabled: passive and read-only (psutil, sysfs text files, NVML, timedatectl / chronyc queries); it opens no /dev node but
 # the GPU's shared NVIDIA control nodes, registers no action, so it can never hold a port or bus the rack needs.

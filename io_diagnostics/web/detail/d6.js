@@ -1016,7 +1016,7 @@
     Object.assign(PageLive, { path: null, index: -1, data: null, timer: null, inflight: false, fields: '' });
   }
   function pageEnv(node, detail, ctx) {
-    return { byPath: ctx.byPath, shape: (level) => ctx.h.shape(level, level), path: node.path, streams: (detail && detail.streams) || [] };
+    return { path: node.path, streams: (detail && detail.streams) || [] };
   }
   function contractBody(node, detail, ctx, index) {
     const live = PageLive.path === node.path && PageLive.index === index ? PageLive.data : null;

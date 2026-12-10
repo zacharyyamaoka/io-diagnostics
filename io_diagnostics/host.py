@@ -2523,8 +2523,7 @@ class Host:
         out["watch"] = self.watch_json(job, rel)
         out["streams"] = entity_state.stream_rows(describe_answer, cache, rel, view.now, lambda r, name: self._fps(job, r, name))
         out["tabs"] = entity_state.declared_tabs(describe_answer, rel)
-        device_path = path if not rel else path[: -(len(rel) + 1)]  # the device row's path now (it follows a re-plug)
-        out["contract_page"] = entity_state.contract_page(describe_answer, cache, rel, device_path, view.now)
+        out["contract_page"] = entity_state.contract_page(describe_answer, cache, rel, view.now)
         return out
 
     # --- the expected setup: what a row offers, and the edits (host-side file writes; never a device) -----------------
@@ -3156,7 +3155,7 @@ class Host:
         for job in list(jobs.values()):
             device_path = layer.device_paths.get(str(job.device.get("id")), job.device_path)
             # WHY the host's own row only, unless the host's plugin reported that entity: every path is below the host, and the
-            # computer plugin owns only its own parts there (contract pages, 2026-12-10: host/cpu, host/gpus/<name>, ...)
+            # computer plugin owns only its own parts there (contract pages, 2026-12-10; PEP 0006: host/cpu-0, host/gpu-0000-01-00-0, ...)
             below = path.startswith(device_path + "/") and (device_path != tree.HOST_PATH
                                                            or relative(path, device_path) in job.cache.entities)
             if path == device_path or below:
@@ -3974,8 +3973,7 @@ class Host:
         with self.lock:
             latest = job.cache.readings.get(rel)
             log = list(job.cache.reading_log.get(rel, ()))
-        device_path = path if not rel else path[: -(len(rel) + 1)]
-        return {"path": path, "now": now, **entity_state.reading_series(latest, log, fields, device_path, now, since)}
+        return {"path": path, "now": now, **entity_state.reading_series(latest, log, fields, now, since)}
 
     def series_paths(self) -> list[str]:
         """The entities (absolute paths) whose plugin holds State points: where ``values_json`` can answer with data."""

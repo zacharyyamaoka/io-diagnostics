@@ -265,8 +265,10 @@ reads the root's `rollup`.
 - **`via` is connectivity:** host → port → hub → fdcanusb → CAN bus → node. It answers "which wire" and is the
   knock-on path.
 - **`part_of` is composition:** moteus node → driver, motor, encoder; D405 → colour and depth streams. Each entity
-  has one parent edge. A part carries no `hardware_id` or `identity`, and parts are one level deep (HA child devices).
-  A part's status records carry the physical parent's `hardware_id`, so stock viewers group them under the device.
+  has one parent edge. A part carries no `identity`, and parts are one level deep (HA child devices). A part carries
+  a `hardware_id` only when it has an address of its own (a computer's GPU `pci:0000:01:00.0`, a drive `block:nvme0n1`;
+  docs/peps/0006, 2026-12-10); otherwise its status records carry the physical parent's, so stock viewers group them
+  under the device.
 - A record with no `path` (any stock `/diagnostics` message) attaches to the entity with the same `hardware_id`.
   That is the payoff of repeatable identity.
 - Entities are sent once and on change. Status records refer to them by `path`.

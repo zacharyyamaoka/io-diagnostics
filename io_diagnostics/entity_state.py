@@ -202,10 +202,11 @@ def declared_tabs(describe: dict | None, rel: str) -> list[dict]:
 PAGE_SCHEMA = "contract-page/0"
 
 
-def contract_page(describe: dict | None, cache: JobCache, rel: str, device_path: str, now: float) -> dict | None:
+def contract_page(describe: dict | None, cache: JobCache, rel: str, now: float) -> dict | None:
     """The page an entity is drawn with and its latest reading, or None when its plugin sent no reading for it (the page then
-    keeps only the standard tabs). ``children`` come back as entity paths of the tree (absolute), so a page links straight to
-    each child's own page.
+    keeps only the standard tabs). A part's sub-parts are their own entities with their own pages (PEP 0006): a page never
+    lists another entity's reading. A page is keyed by its contract (``gpu``, ``servo``), so ``contract`` is the page's key, not
+    the plugin's top-level contract: a GPU part of the Computer reads "contract gpu", never "compute".
 
     WHY the plugin declares the page and the host only passes it on (robot_models PEP 0007, "describe the page, don't draw it";
     Zach, 2026-12-10): the contract owns what its page shows, the driver owns the data; RobotDx owns the drawing, ONE renderer
@@ -220,10 +221,8 @@ def contract_page(describe: dict | None, cache: JobCache, rel: str, device_path:
     age = round(now - reading.received, 3) if reading.received is not None else None
     return {"id": reading.page, "page": page if isinstance(page, dict) else None,
             "problem": "" if isinstance(page, dict) else f"the plugin declares no page {reading.page!r} in its describe",
-            "contract": (describe or {}).get("contract", ""), "value": reading.value, "stamp": reading.stamp,
-            "received": reading.received, "age_s": age, "stale": bool(stale_after is not None and age is not None and age > stale_after),
-            "children": {key: [f"{device_path}/{member}" if member else device_path for member in members]
-                         for key, members in reading.children.items()}}
+            "contract": reading.page, "value": reading.value, "stamp": reading.stamp,
+            "received": reading.received, "age_s": age, "stale": bool(stale_after is not None and age is not None and age > stale_after)}
 
 
 def _at(value: Any, dotted: str) -> Any:
@@ -246,7 +245,7 @@ def _plottable(value: Any) -> Any:
     return None
 
 
-def reading_series(latest, log: list, fields: list[str], device_path: str, now: float, since: float | None = None) -> dict:
+def reading_series(latest, log: list, fields: list[str], now: float, since: float | None = None) -> dict:
     """``{"reading": <contract_page-like latest or None>, "series": {field: [[received, value]]}}``: each plotted field's
     recent values (a number, or a list of them for an array field: one line per element), newer than ``since``."""
 
@@ -263,6 +262,5 @@ def reading_series(latest, log: list, fields: list[str], device_path: str, now: 
     if latest is None:
         return {"reading": None, "series": series}
     age = round(now - latest.received, 3) if latest.received is not None else None
-    return {"reading": {"id": latest.page, "value": latest.value, "stamp": latest.stamp, "received": latest.received, "age_s": age,
-                        "children": {key: [f"{device_path}/{member}" for member in members] for key, members in latest.children.items()}},
+    return {"reading": {"id": latest.page, "value": latest.value, "stamp": latest.stamp, "received": latest.received, "age_s": age},
             "series": series}

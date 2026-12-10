@@ -1,5 +1,6 @@
-# The real computer plugin (driver_computer) replaying its recording with a board fan chip (one fan in alarm): the Computer's
-# nested parts, their pages and the Parts roll-up, with no machine read. Never touches hardware.
+# The real computer plugin (driver_computer) replaying its recording with a board fan chip (one fan in alarm): the Computer and
+# each of its parts on its own contract page, and the Parts roll-up, with no machine read. Never touches hardware.
+# tests/test_contract_pages.js runs a copy; IO_DIAG_DRIVER_COMPUTER / IO_DIAG_DRIVER_PYTHON point it at another driver checkout.
 name = "computer"
 command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_computer", "python", "-m", "driver_computer.diagnostics", "--replay",
            "/home/bam/driver_computer/tests/fixtures/snapshot-with-fans.json"]
