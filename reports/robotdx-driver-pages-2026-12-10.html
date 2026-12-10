@@ -47,11 +47,11 @@ The firmware twin copies the device's software and sits between them; a <b>model
 <text class="mut" x="540" y="208">pure step(state, command, dt) → (state, reply)</text>
 <text class="mut" x="540" y="228">config table, clamps, refusals, faults, onboard PID / AE / gimbal loop</text>
 <path class="arrow" d="M640 272 V312"/><path class="arrow" d="M880 312 V272"/>
-<text x="652" y="297">effort (N·m) · camera pose · settings</text><text x="820" y="297" text-anchor="end"></text>
+<text x="628" y="297" text-anchor="end">effort · camera pose · settings</text>
 <text x="40" y="330" font-weight="600" style="fill:var(--ok)">INSIDE contract  (today: JointModel, PinholeCameraModel + Scene)</text>
 <rect class="model" x="520" y="340" width="460" height="70" rx="6"/><text x="540" y="366" font-weight="600">Model  (robot_models)</text>
-<text class="mut" x="540" y="390">RigidJointModel · servo ladder rung · MujocoWorld joint · IdealScene · MujocoScene</text>
-<text x="890" y="297" text-anchor="end">→ joint state · pixels + depth</text>
+<text class="mut" x="540" y="390">RigidJointModel · servo rung · MuJoCo joint · IdealScene · MujocoScene</text>
+<text x="892" y="290">state ·</text><text x="892" y="306">pixels</text>
 </g></svg></div>
 
 <h2>2 · The inside seam today, in code</h2>
