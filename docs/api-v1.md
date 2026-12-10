@@ -308,6 +308,7 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   "tabs": [{"id": "processes", "title": "Processes", "kind": "table", "status": "Processes", "values": ["top_cpu", "top_memory"]}],
   "contract_page": null,
   "entity": {"schema": "diagnostics-record/0", "record": "entity", "path": "...", "...": "contract to_dict(Entity)"},
+  "links": {"joint:can11_hinge": "host/usb1/port-1-3/usb-1-3/can/11/can11_hinge"},
   "setup": {"role": "device", "file": "/home/bam/.config/io-diagnostics/expected.toml", "note": "", "editable": true,
             "rigs": ["1-DOF test rack"], "rig": "1-DOF test rack", "expected": true, "retired": null,
             "nodes_expected": ["can/1", "can/14", "can/15"], "node_notes": {"can/15": "being replaced"},
@@ -319,6 +320,11 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   "composite": null
 }
 ```
+
+- `links` (additive, 2026-12-10, docs/peps/0008): for each name a contract page's Link panel shows (`"<to>:<name>"`, e.g. the servo's
+  `joint:can11_hinge`), the row of that kind and name, nearest this one; `{}` when nothing resolves (the page then draws a label).
+  `entity.assembly` (a joint's parts: role, robotparts `model_id`, the part's row `path` or none) and `entity.declared_by` (the
+  hardware folder that declares a row no driver discovers; such a row gets no link `badge`) ride in `entity` as the record has them.
 
 - `composite`: `null` for every entity but a composite row, where it is that composite's object as `GET /api/v1/state`
   `composition.composites[]` carries it. A composite's `actions` hold its plugin's own and, for each standard action that all (or, with

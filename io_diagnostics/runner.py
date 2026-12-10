@@ -153,7 +153,8 @@ def reroot(records: list, device_path: str, hardware_id: str) -> tuple[list, str
     moved = []
     for record in records:
         if isinstance(record, Entity):
-            moved.append(dataclasses.replace(record, path=move(record.path), via=move(record.via), part_of=move(record.part_of)))
+            moved.append(dataclasses.replace(record, path=move(record.path), via=move(record.via), part_of=move(record.part_of),
+                                             assembly=moved_assembly(record.assembly, move)))
         elif isinstance(record, DiagnosticStatus):
             moved.append(dataclasses.replace(record, path=move(record.path), caused_by=tuple(map(move, record.caused_by))))
         else:  # event / state / config / frame: one path
@@ -161,10 +162,18 @@ def reroot(records: list, device_path: str, hardware_id: str) -> tuple[list, str
     return moved, alias
 
 
+def moved_assembly(parts, move):
+    """An assembly's parts with each row path moved like the entity's own (PEP 0008); a bolted part's "" (no row) stays "". WHY: the
+    paths are tree paths like via's, so a re-plugged device's joint still opens its board and motor rows."""
+
+    return tuple(dataclasses.replace(part, path=move(part.path)) if part.path else part for part in parts)
+
+
 def _relativize(record, device_path: str):
     if isinstance(record, Entity):
         return dataclasses.replace(record, path=relative(record.path, device_path),
-                                   via=relative(record.via, device_path), part_of=relative(record.part_of, device_path))
+                                   via=relative(record.via, device_path), part_of=relative(record.part_of, device_path),
+                                   assembly=moved_assembly(record.assembly, lambda path: relative(path, device_path)))
     if isinstance(record, DiagnosticStatus):
         # WHY caused_by too: a composite names its members the way it writes paths, relative to its device
         return dataclasses.replace(record, path=relative(record.path, device_path),
@@ -175,7 +184,8 @@ def _relativize(record, device_path: str):
 def _absolutize(record, device_path: str):
     if isinstance(record, Entity):
         return dataclasses.replace(record, path=absolute(record.path, device_path),
-                                   via=absolute(record.via, device_path), part_of=absolute(record.part_of, device_path))
+                                   via=absolute(record.via, device_path), part_of=absolute(record.part_of, device_path),
+                                   assembly=moved_assembly(record.assembly, lambda path: absolute(path, device_path)))
     if isinstance(record, DiagnosticStatus):
         return rebase(record, device_path)
     return dataclasses.replace(record, path=absolute(record.path, device_path))

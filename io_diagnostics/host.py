@@ -795,6 +795,28 @@ def _diagnostics_match(entity) -> tuple[str, str]:
     return str(identity.get("model_id") or ""), kind
 
 
+
+def page_links(path: str, contract_page: dict | None, entities: dict) -> dict[str, str]:
+    """``{"<to>:<name>": <entity path>}`` for each name a contract page's Link panel shows ("→ joint can11_hinge"): the entity of
+    that kind and name, the one nearest this row when two share a name. A name with no row is left out and the page draws a
+    label. WHY the host resolves it: the page only knows the joint's NAME (ServoState.name); the tree knows where its row is
+    (docs/peps/0008)."""
+
+    page = (contract_page or {}).get("page") or {}
+    value = (contract_page or {}).get("value") or {}
+    out: dict[str, str] = {}
+    for section in page.get("sections") or ():
+        for panel in section.get("panels") or ():
+            if panel.get("kind") != "link" or not panel.get("field"):
+                continue
+            named = entity_state._at(value, panel["field"])
+            for name in named if isinstance(named, list) else [named] if named else []:
+                candidates = [other for other, entity in entities.items() if entity.kind == panel.get("to") and entity.name == name]
+                if candidates:
+                    shared = lambda other: len(os.path.commonpath([path, other]).split("/"))  # noqa: E731
+                    out[f"{panel.get('to')}:{name}"] = max(candidates, key=shared)
+    return out
+
 class Host:
     def __init__(self, *, plugins_dir: Path = PLUGINS_DIR, clock: Clock | None = None, os_source=None,
                  fixture: dict | None = None, plugin_env: dict[str, str] | None = None, enable: tuple[str, ...] = (),
@@ -2498,6 +2520,7 @@ class Host:
                 "faults": [self.fault_json(fault, view) for fault in self.faults.all() if fault.path == path],
                 "events": [activity_module.event_json(event, self.utc_offset_s, names) for event in events],
                 "entity": to_dict(merged.entities[path]), "setup": self.setup_json(path, view),
+                "links": page_links(path, extra.get("contract_page"), merged.entities),
                 "composite": (self.composite_json(view.composition.by_path[path], view.composition)
                               if view.composition is not None and path in view.composition.by_path else None)}
 
@@ -4060,6 +4083,9 @@ class Host:
         device_path = tree.nearest_device(path, merged, layer)
         if device_path is None or path == tree.HOST_PATH:
             return None
+        entity = merged.entities.get(path)
+        if entity is not None and entity.declared_by:
+            return None  # WHY: a part the hardware folder declares has no link of its own; its board's USB is not its (PEP 0008)
         device = layer.devices.get(layer.device_of_path.get(device_path, ""), {})
         attrs = device.get("attrs") or {}
         usb = {"speed_mbps": attrs.get("speed_mbps"), "version": attrs.get("usb_version")} if device.get("bus") == "usb" and attrs.get("speed_mbps") else None

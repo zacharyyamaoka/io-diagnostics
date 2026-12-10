@@ -40,6 +40,8 @@ SCHEMA = "diagnostics-record/0"
 RECORD_VERSION = "0.2"
 # 0.2 also (2026-10-24, docs/state-config-v1.md): the ``state``, ``config`` and ``frame`` record kinds, ``Measurement.meaning`` and
 # the ``watch`` verb: the entity page's State, Configuration and image sections.
+# 0.2 addendum (2026-12-10, docs/peps/0008): ``Entity.assembly`` (a joint's parts) and ``Entity.declared_by`` (an entity a
+# deployment's hardware folder declares, with no link or heartbeat of its own); additive, so the revision stays 0.2.
 
 # caused_by on the stock side: one value, appended last, the member paths joined by ", ". A person reads it in rqt;
 # ``from_diagnostic_status`` leaves it a plain value (a stock message is never re-read as v0 structure), so the trip
@@ -355,21 +357,41 @@ class Action:
 
 
 @dataclass(frozen=True)
+class AssemblyPart:
+    """v0.2 addendum (2026-12-10, PEP 0008): one part an assembly is built from, as its deployment states it (robot_msgs
+    ``PartUse``): its ``role`` ("driver", "motor", "gearbox"), its robotparts id (``model_id``) and, when that part also has a
+    row of its own in the connection tree (a board, a wired motor), that row's ``path``; "" for a bolted part with no row."""
+
+    role: str
+    model_id: str
+    path: str = ""
+
+
+@dataclass(frozen=True)
 class Entity:
     """What and where a thing is. Sent once and on change (Autoware struct vs status, DroneCAN GetNodeInfo)."""
 
     path: str  # the key every status, event and fault refers to
     name: str = ""
-    kind: str = ""  # host / port / device / bus / node / part / stream: the UI's icon and wording
+    kind: str = ""  # host / port / device / bus / node / part / joint / stream: the UI's icon and wording
     via: str | None = None  # connectivity parent: the port, hub, adapter or bus it is reached through
     part_of: str | None = None  # composition parent: the product it is a logical part of
     hardware_id: str = ""  # the repeatable identifier; a part carries one only when it has an address of its own (PEP 0006)
     identity: Mapping[str, str] = field(default_factory=dict)  # descriptive, may change: IDENTITY_KEYS
     owner: str = ""  # who registered it and executes its actions ("whoever owns the port does the talking")
     actions: tuple[Action, ...] = ()
+    # v0.2 addendum (2026-12-10, docs/peps/0008): an assembly (a joint) lists the parts it is built from. WHY a list on the
+    # assembly and not a third parent edge: RobotDx's tree is the connection tree (PEP 0007); a gearbox is bolted, not wired, so
+    # it gets no row and no edge, only a line on its joint's page. Never a tree edge; the host passes it through, paths rebased.
+    assembly: tuple[AssemblyPart, ...] = ()
+    # v0.2 addendum (PEP 0008): where an entity no driver discovers is written down (a deployment's hardware folder). Such an
+    # entity has no link and no heartbeat of its own, so RobotDx says where it comes from instead of a link chip and "heard".
+    declared_by: str = ""
 
     def __post_init__(self):
         object.__setattr__(self, "actions", tuple(self.actions))
+        assembly = tuple(AssemblyPart(**part) if isinstance(part, Mapping) else part for part in self.assembly)
+        object.__setattr__(self, "assembly", assembly)
 
 
 @dataclass(frozen=True)
@@ -586,6 +608,8 @@ def _build(cls, data: Mapping):
             value = tuple(_build(Measurement, item) for item in value)
         elif name == "actions":
             value = tuple(_build(Action, item) for item in value)
+        elif name == "assembly":
+            value = tuple(_build(AssemblyPart, item) for item in value)
         elif name == "preconditions":
             value = tuple(tuple(pair) for pair in value)
         elif name == "caused_by":
@@ -690,6 +714,13 @@ def validate(record) -> list[str]:
                 problems.append(f"{where}: identity key {key!r} is not one of {IDENTITY_KEYS}")
         for action in record.actions:
             problems += validate(action)
+        for part in record.assembly:
+            if not (isinstance(part, AssemblyPart) and part.role and part.model_id):
+                problems.append(f"{where}: an assembly part needs a role and a model_id (its robotparts id)")
+            elif part.path and part.path == record.path:
+                problems.append(f"{where}: lists itself in its own assembly")
+        if record.declared_by and not isinstance(record.declared_by, str):
+            problems.append(f"{where}: declared_by must be a string (the file that declares it)")
     elif isinstance(record, State):
         where = f"state {record.path or '?'} / {record.name or '-'}"
         if record.expected_period_s is not None and not (_finite(record.expected_period_s) and record.expected_period_s > 0):
@@ -1170,7 +1201,7 @@ __all__ = [
     "SCHEMA", "RECORD_VERSION", "CAUSED_BY_KEY", "CAUSED_BY_SEPARATOR", "STANDARD_ACTIONS", "QUALIFIED_ACTIONS", "STANDARD_EVENT_CODES", "UNKNOWN", "OK", "WARN", "ERROR", "STALE", "LEVELS", "RANK", "ROS_LEVEL", "FROM_ROS_LEVEL", "MODES",
     "STALE_FACTOR", "STALE_FLOOR_S", "EVENT_SEVERITIES", "PENDING", "CONFIRMED", "HEALED", "CLEARED",
     "FAULT_STATUSES", "IDENTITY_KEYS", "PASSIVE", "TOUCHES", "CHANGES", "DANGERS",
-    "KeyValue", "Measurement", "SourceRef", "DiagnosticStatus", "Action", "Entity", "Event", "Fault", "Reading",
+    "KeyValue", "Measurement", "SourceRef", "DiagnosticStatus", "Action", "AssemblyPart", "Entity", "Event", "Fault", "Reading",
     "to_diagnostic_status", "from_diagnostic_status", "to_diagnostic_array", "from_diagnostic_array", "to_ros_log", "from_ros_log", "ROS_LOG_LEVEL",
     "to_dict", "from_dict", "validate", "effective_level", "restarted",
     "Rollup", "Summary", "summarize", "Debounce", "DEFAULT_DEBOUNCE", "FaultManager",

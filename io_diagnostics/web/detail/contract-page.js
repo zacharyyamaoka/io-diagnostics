@@ -46,10 +46,20 @@
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : m ? `${m} min ${s % 60} s` : `${s} s`;
   }
+  const hex4 = (n) => (typeof n === 'number' ? n.toString(16).padStart(4, '0') : String(n));
+  function addressText(value) {
+    if ('vendor_id' in value) {
+      return [`USB ${hex4(value.vendor_id)}${value.product_id != null ? `:${hex4(value.product_id)}` : ''}`, value.serial, value.port_path ? `port ${value.port_path}` : '']
+        .filter(Boolean).join(' · ');
+    }
+    return Object.entries(value).filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) => `${k} ${v}`).join(' · ') || '—';
+  }
   function display(value, unit = '') {
     if (value === null || value === undefined) return { text: '—', unit: '', missing: true };
     if (typeof value === 'boolean') return { text: value ? 'yes' : 'no', unit: '' };
     if (typeof value === 'string') return { text: value || '""', unit: '' };
+    // a robot_msgs DeviceAddress (CanBusStatus.adapter, ...) reads as the address a person knows, never raw JSON
+    if (value && typeof value === 'object' && !Array.isArray(value)) return { text: addressText(value), unit: '' };
     if (Array.isArray(value)) {
       const numbers = value.filter((v) => typeof v === 'number' && Number.isFinite(v));
       if (!value.length) return { text: 'none', unit: '' };
@@ -161,7 +171,13 @@
   function linkPanel(panel, env) {
     const value = at(sourceValue(panel, env), panel.field);
     const names = Array.isArray(value) ? value : value ? [value] : [];
-    const body = names.length ? names.map((name) => `<span class="cp-link" data-cp-link="${esc(panel.to)}:${esc(name)}">${esc(panel.to)} ${esc(name)}</span>`).join(' ') : '<span class="cp-missing">not linked</span>';
+    // WHY a row link only when the host found the row (node.links, docs/peps/0008): the page knows the joint's name, the tree knows its row;
+    // a name with no row stays a label, never a dead link
+    const target = (name) => (env.links || {})[`${panel.to}:${name}`];
+    const body = names.length ? names.map((name) => (target(name)
+      ? `<a class="cp-link link" data-go="${esc(target(name))}" data-cp-link="${esc(panel.to)}:${esc(name)}" tabindex="0" title="open ${esc(panel.to)} ${esc(name)}">${esc(panel.to)} ${esc(name)}</a>`
+      : `<span class="cp-link" data-cp-link="${esc(panel.to)}:${esc(name)}" title="no row for this ${esc(panel.to)} in RobotDx">${esc(panel.to)} ${esc(name)}</span>`)).join(' ')
+      : '<span class="cp-missing">not linked</span>';
     return `<section class="cp-panel cp-linkp" data-cp-kind="link">${head(panel)}<div class="cp-links">→ ${body}</div></section>`;
   }
 
@@ -238,6 +254,7 @@
 .cp-stream-img { max-width: 100%; border-radius: var(--io-radius-sm); }
 .cp-stream-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 16 / 9; max-height: 220px; border: 1px dashed var(--io-border); border-radius: var(--io-radius-sm); color: var(--io-muted); font-size: 12px; }
 .cp-links { font-size: 13px; }
+a.cp-link { cursor: pointer; }
 .cp-link { display: inline-block; padding: 1px 8px; border: 1px solid var(--io-border); border-radius: var(--io-radius-sm); font: 12px var(--io-font-mono); }
 .cp-fields { display: grid; gap: 4px; margin-top: 6px; }
 .cp-frow { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; color: var(--io-muted); }

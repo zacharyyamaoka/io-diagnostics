@@ -291,6 +291,20 @@
     return `<span class="d6-rr" data-d6-rerun="${r.live ? 'live' : 'idle'}"><span class="d6-rr-dot${r.live ? ' on' : ''}" title="${r.live ? 'streaming now' : 'not streaming now'}"></span>`
       + `<a class="link" href="${h.esc(String(r.url).trim())}" target="_blank" rel="noopener" title="${h.esc(r.label || '')}">Open in Rerun ↗</a></span>`;
   }
+  function declaredLine(folder, h) {
+    const name = String(folder).replace(/\/+$/, '').split('/').pop();
+    return `<div class="d6-line" data-d6-declared><span class="d6-badge-c d6-declared" title="${h.esc(folder)}">from the hardware folder ${h.esc(name)}</span>`
+      + '<span class="d6-heard">not discovered: no link, no heartbeat of its own</span></div>';
+  }
+  // a joint's parts (docs/peps/0008): role, robotparts id, and the part's own row when it has one (a board, a wired motor); a bolted part
+  // (gearbox, link plate) has no row: it is a line here, never a tree row (PEP 0007)
+  function assemblyList(entity, h) {
+    const parts = (entity && entity.assembly) || [];
+    return `<table class="d6-asm" data-d6-assembly><thead><tr><th>role</th><th>robotparts id</th><th>row</th></tr></thead><tbody>${parts.map((part) => `<tr data-role="${h.esc(part.role)}">`
+      + `<td>${h.esc(part.role)}</td><td class="mono">${h.esc(part.model_id)}</td>`
+      + `<td>${part.path ? `<a class="link" data-go="${h.esc(part.path)}">open</a>` : '<span class="muted" title="bolted, not wired: no driver reports it">bolted · no row</span>'}</td></tr>`).join('')}</tbody></table>`
+      + (entity.declared_by ? `<div class="muted d6-asm-src">as <span class="mono">${h.esc(entity.declared_by)}</span> states it</div>` : '');
+  }
   function headerHtml(node, detail, ctx, row) {
     const h = ctx.h;
     const title = row ? row.label : usbText(node.name);
@@ -301,6 +315,9 @@
     const usb = detail && detail.badge && detail.badge.usb && root.IOUsb ? root.IOUsb.describe(detail.badge.usb) : { text: '', tip: '' };
     const badgeText = detail && detail.badge ? (detail.badge.kind === 'can' ? detail.badge.text : usb.text) : '';
     const badge = badgeText ? `<span class="d6-badge-c" title="${h.esc([usb.tip, detail.badge.kind === 'can' ? `via ${detail.badge.text.split(' · ')[1] || ''}` : ''].filter(Boolean).join(' · '))}">${h.esc(badgeText)}</span>` : '';
+    // WHY (docs/peps/0008): a part the deployment's hardware folder declares (a motor, a joint) has no link and no heartbeat of its
+    // own; it says where it comes from instead of borrowing its board's USB chip and reading "never heard"
+    const declaredBy = detail && detail.entity && detail.entity.declared_by;
     Heard.stale = node.stale || missing(node) ? ' · stale' : '';
     Heard.none = (missing(node) && node.presence.text) || 'never heard';
     if (Heard.path !== node.path) { Heard.path = node.path; Heard.text = null; }
@@ -312,7 +329,8 @@
       [node.edge === 'part_of' ? 'part of' : 'via', parent ? `<a class="link" data-go="${h.esc(parent.path)}" title="${h.esc(parent.name)}">${h.esc(usbText(parent.name))}</a>` : '']]
       .filter(([, v]) => v).map(([k, v]) => [k, /^<(span|a)/.test(String(v)) ? v : h.esc(v)]);
     return `<div class="d-head d6-head"><div class="d-title">${h.icon(node.icon)}<span class="d6-name">${h.esc(title)}</span>${showModel ? `<span class="d6-model">${h.esc(model)}</span>` : ''}${h.pill(node.level)}</div>`
-      + `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${rerunLink(node, h)}</div>`
+      + (declaredBy ? declaredLine(declaredBy, h)
+        : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${rerunLink(node, h)}</div>`)
       + headMessage(node, h)
       + `<div class="d6-hw">${hw.map(([k, v]) => `<span><span class="d6-k">${h.esc(k)}</span> <span class="mono">${h.esc(v)}</span></span>`).join('')}`
       + `<button class="d6-more" data-d6-more aria-expanded="${open}">${open ? 'Less' : 'More'} ${open ? '▴' : '▾'}</button></div>`
@@ -444,6 +462,9 @@
     const section = d1a && d1a.embed ? d1a.embed(document.getElementById('detail'), node, detail, ctx, hooks)
       : '<div class="muted">The Diagnostics section (detail/d1a.js) did not load.</div>';
     return rollsUp(node, [...checks].sort((a, b) => rankOf(b.effective_level) - rankOf(a.effective_level)), ctx) + section
+      + (detail.entity && detail.entity.assembly && detail.entity.assembly.length
+        ? plain('d6-assembly', `Built from · ${detail.entity.assembly.length}`, assemblyList(detail.entity, ctx.h), 'the parts its deployment names')
+        : '')
       + plain('d6-children', `Below · ${kids}`, childrenList(node, ctx), 'each row\'s own health over the same window')
       + fold(ctx, 'faults', `Faults · ${detail.faults.length}`, p.faults()) + fold(ctx, 'links', 'Link health', p.links(), 'the computer diagnoses its own wires')
       + fold(ctx, 'setup', 'Expected setup', p.setup(), 'the rig file, never the device') + fold(ctx, 'status', 'Rollup', p.status())
@@ -761,6 +782,10 @@
 .d6-name { min-width: 0; overflow-wrap: anywhere; }
 .d6-model { font: 400 13px var(--io-font-ui); color: var(--io-muted); }
 .d6-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
+.d6-asm { border-collapse: collapse; font-size: 12.5px; margin: 2px 0 4px; }
+.d6-asm th, .d6-asm td { padding: 3px 18px 3px 0; text-align: left; border-bottom: 1px solid var(--io-border-soft); }
+.d6-asm th { font-weight: 600; color: var(--io-muted); }
+.d6-asm-src { font-size: 12px; margin-top: 4px; }
 .d6-badge-c { display: inline-flex; align-items: center; padding: 1px 9px; border: 1px solid var(--io-border); border-radius: var(--io-radius-pill); font: 600 11.5px var(--io-font-ui); color: var(--io-text-strong); background: var(--io-control); }
 .d6-heard { color: var(--io-muted); font-variant-numeric: tabular-nums; }
 .d6-rr { display: inline-flex; align-items: center; gap: 6px; }
@@ -1016,7 +1041,7 @@
     Object.assign(PageLive, { path: null, index: -1, data: null, timer: null, inflight: false, fields: '' });
   }
   function pageEnv(node, detail, ctx) {
-    return { path: node.path, streams: (detail && detail.streams) || [] };
+    return { path: node.path, streams: (detail && detail.streams) || [], links: (detail && detail.links) || {} };
   }
   function contractBody(node, detail, ctx, index) {
     const live = PageLive.path === node.path && PageLive.index === index ? PageLive.data : null;
