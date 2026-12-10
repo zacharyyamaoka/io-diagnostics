@@ -5,7 +5,7 @@
 # and reads diagnostics-record/0 JSON lines (contract/record.py) from stdout. Paths are rooted at
 # $IO_DIAGNOSTICS_DEVICE_PATH (the device's own row): <row>/can is the bus, <row>/can/<id> each board.
 # Run by hand (passive: never opens the port):
-#   uv run --project <cwd> --extra hardware python -m moteus_servo.diagnostics diagnose --device 272813EF --passive
+#   uv run --project <cwd> python -m driver_moteus.diagnostics diagnose --device 272813EF --passive
 
 name = "moteus_servo"
 description = "fdcanusb adapters + moteus boards: ids, identity, firmware vs latest, read-only config, can status, reply loss"
@@ -23,17 +23,16 @@ enabled = true
 exclusive = "rack-bus"
 
 # WHY uv run in the driver's own project: moteus and pyserial live in the driver's env, never in io-diagnostics'.
-# WHY bam_ws main (2026-12-10): the old worktree path (.claude/worktrees/traj-sim2real-rack) was swept, which made every
-# fdcanusb row read "could not start: FileNotFoundError". main's plugin has no --deployment-record yet, so Identify
+# WHY driver_moteus (2026-12-10): the driver moved to its own package (robotparts PEP 0008); the plugin id stays
+# moteus_servo. Before that the old worktree path was swept, so every fdcanusb row read "could not start". main's plugin has no --deployment-record yet, so Identify
 # (wiggle) refuses to move a board until it does: the safe side. Next home: driver_moteus (robotparts PEP 0008).
 # The options before the verb are this installation's: the rack inventory (last-known ids per adapter, so a
 # silent board is named), the firmware release cache (update check), the rack bus lock, and the period that
 # every status promises as expected_period_s (keep it equal to period_s).
 command = [
   "uv", "run", "--quiet",
-  "--project", "/home/bam/bam_ws/src/core/mdp/agent/actuators/moteus_servo",
-  "--extra", "hardware",
-  "python", "-m", "moteus_servo.diagnostics",
+  "--project", "/home/bam/driver_moteus",
+  "python", "-m", "driver_moteus.diagnostics",
   "--inventory", "/archive/datasets/bam_rig/rack_inventory",
   "--firmware-cache", "/home/bam/.cache/moteus-firmware",
   "--bus-lock", "/home/bam/.cache/rack-commissioning/bus.lock",
@@ -41,7 +40,7 @@ command = [
   "--loaded-ids", "1",
   "--moteus-tool", "/home/bam/.local/bin/moteus_tool",
 ]
-cwd = "/home/bam/bam_ws/src/core/mdp/agent/actuators/moteus_servo"
+cwd = "/home/bam/driver_moteus"
 # WHY --loaded-ids 1: CAN 1's joint has a hard stop and a gravity load, so its calibrate confirm says so.
 # WHY --deployment-record: Identify (wiggle) moves a board only when its live servo config equals this record's
 # (bam_rack_twin's config interlock), and reads the board's frame (CAN 1 still reports its rotor) from it. Loaded

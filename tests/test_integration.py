@@ -29,7 +29,7 @@ PLUGINS_D = ROOT / "plugins.d"
 LIVE_PASSIVE = ROOT / "tests" / "fixtures" / "plugins-live-passive"
 FIXTURE_PLUGINS = ROOT / "tests" / "fixtures" / "plugins"
 RACK_PC = "bam-GPU"
-DRIVERS = {"moteus_servo": "moteus_servo.diagnostics", "intel_rgbd": "intel_rgbd.diagnostics"}
+DRIVERS = {"moteus_servo": "driver_moteus.diagnostics", "intel_rgbd": "driver_realsense.diagnostics"}
 
 
 def walk(node: dict):
@@ -56,7 +56,7 @@ def test_plugins_d_runs_the_real_driver_module_in_its_own_project_enabled_in_the
     project = Path(command[command.index("--project") + 1])
     assert project == Path(declared["cwd"]) and project.is_absolute()
     if project.is_dir():  # the driver checkout is on this machine: the module the command names exists
-        assert (project / "src" / name / "diagnostics.py").is_file()
+        assert (project / "src" / DRIVERS[name].rsplit(".", 1)[0] / "diagnostics.py").is_file()  # the driver package's own module (robotparts PEP 0008)
 
 
 def test_a_host_on_plugins_d_matches_the_rack_adapter_without_being_asked():

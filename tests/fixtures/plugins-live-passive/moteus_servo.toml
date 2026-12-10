@@ -10,19 +10,17 @@ description = "moteus_servo, passive only (--passive): adapter presence, holders
 command = [
   "{python}", "{here}/passive_guard.py",  # WHY: refuses anything but describe / diagnose --passive, host bug or not
   "uv", "run", "--quiet",
-  "--project", "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/actuators/moteus_servo",
-  "--extra", "hardware",
-  "python", "-m", "moteus_servo.diagnostics",
+  "--project", "/home/bam/driver_moteus",
+  "python", "-m", "driver_moteus.diagnostics",
   "--inventory", "/archive/datasets/bam_rig/rack_inventory",
   "--firmware-cache", "/home/bam/.cache/moteus-firmware",
   "--bus-lock", "/home/bam/.cache/rack-commissioning/bus.lock",
   "--expected-period", "300",
   "--loaded-ids", "1",
-  "--deployment-record", "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/dev/bam_rack_twin/records/one-dof-test-rack/deployment.json",
   "--moteus-tool", "/home/bam/.local/bin/moteus_tool",
 ]
 diagnose_args = ["--passive"]
-cwd = "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/actuators/moteus_servo"
+cwd = "/home/bam/driver_moteus"
 timeout_s = 60
 period_s = 300
 matches = ["usb:0483:5740", "by-id:*fdcanusb*"]

@@ -3,7 +3,7 @@
 #   describe | diagnose --device <id> | act --device <id> --action <name> [--confirm <token>] [--dry-run]
 # and reads diagnostics-record/0 JSON lines (contract/record.py) from stdout.
 # Run by hand (sysfs, /proc and the V4L2 control plane's read ioctls; never the stream, never the gimbal):
-#   uv run --project /home/bam/bam_ws/src/core/mdp/agent/sensors/obsbot_ptz_camera python -m obsbot_ptz_camera.diagnostics diagnose
+#   uv run --project /home/bam/driver_obsbot python -m driver_obsbot.diagnostics diagnose
 
 name = "obsbot_ptz_camera"
 description = "OBSBOT PTZ cameras: identity, USB link, image controls, pan/tilt/zoom in degrees, who holds the stream"
@@ -19,13 +19,13 @@ enabled = true
 # WHY uv run in the driver's own project: the plugin imports only the package's stdlib core, so no extra is asked
 # for; uv run's sync is inexact, so it never removes the [viewer] extra an obsbot-viewer in the same .venv runs on.
 # open_console starts the viewer through the package's own `--extra viewer`.
-# WHY the main checkout's path: the plugin lands on bam_ws main (no worktree path to retire).
+# WHY driver_obsbot (2026-12-10): the driver moved to its own package (robotparts PEP 0008); the plugin id stays obsbot_ptz_camera.
 command = [
   "uv", "run", "--quiet",
-  "--project", "/home/bam/bam_ws/src/core/mdp/agent/sensors/obsbot_ptz_camera",
-  "python", "-m", "obsbot_ptz_camera.diagnostics",
+  "--project", "/home/bam/driver_obsbot",
+  "python", "-m", "driver_obsbot.diagnostics",
 ]
-cwd = "/home/bam/bam_ws/src/core/mdp/agent/sensors/obsbot_ptz_camera"
+cwd = "/home/bam/driver_obsbot"
 
 # Seconds per diagnose call. A live diagnose is uv start + sysfs + about 50 control reads + one /proc walk:
 # 0.8 s measured on 2026-11-13 with the camera streaming in obsbot-viewer.

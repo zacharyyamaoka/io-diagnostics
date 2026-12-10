@@ -3,7 +3,7 @@
 #   describe | diagnose --device <id> | act --device <id> --action <name> [--confirm <token>] [--dry-run]
 # and reads diagnostics-record/0 JSON lines (contract/record.py) from stdout.
 # Run by hand (passive: sysfs only, never asks the SDK):
-#   uv run --project <cwd> --extra real python -m intel_rgbd.diagnostics diagnose --passive
+#   uv run --project <cwd> --extra real python -m driver_realsense.diagnostics diagnose --passive
 
 name = "intel_rgbd"
 description = "Intel RealSense cameras: USB and RealSense serials, USB link, firmware vs recommended, configured streams"
@@ -20,21 +20,21 @@ enabled = true
 # moteus_servo's jobs in the "rack-bus" group (found live 2026-10-22 17:41), and a camera query in the other host
 # still showed that host's CAN probe as "paused", because two hosts' queues cannot see each other.
 # WHY uv run in the driver's own project: pyrealsense2 lives in the driver's env, never in io-diagnostics'.
-# WHY bam_ws main (2026-12-10): the old worktree path was swept. Next home: driver_realsense (robotparts PEP 0008).
+# WHY driver_realsense (2026-12-10): the driver moved to its own package (robotparts PEP 0008); the plugin id stays intel_rgbd.
 command = [
   "uv", "run", "--quiet",
-  "--project", "/home/bam/bam_ws/src/core/mdp/agent/sensors/intel_rgbd",
+  "--project", "/home/bam/driver_realsense",
   "--extra", "real",
-  "python", "-m", "intel_rgbd.diagnostics",
+  "python", "-m", "driver_realsense.diagnostics",
 ]
-cwd = "/home/bam/bam_ws/src/core/mdp/agent/sensors/intel_rgbd"
+cwd = "/home/bam/driver_realsense"
 
 # Seconds per diagnose call. A live diagnose is uv start + one camera_info query (about 1-2 s per camera).
 timeout_s = 30
 # Seconds per act call, never used by diagnose. WHY 900: rs-fw-update is given 300 s, on-chip calibration 120 s,
 # and a hardware_reset waits up to 15 s for the camera to re-enumerate (real.py HARDWARE_RESET_TIMEOUT_S).
 act_timeout_s = 900
-# Seconds between diagnose calls. Must equal intel_rgbd.diagnostics.DIAGNOSE_PERIOD_S: every status promises it as
+# Seconds between diagnose calls. Must equal driver_realsense.diagnostics.DIAGNOSE_PERIOD_S: every status promises it as
 # expected_period_s, and the host marks a record stale after max(3 x period, 5 s).
 period_s = 60
 

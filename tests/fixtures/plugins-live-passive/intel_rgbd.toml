@@ -10,12 +10,12 @@ description = "intel_rgbd, passive only (--passive): USB serial, USB link, video
 command = [
   "{python}", "{here}/passive_guard.py",  # WHY: refuses anything but describe / diagnose --passive, host bug or not
   "uv", "run", "--quiet",
-  "--project", "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/sensors/intel_rgbd",
+  "--project", "/home/bam/driver_realsense",
   "--extra", "real",
-  "python", "-m", "intel_rgbd.diagnostics",
+  "python", "-m", "driver_realsense.diagnostics",
 ]
 diagnose_args = ["--passive"]
-cwd = "/home/bam/bam_ws/.claude/worktrees/traj-sim2real-rack/src/core/mdp/agent/sensors/intel_rgbd"
+cwd = "/home/bam/driver_realsense"
 timeout_s = 60
 period_s = 60
 # matches come from the plugin's describe (usb 8086:0b*), as in plugins.d
