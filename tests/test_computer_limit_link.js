@@ -1,5 +1,5 @@
 // The Computer's Diagnostics on the real page, with the real computer plugin's checks over fixed readings (tests/test_computer.py
-// FakeProbe): the checks fold into one folder per device, and an open row says where its limits come from, the datasheet as a link.
+// FakeProbe, now driver_computer's tests/test_plugin_checks.py): the checks fold into one folder per device, and an open row says where its limits come from, the datasheet as a link.
 // Zach, 2026-11-10: "grouped by device on the computer. RAM, CPU, GPU, etc" and "I want to be able to click this expand it ... go to the
 // source for that threshold values as to why it was set at that value ... Ideally it should link to like a datasheet".
 //
@@ -10,6 +10,8 @@ const H = require('./entity_harness');
 const { chromium } = require(H.PLAYWRIGHT);
 const { check, fs, os, path } = H;
 
+const DRIVER = '/home/bam/driver_computer';
+const UV = '/home/bam/.local/bin/uv';
 const AMD = 'https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-9-7900x.html';
 
 // A plugin that matches the host and prints what the computer plugin prints for FakeProbe's readings (gigabyte_wmi at 97 °C on the
@@ -20,10 +22,10 @@ function writePlugin(root) {
   const script = path.join(root, 'computer_fake.py');
   fs.writeFileSync(script, `
 import json, sys
-sys.path[:0] = [${JSON.stringify(path.join(H.ROOT, 'tests'))}, ${JSON.stringify(path.join(H.ROOT, 'plugins', 'computer'))}, ${JSON.stringify(H.ROOT)}]
-from test_computer import FakeProbe, gigabyte
-import computer_diagnostics as computer
-from contract.record import OK, SCHEMA, DiagnosticStatus, KeyValue, to_dict
+sys.path[:0] = [${JSON.stringify(path.join(DRIVER, 'tests'))}, ${JSON.stringify(H.ROOT)}]
+from test_plugin_checks import FakeProbe, gigabyte
+import computer_diagnostics as computer  # driver_computer's flat-layout shim (tests/computer_diagnostics.py)
+from driver_computer.records import OK, SCHEMA, DiagnosticStatus, KeyValue, to_dict  # the driver writes its own records
 verb = next(word for word in sys.argv[1:] if word in ("describe", "diagnose", "act"))
 if verb == "describe":
     print(json.dumps({"name": "computer_fake", "version": "0", "schema": SCHEMA, "record_version": "0.2", "matches": ["host"], "actions": []}))
@@ -37,7 +39,8 @@ elif verb == "diagnose":
 else:
     sys.exit(2)
 `);
-  fs.writeFileSync(path.join(dir, 'computer_fake.toml'), `name = "computer_fake"\ncommand = ["{python}", ${JSON.stringify(script)}]\n`
+  // WHY the driver's env: the computer plugin moved to /home/bam/driver_computer (2026-12-10); its checks need psutil and robot_models
+  fs.writeFileSync(path.join(dir, 'computer_fake.toml'), `name = "computer_fake"\ncommand = ["${UV}", "run", "--quiet", "--project", ${JSON.stringify(DRIVER)}, "python", ${JSON.stringify(script)}]\n`
     + 'timeout_s = 60\nperiod_s = 10\nmatches = ["host"]\n');
   return dir;
 }

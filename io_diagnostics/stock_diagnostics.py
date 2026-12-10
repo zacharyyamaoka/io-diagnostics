@@ -1025,7 +1025,7 @@ def _traj_compare_payload(file: Path):
     return payload if isinstance(payload, dict) and isinstance(payload.get("comparisons"), list) else None
 
 
-# The Computer plugin's CPU temperature (plugins/computer: a "Temperature CPU (<chip>)" status, one measurement per sensor). WHY these
+# The Computer plugin's CPU temperature (driver_computer, on host/cpu: a "CPU: Temperature CPU (<chip>)" status, one measurement per sensor). WHY these
 # keys first: Tctl (k10temp, AMD) and "Package id 0" (coretemp, Intel) are the die's control temperature, what its throttling acts on
 CPU_STATUS_PREFIX = "Temperature CPU"
 CPU_KEYS = ("Tctl", "Tdie", "Package id 0", "CPU")

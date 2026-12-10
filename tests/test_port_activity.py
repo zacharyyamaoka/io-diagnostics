@@ -5,7 +5,7 @@ log to be a complete view of all the port activity"; "something that feels a bit
 - a provisional plug from udev within a second, confirmed IN PLACE by the kernel log (same id, never twice), seen
   through a fake ``udevadm monitor`` stream and a growing fake kernel log, and pushed to an ``/api/v1/events`` client;
 - the plugin boundary's ``follow`` verb: one long-running process per device, restarted with a backoff, bounded;
-- the computer plugin's ``follow`` (fake readings).
+- (the computer plugin's `follow` moved with the plugin to /home/bam/driver_computer, tests/test_plugin_follow.py, 2026-12-10).
 
 Every stream is a fake (a stdlib subprocess or a list); nothing here opens a device or reads the real journal.
 """
@@ -25,7 +25,6 @@ import urllib.request
 from pathlib import Path
 
 import pytest
-from test_computer import FakeProbe, computer
 from test_host_support import ROOT, FakeOs, SetClock, host_dict, standard_skeleton, usb_bus, usb_device
 
 from contract.record import ERROR, OK, DiagnosticStatus
@@ -564,67 +563,6 @@ def test_level_changes_are_events_stale_included():
     assert {activity.event_type(event.code) for event in events} == {"level"}
     assert len({activity.event_id(event) for event in events}) == 4
 
-
-# ----- the computer plugin's follow --------------------------------------------------------------------------------
-class FollowProbe(FakeProbe):
-    def __init__(self, **override):
-        super().__init__(**override)
-        self.clock_mono = 0.0
-        self.scans = 0
-
-    def monotonic(self):
-        return self.clock_mono
-
-    def processes(self):
-        self.scans += 1
-        return [{"pid": 1, "name": "init", "cpu_percent": 0.0, "rss": 10 * computer.MIB},
-                {"pid": 4242, "name": "python3", "cpu_percent": 200.0, "rss": 3 * computer.GIB},
-                {"pid": 77, "name": "chrome\tx", "cpu_percent": 40.0, "rss": 2 * computer.GIB}]
-
-
-def test_computer_follow_ticks_every_second_with_processes_every_three_and_clock_every_ten():
-    probe = FollowProbe()
-
-    def sleep(seconds):
-        probe.clock_mono += seconds
-
-    class Out:
-        lines: list[dict] = []
-
-        def write(self, text):
-            self.lines += [json.loads(line) for line in text.splitlines() if line]
-
-        def flush(self):
-            pass
-
-    out = Out()
-    options = computer.Options()
-    options.period_s = 1.0
-    assert computer.follow(options, probe, host="rig", ticks=10, out=out, sleep=sleep) == 0
-    names = [line["name"].removeprefix("rig: ") for line in out.lines]
-    assert names.count("CPU Information") == 10 and names.count("Processes") == 4 and names.count("NTP offset") == 1
-    periods = {line["name"].removeprefix("rig: "): line["expected_period_s"] for line in out.lines}
-    assert periods["CPU Information"] == 1.0 and periods["Processes"] == 3.0 and periods["NTP offset"] == 10.0
-    processes = next(line for line in out.lines if line["name"] == "rig: Processes")
-    assert processes["level"] == "ok"
-    assert processes["message"] == "3 processes · busiest python3 (pid 4242) 50.0 % CPU · largest python3 (pid 4242) 3.0 GiB"
-    values = {pair["key"]: pair["value"] for pair in processes["values"]}
-    assert values["top_cpu"].splitlines() == ["pid\tname\tcpu_percent\trss_bytes", f"4242\tpython3\t50.0\t{3 * computer.GIB}",
-                                              f"77\tchrome x\t10.0\t{2 * computer.GIB}", f"1\tinit\t0.0\t{10 * computer.MIB}"]
-    assert values["top_memory"].splitlines()[1].startswith("4242\t")
-    assert computer.describe()["follow"] == {"period_s": computer.FOLLOW_PERIOD_S}
-
-
-def test_the_real_computer_processes_reader_opens_only_proc():
-    opened = []
-    sys.addaudithook(lambda event, args: opened.append(os.fsdecode(args[0])) if event == "open" and args
-                     and isinstance(args[0], (str, bytes, os.PathLike)) else None)
-    probe = computer.LiveProbe()
-    probe.processes()
-    found = probe.processes()
-    assert found and all(row["cpu_percent"] >= 0 for row in found)
-    assert any(row["pid"] == os.getpid() for row in found)
-    assert not [path for path in opened if path.startswith("/dev/")]
 
 
 def test_a_usb3_device_on_a_usb2_link_is_a_downgrade_event(tmp_path):

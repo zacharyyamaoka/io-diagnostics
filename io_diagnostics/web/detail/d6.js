@@ -365,7 +365,7 @@
   }
   // An opened row says where its numbers come from (Zach, 2026-11-10: "I want to be able to click this expand it ... go to the source
   // for that threshold value as to why it was set at that value ... Ideally it should link to like a datasheet"). A plugin that knows
-  // says so in the values threshold_source / threshold_url (labels_source / labels_url for a sensor's name; plugins/computer). The URL is
+  // says so in the values threshold_source / threshold_url (labels_source / labels_url for a sensor's name; driver_computer's checks). The URL is
   // drawn as written (never shortened) and is a link only when it is http(s): a value is a plugin's text, and javascript: stays text.
   const SOURCES = [['threshold', 'Limits'], ['labels', 'Sensor names']];
   const webUrl = (text) => /^https?:\/\/[^\s"'<>]+$/i.test(String(text || '').trim());

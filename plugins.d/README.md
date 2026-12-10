@@ -87,9 +87,11 @@ shipped files write the `_s` spelling.
 The host passes the PHYSICAL device when a match is through one of its function nodes (the fdcanusb, not its
 `/dev/ttyACM0`). Host structure (buses, groups, ports) never matches; the host itself matches only `host`, and its
 records land on the host row (`--device` is the skeleton's host id, `""` is the Computer). `computer.toml` (enabled:
-passive, read-only, no actions) runs `plugins/computer` that way: CPU, RAM, HD Usage, temperatures, GPU, NTP offset,
-uptime, network and USB bandwidth, named after ROS's `diagnostic_common_diagnostics`; while a plugin diagnoses the
-host, the host adds its own `USB/PCIe links` line there.
+passive, read-only, no actions) runs the driver package `/home/bam/driver_computer` (robot_models COMPUTE, since
+2026-12-10; before, `plugins/computer`) that way: the Computer's parts (CPU, memory, GPUs, fans, disks, network interfaces,
+clock, USB buses) as entities under the host row, each with its contract page and reading (docs/contract-pages.md), the
+checks named after ROS's `diagnostic_common_diagnostics` on their parts, and `Parts` rolling them up on the Computer; while a
+plugin diagnoses the host, the host adds its own `USB/PCIe links` line there.
 
 ## The boundary (docs/build-plan-v1.md, "Plugin boundary")
 
