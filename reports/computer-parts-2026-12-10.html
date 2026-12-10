@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Computer Parts Pages</title>
+<style>
+:root{--bg:#fbfbfa;--fg:#1d1d1b;--mute:#6b6b66;--line:#e3e2dd;--card:#fff;--ok:#2f7d32;--warn:#a86b00;--accent:#2457c5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--fg:#ecebe6;--mute:#a3a29b;--line:#33322f;--card:#1f1f1d;--ok:#6cc070;--warn:#e0a640;--accent:#7aa2ff}}
+:root[data-theme="dark"]{--bg:#161615;--fg:#ecebe6;--mute:#a3a29b;--line:#33322f;--card:#1f1f1d;--ok:#6cc070;--warn:#e0a640;--accent:#7aa2ff}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;margin:0;padding:24px 16px}
+main{max-width:1100px;margin:0 auto}h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:34px 0 10px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.verdict{font-size:17px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);padding:12px 16px;border-radius:6px}
+code{background:var(--card);border:1px solid var(--line);padding:0 4px;border-radius:4px;font-size:13px}
+figure{margin:14px 0;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px}figure img{width:100%;height:auto;display:block;border-radius:4px}
+figcaption{color:var(--mute);font-size:13px;margin-top:6px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+pre{background:var(--card);border:1px solid var(--line);padding:10px;border-radius:6px;overflow-x:auto;font-size:13px}.mute{color:var(--mute)}
+</style></head><body><main>
+<h1>The computer is a part, and so is each of its parts</h1>
+<p class="mute">2026-12-10 · dfuture session "Computer diagnostics page description" · built by 4 Opus subagent lanes, landed and re-verified by the dispatcher</p>
+<div class="verdict"><b>Landed on main in five repos.</b> Each contract describes its page as data, and RobotDx and Rerun each draw it. The computer, its CPU, RAM, each GPU, each fan, each disk and each network card are separate parts, each with its own contract and page. Nesting stays RobotDx's connection tree.</div>
+
+<h2>Where it lives</h2>
+<table><tr><th>Repo</th><th>Commit</th><th>What</th><th>Proof (re-run by me)</th></tr>
+<tr><td>robot_msgs</td><td><code>9dcf452</code> (0.30.0)</td><td>Addresses for a computer and its parts: <code>Host Pci Block NetworkInterface Hwmon Cpu Memory</code> (PEP 0004 amended)</td><td>153 address/control tests pass</td></tr>
+<tr><td>robot_models</td><td><code>9a6e044</code> → <code>b770899</code></td><td>The page vocabulary (<code>interfaces/page.py</code>, PEP 0007). COMPUTE for the machine itself. CPU, MEMORY, GPU, FAN, DISK and NETWORK_INTERFACE contracts, each with a page and an Ideal part (PEP 0010). Pages for SERVO and the cameras.</td><td>1114 passed, 1 skipped; imports numpy only</td></tr>
+<tr><td>driver_computer (new, local)</td><td><code>7c67edc</code></td><td>Works like driver_moteus. <code>discover()</code> finds the computer plus one address per part; each part answers its own contract, and all read through one shared reader.</td><td>144 passed, 1 skipped, including the real reader on bam-GPU</td></tr>
+<tr><td>io-diagnostics (RobotDx)</td><td><code>0f74b27 0ca45f3 1c5ad08</code></td><td>One renderer draws any contract page. Each part is its own entity under the Computer, and the Computer's <code>Parts</code> check rolls up their health. The old computer plugin is gone (PEPs 0005, 0006).</td><td>17 py + 30 + 92 JS checks pass; full suite: no failures that aren't also on the base</td></tr>
+<tr><td>data_recorder</td><td><code>5661ac3 1c2cee6</code></td><td>Turns each page into a Rerun blueprint, one tab per part, through <code>Recorder.part</code>. No <code>rr.log</code> outside the backend.</td><td>32 passed; every page field becomes an entity, checked by reading the <code>.rrd</code> back</td></tr></table>
+
+<h2>RobotDx: each part has its own page</h2>
+<div class="grid">
+<figure><img src="media/computer-parts/computer-diagnostics.png" alt="RobotDx Computer page"><figcaption>The Computer, live on bam-GPU: <b>Parts</b> reports "1 of 16 parts not OK" and names the CPU as the cause, counted once.</figcaption></figure>
+<figure><img src="media/computer-parts/gpu-page.png" alt="RobotDx GPU page"><figcaption>The RTX 4080 SUPER as its own part. Its GPU tab is drawn from the <code>gpu</code> contract's page.</figcaption></figure>
+<figure><img src="media/computer-parts/memory-page.png" alt="RobotDx memory page"><figcaption>RAM as its own part, drawn from the <code>memory</code> contract's page.</figcaption></figure>
+<figure><img src="media/computer-parts/disk-page.png" alt="RobotDx disk page"><figcaption>A whole drive as its own part, listing only the mount points on its own partitions.</figcaption></figure>
+</div>
+
+<h2>Rerun: the same pages, nothing written per part</h2>
+<div class="grid">
+<figure><img src="../../data_recorder/reports/media/computer-parts/computer-gpu.png" alt="Rerun GPU tab"><figcaption>The GPU tab from the same <code>gpu</code> page. A recorded bam-GPU minute is played in a loop, hence the sawtooth.</figcaption></figure>
+<figure><img src="../../data_recorder/reports/media/contract-pages/servo-state.png" alt="Rerun servo page"><figcaption>SERVO from its page: angles in degrees, and a card linking to the joint in the kinematic tree, so the two trees stay apart.</figcaption></figure>
+</div>
+
+<h2>How it fits together</h2>
+<ul>
+<li><b>The driver</b> decides what data exists, through the contract's message types.</li>
+<li><b>The contract type</b> decides what the page looks like, as data, once per type.</li>
+<li><b>RobotDx</b> decides how parts nest (PCIe slot, DIMM, fan header, NVMe), from discovery.</li>
+<li>Contracts never encode nesting. The <code>Children</code> sub-page panel was deleted because a sub-part is a Part.</li>
+</ul>
+
+<h2>Decided for you</h2>
+<ul>
+<li><b>Sub-part contracts:</b> CPU, MEMORY, GPU, FAN, DISK and NETWORK_INTERFACE. COMPUTE keeps the machine itself: board, uptime, load average, clock and filesystems. Filesystems belong to the computer because a ZFS pool spans drives. <span class="mute">Undo: <code>git -C /home/bam/robot_models revert b770899 bdf67ae 568dd0c</code>.</span></li>
+<li><b>No USB part.</b> Bandwidth is a status on RobotDx's existing <code>host/usb&lt;N&gt;</code> node, so there's one <code>usb1</code> row, not two.</li>
+<li><b>A part may carry its own address</b> (<code>pci:</code>, <code>block:</code> and so on). RobotDx's record check used to refuse that. A part's identity (serial, model) still belongs to its parent.</li>
+<li><b>Each contract has its own settings subclass.</b> They share <code>ReaderSettings(sample_period)</code>, because like_keras picks the contract from the settings type.</li>
+<li><b>robot_models' new PEP is 0010.</b> A peer landed its own 0009 an hour earlier, so I renumbered ours during the rebase.</li>
+<li><b>I added the <code>interfaces/__init__.py</code> exports myself.</b> That file belongs to the architecture session, whose ladder plugin had already landed and which was asleep. The change only adds lines.</li>
+</ul>
+
+<h2>Left</h2>
+<ul>
+<li><b>Your call: should CPU, RAM, storage and fans become robotparts categories?</b> Today computers are compute-atlas records, not part folders, and no part uses PEP 0008's <code>DRIVER</code> hook yet, not even moteus. I recommend giving atlas records <code>driver="computer"</code> plus a contract key, and having the driver map what it reads to catalog ids: RTX 4080 SUPER to <code>nvidia-rtx-4080-super-16gb</code>, the Ryzen to <code>amd-ryzen-9-7900x</code>.</li>
+<li><b>The Computer row's headline is confusing.</b> It shows a stale-disk note while the WARN comes from the CPU.</li>
+<li><b>SERVO and camera pages are proven only on recorded readings.</b> Live moteus and RealSense belong to the driver session.</li>
+<li><b>driver_computer has no remote yet.</b> RobotDx runs it from <code>/home/bam/driver_computer</code>.</li>
+<li><b>Two pull-ups for you to run:</b> <code>/home/bam/data_recorder</code>'s local <code>main</code> is behind origin because of an old uncommitted <code>uv.lock</code>. Once it's clean, run <code>git -C /home/bam/data_recorder pull --ff-only</code>.</li>
+<li><b>Item 1, the driver template</b> (package_template <code>driver</code> kind), stays with the "Robot models architecture" session.</li>
+</ul>
+<h2>Deliberately not done</h2>
+<ul><li><b>No hero video.</b> The surfaces are pages you look at, not a flow you click through, so stills show it better.</li><li><b>No Foxglove renderer.</b> It wasn't in the order you gave; the same page data would feed it.</li></ul>
+</main></body></html>
