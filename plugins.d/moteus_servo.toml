@@ -39,6 +39,9 @@ command = [
   "--expected-period", "300",
   "--loaded-ids", "1",
   "--moteus-tool", "/home/bam/.local/bin/moteus_tool",
+  # WHY (2026-12-10, Pendulum Milestone 1, PEP 0007): the deployment's hardware folder names the passive parts no
+  # driver can discover; with it the CAN 11 board gains its motor row (jmc-60asm200-5-1024c) and its joint name.
+  "--hardware-folder", "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/pendulum_can11",
 ]
 cwd = "/home/bam/driver_moteus"
 # WHY --loaded-ids 1: CAN 1's joint has a hard stop and a gravity load, so its calibrate confirm says so.
