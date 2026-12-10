@@ -325,6 +325,7 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   `joint:can11_hinge`), the row of that kind and name, nearest this one; `{}` when nothing resolves (the page then draws a label).
   `entity.assembly` (a joint's parts: role, robotparts `model_id`, the part's row `path` or none) and `entity.declared_by` (the
   hardware folder that declares a row no driver discovers; such a row gets no link `badge`) ride in `entity` as the record has them.
+  An assembly line's own `declared_by` (docs/peps/0009) names the robot description it comes from when that is not the joint's folder.
 
 - `composite`: `null` for every entity but a composite row, where it is that composite's object as `GET /api/v1/state`
   `composition.composites[]` carries it. A composite's `actions` hold its plugin's own and, for each standard action that all (or, with

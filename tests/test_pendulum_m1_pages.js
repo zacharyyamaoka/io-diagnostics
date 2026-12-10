@@ -2,8 +2,9 @@
 // (driver_moteus' plugin replayed: no hardware, never :8820-8822):
 //   - the adapter (fdcanusb 272813EF) opens on robot_models' CAN_BUS page: bus state from `can status`, unread counters as "—";
 //   - CAN 11's servo page links "→ joint can11_hinge", and the link opens the joint's row;
-//   - the joint lists the parts the hardware folder names (driver, motor, gearbox) with their robotparts ids; driver and motor
-//     open their rows, the gearbox (bolted) has none;
+//   - the joint lists ALL NINE parts of the pendulum (PEP 0009): the hardware folder's (driver, motor, gearbox) first, then the robot
+//     description's (bam_robot_descriptions.pendulum:PARTS) not already listed (CAN-FD adapter, arm plate, end weight, weight shaft,
+//     spacer, end stop), each saying where its line comes from; driver, motor and adapter open their rows, the bolted ones have none;
 //   - the motor row says it comes from the hardware folder: no borrowed USB chip, no "never heard".
 //
 //   node tests/test_pendulum_m1_pages.js
@@ -65,12 +66,32 @@ const VIDEO = process.env.IO_DIAG_VIDEO || '';
     await page.waitForFunction((p) => S.node && S.node.node.path === p, JOINT, { timeout: 15000 });
     await page.waitForTimeout(600);
 
-    // ---- the joint: the parts its folder names ---------------------------------------------------------------------
+    // ---- the joint: all nine parts, from the hardware folder and the robot description (PEP 0009) ----------------------
     const rows = await page.$$eval('[data-d6-assembly] tbody tr', (trs) => trs.map((tr) => [...tr.cells].map((c) => c.innerText.trim())));
-    check('the joint lists driver, motor, gearbox with their robotparts ids',
-      JSON.stringify(rows.map((r) => r.slice(0, 2))) === JSON.stringify([['driver', 'mjbots-moteus-r4-11'], ['motor', 'jmc-60asm200-5-1024c'], ['gearbox', 'stepperonline-ad60-g10-d14']]),
-      JSON.stringify(rows));
-    check('driver and motor open their rows; the bolted gearbox has none', rows[0][2] === 'open' && rows[1][2] === 'open' && /bolted/.test(rows[2][2]), JSON.stringify(rows));
+    const NINE = [
+      ['driver', 'mjbots-moteus-r4-11', 'open', 'hardware folder'],
+      ['motor', 'jmc-60asm200-5-1024c', 'open', 'hardware folder'],
+      ['gearbox', 'stepperonline-ad60-g10-d14', 'bolted · no row', 'hardware folder'],
+      ['CAN-FD adapter', 'mjbots-fdcanusb', 'open', 'robot description'],
+      ['arm plate', 'bam-robotics-1-dof-arm-plate', 'bolted · no row', 'robot description'],
+      ['end weight', 'weight-plate-2-5-lb', 'bolted · no row', 'robot description'],
+      ['weight shaft (fastener)', 'mcmaster-92981a913', 'bolted · no row', 'robot description'],
+      ['weight spacer', 'bam-robotics-1-dof-weight-internal-spacer', 'bolted · no row', 'robot description'],
+      ['weight end stop (fastener)', 'bam-robotics-1-dof-weight-shaft-end-stop', 'bolted · no row', 'robot description'],
+    ];
+    check('the joint lists all nine parts: role, robotparts id, row, where the line comes from', JSON.stringify(rows) === JSON.stringify(NINE), JSON.stringify(rows));
+    check('the Built from header counts nine', /Built from · 9/.test(await panel(page)));
+    const links = await page.$$eval('[data-d6-assembly] a[data-go]', (as) => as.map((a) => a.getAttribute('data-go')));
+    check('driver, motor and adapter link to their own rows, and only they', JSON.stringify(links) === JSON.stringify([BOARD, MOTOR, ADAPTER]), JSON.stringify(links));
+    for (const target of links) {
+      const node = await H.getJson(base, `/api/v1/node?path=${encodeURIComponent(target)}`).catch(() => ({}));
+      check(`the link ${target.split('/').slice(-1)[0]} resolves to a row`, Boolean(node && node.node && node.node.path === target), JSON.stringify(node).slice(0, 200));
+    }
+    const boltedLinks = await page.$$eval('[data-d6-assembly] tbody tr', (trs) => trs.filter((tr) => /bolted/.test(tr.innerText) && tr.querySelector('a, [data-go]')).length);
+    check('no bolted line carries a dead link', boltedLinks === 0, String(boltedLinks));
+    const sources = await page.$$eval('.d6-asm-src', (ds) => ds.map((d) => d.innerText.trim()));
+    check('the page says where the lines come from: the hardware folder and the robot description', sources.length === 2
+      && /^hardware folder: .*hardware\/pendulum_can11$/.test(sources[0]) && /^robot description: bam_robot_descriptions\.pendulum:PARTS \(.*@0dc597f7c/.test(sources[1]), JSON.stringify(sources));
     const jointHead = await page.textContent('.d6-head');
     check('the joint says it comes from the hardware folder', /from the hardware folder pendulum_can11/.test(jointHead) && !/never heard/.test(jointHead), jointHead.slice(0, 200));
     await shot(page, 'joint-can11-hinge-parts.png');
@@ -83,6 +104,11 @@ const VIDEO = process.env.IO_DIAG_VIDEO || '';
     check('the motor row has no USB chip and no "never heard"; it names the hardware folder', !/USB/.test(motorHead) && !/never heard/.test(motorHead)
       && /from the hardware folder pendulum_can11/.test(motorHead), motorHead.slice(0, 200));
     await shot(page, 'motor-row-from-hardware-folder.png');
+    await H.open(page, base, JOINT);
+    await page.waitForSelector('[data-d6-assembly]', { timeout: 15000 });
+    await page.click('[data-d6-assembly] tr[data-model="mjbots-fdcanusb"] a[data-go]');
+    await page.waitForFunction((p) => S.node && S.node.node.path === p, ADAPTER, { timeout: 15000 });
+    check('the joint\'s CAN-FD adapter line opens the adapter\'s own row', true);
     const boardHead = await (async () => { await H.open(page, base, BOARD); return page.textContent('.d6-head'); })();
     check('the board still shows its CAN badge and when it was heard', /CAN 11/.test(boardHead) && /heard|ago|just now/.test(boardHead), boardHead.slice(0, 200));
     check('no console errors or failed requests', watch.errors.length === 0, watch.errors.join(' | '));

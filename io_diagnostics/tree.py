@@ -476,7 +476,7 @@ class Merged:
 def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) -> Merged:
     """OS layer + every job's cached records (rebased onto the device's CURRENT path)."""
 
-    from io_diagnostics.runner import absolute, moved_assembly, rebase
+    from io_diagnostics.runner import absolute, absolute_row, moved_assembly, rebase
 
     entities: dict[str, Entity] = dict(layer.entities)
     icons = dict(layer.icons)
@@ -506,7 +506,7 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
                     via = device_path
                 entities[path] = dataclasses.replace(record, path=path, via=via, part_of=part_of,
                                                      owner=record.owner or job.spec.name,
-                                                     assembly=moved_assembly(record.assembly, lambda rel: absolute(rel, device_path)))
+                                                     assembly=moved_assembly(record.assembly, lambda rel: absolute_row(rel, device_path)))
             if relative_path in cache.icons:
                 icons[path] = cache.icons[relative_path]
         for status in cache.statuses.values():

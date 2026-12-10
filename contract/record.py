@@ -42,6 +42,8 @@ RECORD_VERSION = "0.2"
 # the ``watch`` verb: the entity page's State, Configuration and image sections.
 # 0.2 addendum (2026-12-10, docs/peps/0008): ``Entity.assembly`` (a joint's parts) and ``Entity.declared_by`` (an entity a
 # deployment's hardware folder declares, with no link or heartbeat of its own); additive, so the revision stays 0.2.
+# 0.2 addendum (2026-12-10, docs/peps/0009): ``AssemblyPart.declared_by``, where ONE line of an assembly is written down when it
+# is not where the assembly itself is (a joint's bolted parts come from its robot description, not its hardware folder); additive.
 
 # caused_by on the stock side: one value, appended last, the member paths joined by ", ". A person reads it in rqt;
 # ``from_diagnostic_status`` leaves it a plain value (a stock message is never re-read as v0 structure), so the trip
@@ -360,11 +362,16 @@ class Action:
 class AssemblyPart:
     """v0.2 addendum (2026-12-10, PEP 0008): one part an assembly is built from, as its deployment states it (robot_msgs
     ``PartUse``): its ``role`` ("driver", "motor", "gearbox"), its robotparts id (``model_id``) and, when that part also has a
-    row of its own in the connection tree (a board, a wired motor), that row's ``path``; "" for a bolted part with no row."""
+    row of its own in the connection tree (a board, a wired motor), that row's ``path``; "" for a bolted part with no row.
+
+    0.2 addendum (PEP 0009): ``declared_by``, where this line is written down when that is not where its assembly is (the joint's
+    ``Entity.declared_by``, its hardware folder): the robot description that lists the joint's bolted body and its adapter. ""
+    = the assembly's own source."""
 
     role: str
     model_id: str
     path: str = ""
+    declared_by: str = ""
 
 
 @dataclass(frozen=True)
@@ -719,6 +726,8 @@ def validate(record) -> list[str]:
                 problems.append(f"{where}: an assembly part needs a role and a model_id (its robotparts id)")
             elif part.path and part.path == record.path:
                 problems.append(f"{where}: lists itself in its own assembly")
+            elif not isinstance(part.declared_by, str):
+                problems.append(f"{where}: an assembly part's declared_by must be a string (the file that declares it)")
         if record.declared_by and not isinstance(record.declared_by, str):
             problems.append(f"{where}: declared_by must be a string (the file that declares it)")
     elif isinstance(record, State):

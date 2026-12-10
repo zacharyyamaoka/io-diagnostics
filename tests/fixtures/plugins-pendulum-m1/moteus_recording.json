@@ -25,7 +25,9 @@
    "--firmware-updater FILE",
    "--config-dir DIR",
    "--loaded-ids LIST",
-   "--hardware-folder DIR"
+   "--hardware-folder DIR",
+   "--description-parts MODULE:ATTRIBUTE",
+   "--description-path DIR"
   ],
   "act_options": [
    "--node ID",
@@ -923,7 +925,7 @@
    "values": [
     {
      "key": "by_id",
-     "value": "/tmp/pytest-of-bam/pytest-1331/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
+     "value": "/tmp/pytest-of-bam/pytest-1439/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
     },
     {
      "key": "tty",
@@ -957,12 +959,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF: setup",
-   "message": "present: /tmp/pytest-of-bam/pytest-1331/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
+   "message": "present: /tmp/pytest-of-bam/pytest-1439/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
    "hardware_id": "usb:0483:5740:272813EF",
    "values": [
     {
      "key": "udev_rule",
-     "value": "present: /tmp/pytest-of-bam/pytest-1331/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
+     "value": "present: /tmp/pytest-of-bam/pytest-1439/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
     },
     {
      "key": "modemmanager",
@@ -1047,12 +1049,12 @@
     },
     {
      "key": "cycle_time_avg",
-     "value": 0.039,
+     "value": 0.049,
      "unit": "ms"
     },
     {
      "key": "cycle_time_max",
-     "value": 0.114,
+     "value": 0.155,
      "unit": "ms"
     },
     {
@@ -1297,6 +1299,37 @@
     {
      "role": "gearbox",
      "model_id": "stepperonline-ad60-g10-d14"
+    },
+    {
+     "role": "CAN-FD adapter",
+     "model_id": "mjbots-fdcanusb",
+     "path": "<ROOT>",
+     "declared_by": "bam_robot_descriptions.pendulum:PARTS (/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/pendulum.py)"
+    },
+    {
+     "role": "arm plate",
+     "model_id": "bam-robotics-1-dof-arm-plate",
+     "declared_by": "bam_robot_descriptions.pendulum:PARTS (/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/pendulum.py)"
+    },
+    {
+     "role": "end weight",
+     "model_id": "weight-plate-2-5-lb",
+     "declared_by": "bam_robot_descriptions.pendulum:PARTS (/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/pendulum.py)"
+    },
+    {
+     "role": "weight shaft (fastener)",
+     "model_id": "mcmaster-92981a913",
+     "declared_by": "bam_robot_descriptions.pendulum:PARTS (/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/pendulum.py)"
+    },
+    {
+     "role": "weight spacer",
+     "model_id": "bam-robotics-1-dof-weight-internal-spacer",
+     "declared_by": "bam_robot_descriptions.pendulum:PARTS (/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/pendulum.py)"
+    },
+    {
+     "role": "weight end stop (fastener)",
+     "model_id": "bam-robotics-1-dof-weight-shaft-end-stop",
+     "declared_by": "bam_robot_descriptions.pendulum:PARTS (/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/pendulum.py)"
     }
    ],
    "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/pendulum_can11"

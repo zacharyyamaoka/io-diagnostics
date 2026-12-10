@@ -296,14 +296,23 @@
     return `<div class="d6-line" data-d6-declared><span class="d6-badge-c d6-declared" title="${h.esc(folder)}">from the hardware folder ${h.esc(name)}</span>`
       + '<span class="d6-heard">not discovered: no link, no heartbeat of its own</span></div>';
   }
-  // a joint's parts (docs/peps/0008): role, robotparts id, and the part's own row when it has one (a board, a wired motor); a bolted part
-  // (gearbox, link plate) has no row: it is a line here, never a tree row (PEP 0007)
+  // a joint's parts (docs/peps/0008): role, robotparts id, and the part's own row when it has one (a board, a wired motor, the adapter);
+  // a bolted part (gearbox, arm plate, weight) has no row: it is a line here, never a tree row (PEP 0007). WHY a "from" column (PEP 0009):
+  // the lines come from two places, the deployment's hardware folder (the joint's own declared_by) and the robot description (a line's
+  // own declared_by), and a person must see which one to fix when a line is wrong.
   function assemblyList(entity, h) {
     const parts = (entity && entity.assembly) || [];
-    return `<table class="d6-asm" data-d6-assembly><thead><tr><th>role</th><th>robotparts id</th><th>row</th></tr></thead><tbody>${parts.map((part) => `<tr data-role="${h.esc(part.role)}">`
+    const folder = entity.declared_by || '';
+    const sources = [...new Set(parts.map((part) => part.declared_by).filter(Boolean))];
+    const from = (part) => (part.declared_by
+      ? `<span class="d6-asm-from" title="${h.esc(part.declared_by)}">robot description</span>`
+      : `<span class="d6-asm-from" title="${h.esc(folder)}">${folder ? 'hardware folder' : '—'}</span>`);
+    return `<table class="d6-asm" data-d6-assembly><thead><tr><th>role</th><th>robotparts id</th><th>row</th><th>from</th></tr></thead><tbody>${parts.map((part) => `<tr data-role="${h.esc(part.role)}" data-model="${h.esc(part.model_id)}">`
       + `<td>${h.esc(part.role)}</td><td class="mono">${h.esc(part.model_id)}</td>`
-      + `<td>${part.path ? `<a class="link" data-go="${h.esc(part.path)}">open</a>` : '<span class="muted" title="bolted, not wired: no driver reports it">bolted · no row</span>'}</td></tr>`).join('')}</tbody></table>`
-      + (entity.declared_by ? `<div class="muted d6-asm-src">as <span class="mono">${h.esc(entity.declared_by)}</span> states it</div>` : '');
+      + `<td>${part.path ? `<a class="link" data-go="${h.esc(part.path)}">open</a>` : '<span class="muted" title="bolted, not wired: no driver reports it">bolted · no row</span>'}</td>`
+      + `<td class="muted">${from(part)}</td></tr>`).join('')}</tbody></table>`
+      + (folder ? `<div class="muted d6-asm-src">hardware folder: <span class="mono">${h.esc(folder)}</span></div>` : '')
+      + sources.map((source) => `<div class="muted d6-asm-src">robot description: <span class="mono">${h.esc(source)}</span></div>`).join('');
   }
   function headerHtml(node, detail, ctx, row) {
     const h = ctx.h;
@@ -463,7 +472,7 @@
       : '<div class="muted">The Diagnostics section (detail/d1a.js) did not load.</div>';
     return rollsUp(node, [...checks].sort((a, b) => rankOf(b.effective_level) - rankOf(a.effective_level)), ctx) + section
       + (detail.entity && detail.entity.assembly && detail.entity.assembly.length
-        ? plain('d6-assembly', `Built from · ${detail.entity.assembly.length}`, assemblyList(detail.entity, ctx.h), 'the parts its deployment names')
+        ? plain('d6-assembly', `Built from · ${detail.entity.assembly.length}`, assemblyList(detail.entity, ctx.h), 'the parts its hardware folder and robot description name')
         : '')
       + plain('d6-children', `Below · ${kids}`, childrenList(node, ctx), 'each row\'s own health over the same window')
       + fold(ctx, 'faults', `Faults · ${detail.faults.length}`, p.faults()) + fold(ctx, 'links', 'Link health', p.links(), 'the computer diagnoses its own wires')

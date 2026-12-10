@@ -127,3 +127,47 @@ def test_an_entity_the_hardware_folder_declares_borrows_no_link_badge(tmp_path):
         node = host.node(path)
         assert node["badge"] is None, f"{path} borrowed {node['badge']}"
         assert node["entity"]["declared_by"] == FOLDER
+
+
+# ------------------------------------------------------------------------------- PEP 0009: every part, two sources
+DESCRIPTION = "bam_robot_descriptions.pendulum:PARTS (/x/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/pendulum.py)"
+ALL_PARTS = PLUGIN.replace(
+    '''{"role": "gearbox", "model_id": "stepperonline-ad60-g10-d14"}])''',
+    '''{"role": "gearbox", "model_id": "stepperonline-ad60-g10-d14"},
+                       {"role": "CAN-FD adapter", "model_id": "mjbots-fdcanusb", "path": root, "declared_by": DESCRIPTION},
+                       {"role": "arm plate", "model_id": "bam-robotics-1-dof-arm-plate", "declared_by": DESCRIPTION}])''').replace(
+    "FOLDER = sys.argv[2]", f"FOLDER = sys.argv[2]\nDESCRIPTION = {DESCRIPTION!r}")
+
+
+def test_an_assembly_line_names_where_it_is_written_down():
+    """Record 0.2 addendum (PEP 0009): a line the robot description adds says so on the line; the hardware folder's lines keep the
+    joint's own declared_by (no key), so an old line reads and writes as before."""
+
+    joint = Entity(path="can/11/can11_hinge", kind="joint", declared_by=FOLDER, assembly=(
+        AssemblyPart("gearbox", "stepperonline-ad60-g10-d14"), AssemblyPart("arm plate", "bam-robotics-1-dof-arm-plate", declared_by=DESCRIPTION)))
+    line = json.loads(json.dumps(to_dict(joint)))
+    assert line["assembly"] == [{"role": "gearbox", "model_id": "stepperonline-ad60-g10-d14"},
+                                {"role": "arm plate", "model_id": "bam-robotics-1-dof-arm-plate", "declared_by": DESCRIPTION}]
+    assert from_dict(line) == joint and validate(joint) == []
+    assert any("declared_by must be a string" in problem
+               for problem in validate(Entity(path="j", assembly=(AssemblyPart("plate", "p", declared_by=7),))))
+
+
+def test_a_line_that_links_to_the_device_row_itself_keeps_its_link(tmp_path):
+    """The CAN-FD adapter's line points at the adapter, which IS the device row: relative to its device that path is "", which an
+    assembly reads as "no row". The host keeps it a link (rebased onto the device's current path), never a bolted line."""
+
+    script = tmp_path / "moteus_joint.py"
+    script.write_text(ALL_PARTS)
+    directory = tmp_path / "plugins.d"
+    directory.mkdir()
+    pages = json.dumps(json.dumps({"servo": SERVO_PAGE}))
+    (directory / "moteus.toml").write_text(
+        f'name = "moteus_servo"\ncommand = ["{sys.executable}", "{script}", {pages}, "{FOLDER}"]\n'
+        'timeout_s = 10\nperiod_s = 10\nmatches = ["usb:0483:5740"]\n')
+    host = Host(plugins_dir=directory, clock=SetClock(1000.0), os_source=FakeOs(standard_skeleton(FDCANUSB)))
+    host.run_all_once()
+    assembly = host.node(JOINT)["entity"]["assembly"]
+    assert assembly[3] == {"role": "CAN-FD adapter", "model_id": "mjbots-fdcanusb", "path": DEVICE, "declared_by": DESCRIPTION}
+    assert assembly[4] == {"role": "arm plate", "model_id": "bam-robotics-1-dof-arm-plate", "declared_by": DESCRIPTION}
+    assert host.node(DEVICE) is not None, "the adapter's line opens a row that exists"

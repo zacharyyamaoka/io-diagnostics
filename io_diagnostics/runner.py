@@ -169,11 +169,24 @@ def moved_assembly(parts, move):
     return tuple(dataclasses.replace(part, path=move(part.path)) if part.path else part for part in parts)
 
 
+# WHY a sentinel (PEP 0009): relative to its device, the device row itself is "" (``relative``), and in an assembly "" means "no row,
+# bolted". A line that opens the device row (the CAN-FD adapter's, on its joint) is kept as "." while cached, so it stays a link.
+DEVICE_ROW = "."
+
+
+def relative_row(path: str, device_path: str) -> str:
+    return relative(path, device_path) or DEVICE_ROW
+
+
+def absolute_row(path: str, device_path: str) -> str:
+    return device_path if path == DEVICE_ROW else absolute(path, device_path)
+
+
 def _relativize(record, device_path: str):
     if isinstance(record, Entity):
         return dataclasses.replace(record, path=relative(record.path, device_path),
                                    via=relative(record.via, device_path), part_of=relative(record.part_of, device_path),
-                                   assembly=moved_assembly(record.assembly, lambda path: relative(path, device_path)))
+                                   assembly=moved_assembly(record.assembly, lambda path: relative_row(path, device_path)))
     if isinstance(record, DiagnosticStatus):
         # WHY caused_by too: a composite names its members the way it writes paths, relative to its device
         return dataclasses.replace(record, path=relative(record.path, device_path),
@@ -185,7 +198,7 @@ def _absolutize(record, device_path: str):
     if isinstance(record, Entity):
         return dataclasses.replace(record, path=absolute(record.path, device_path),
                                    via=absolute(record.via, device_path), part_of=absolute(record.part_of, device_path),
-                                   assembly=moved_assembly(record.assembly, lambda path: absolute(path, device_path)))
+                                   assembly=moved_assembly(record.assembly, lambda path: absolute_row(path, device_path)))
     if isinstance(record, DiagnosticStatus):
         return rebase(record, device_path)
     return dataclasses.replace(record, path=absolute(record.path, device_path))
