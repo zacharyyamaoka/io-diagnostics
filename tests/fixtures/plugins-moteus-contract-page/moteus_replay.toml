@@ -1,0 +1,8 @@
+# Fixture plugin: driver_moteus' RobotDx plugin, replayed (moteus_replay.py), on the F1 fixture's fdcanusb 272813EF: CAN 11 drawn
+# with robot_models' SERVO page, and its motor from the pendulum_can11 hardware folder. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-moteus-contract-page --port 0 --no-udev
+name = "moteus_replay"
+command = ["{python}", "{here}/moteus_replay.py"]
+timeout_s = 10
+period_s = 5
+matches = ["usb:0483:5740"]
