@@ -9,8 +9,26 @@ from robot_drivers.component import component
 from robot_drivers.ideal import IdealServo
 from robot_msgs.control import Usb
 
-PORTS = ("current_state", "current_config", "diagnostics")
+PORTS = ("current_state", "current_config", "diagnostics", "request", "response")
+INPUT_PORTS = ("request",)  # as driver_moteus_owner 4ec5c25: a utility is `lk call <addr> can11__request '{verb: reset, args: [1.0]}'`
 BOARDS = (11, 12)
+
+
+def with_utilities(part):
+    """The part's DESCRIBE params carry its driver's live utilities, [[name, title, summary, side_effect], ...], as robot_components
+    c5cfeb3 publishes them; set here too so the stand-in reads the same on a robot_components checkout that predates it."""
+
+    params_of = part._lk_params
+
+    def params():
+        params = params_of()
+        if "utilities" not in params:
+            driver = part.__dict__.get("driver")
+            params["utilities"] = [[u.name, u.title, u.summary, u.side_effect] for u in (driver.utilities() if driver else ())]
+        return params
+
+    part._lk_params = params
+    return part
 
 
 def adapter_deployment(serial: str, *, hz: float = 20.0) -> lk.Deployment:
@@ -21,8 +39,9 @@ def adapter_deployment(serial: str, *, hz: float = 20.0) -> lk.Deployment:
         for can_id in BOARDS:
             parts[f"can{can_id}"] = component(IdealServo(f"CAN {can_id}"))
         for name, part in parts.items():
-            system.add(part, name)
-        system.expose(**{f"{name}__{port}": getattr(part.o, port) for name, part in parts.items() for port in PORTS})
+            system.add(with_utilities(part), name)
+        system.expose(**{f"{name}__{port}": getattr(part.i if port in INPUT_PORTS else part.o, port)
+                         for name, part in parts.items() for port in PORTS})
     deployment = lk.Deployment(system)
     deployment.place(system, hz=hz)
     return deployment

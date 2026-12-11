@@ -1,0 +1,7 @@
+# tests/test_device_utilities_wire.py: the fdcanusb's owner-family utilities reach the device through this plugin's act (stdlib stand-in).
+name = "wire_owner"
+description = "stand-in for an fdcanusb owner's subscriber (stdlib, no hardware)"
+command = ["{python}", "{here}/wire_plugin.py"]
+timeout_s = 10
+period_s = 30
+matches = ["usb:1209:2323"]
