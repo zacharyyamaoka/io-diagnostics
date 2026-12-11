@@ -149,7 +149,9 @@ def main() -> int:
     now = clock()
     name = "OBSBOT Tiny 4K" if ROLE == "obsbot" else f"RealSense {model()} (firmware twin)"
     entity = {"record": "entity", "path": "", "name": name, "kind": "camera",
-              "identity": {"manufacturer": "Remo Tech" if ROLE == "obsbot" else "Intel", "model": name}}
+              "identity": {"manufacturer": "Remo Tech" if ROLE == "obsbot" else "Intel", "model": name,
+                           # WHY a model_id on the RealSense: the host passes it to the console (--model-id), as the real driver's would
+                           **({"model_id": f"realsense-{model().lower()}"} if ROLE == "realsense" else {})}}
     if ROLE == "realsense":
         entity["actions"] = CONFIG_ACTIONS
     emit(**entity)
