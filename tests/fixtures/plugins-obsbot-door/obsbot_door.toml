@@ -1,0 +1,22 @@
+# Fixture: plugins.d/obsbot_door.toml pointed at a FAKE door (fake_door.py: driver_obsbot's own gateway + camera node on the
+# firmware twin, on loopback). The test (or the serve command below) replaces @DOOR@ with the fake door's 127.0.0.1:<port>; that is
+# the ONLY line that differs from the shipped declaration, which is the point: the host is configuration. Never the real box.
+#   serve --machine tests/fixtures/plugins-command-cameras/machine.json --plugins <dir with this file, @DOOR@ filled> --port 0 --no-udev
+name = "obsbot_door"
+description = "OBSBOT through a FAKE door (driver_obsbot's gateway + node on the firmware twin, loopback)"
+enabled = true
+env = { OBSBOT_NET_TCP = "@DOOR@", OBSBOT_DOOR_NAME = "cell-3lf70284" }
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_obsbot", "python", "{root}/plugins/obsbot_door.py"]
+cwd = "/home/bam/driver_obsbot"
+matches = ["host"]
+timeout_s = 20
+period_s = 10
+
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_obsbot", "--extra", "hardware", "python", "{root}/io_diagnostics/consoles/obsbot_console.py", "--door"]
+entities = ["obsbot-*"]
+backend = "real"
+panel = "gimbal"
+verbs = "obsbot"
+syntax = "obsbot_agent"
+serial_flag = "--serial"

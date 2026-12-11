@@ -674,6 +674,8 @@ def _plugin_icon(entity: Entity) -> str:
     kind = entity.kind
     if kind in ("bus", "stream", "port", "host", "group", "joint"):
         return kind
+    if kind == "camera":  # a camera no USB device of this computer stands for (one behind another computer's door, obsbot_door)
+        return "camera"
     if kind == "rig":
         return "rig"
     if kind == "part":

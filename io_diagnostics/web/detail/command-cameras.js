@@ -39,7 +39,9 @@
     stopLine: 'stop',
     lostNote: 'The camera was told nothing more.',
     greeting(m, answer) {
-      return `${answer.board}: console open on the ${m.backend === 'real' ? 'REAL camera' : "firmware twin (driver_obsbot's Tiny 4K: its control table and slewing gimbal; nothing opens)"}. `
+      // WHY say the route: a camera behind another computer's door (plugins.d/obsbot_door.toml) is real, but not on this computer's USB
+      const via = answer.info && answer.info.via;
+      return `${answer.board}: console open on the ${m.backend === 'real' ? (via ? `REAL camera on ${via}` : 'REAL camera') : "firmware twin (driver_obsbot's Tiny 4K: its control table and slewing gimbal; nothing opens)"}. `
         + 'Click the picture to centre a spot, scroll to zoom. Every GUI action prints the obsbot-agent line it sent, tagged GUI.';
     },
     html(m) {
@@ -52,7 +54,7 @@
     <div class="cmd-read"><span class="l">Moves</span><span class="v" data-g-r="moves">—</span></div>
     <div class="cmd-read"><span class="l">Field of view</span><span class="v" data-g-r="fov">—</span></div>
     <span class="cmd-grow"></span>
-    <span class="cmd-pill" title="${esc(real ? 'Commands go to the camera on this computer' : "driver_obsbot's firmware twin; nothing opens")}">${real ? 'real camera' : 'firmware twin'}</span>
+    <span class="cmd-pill" data-g-pill title="${esc(real ? 'Commands go to the camera on this computer' : "driver_obsbot's firmware twin; nothing opens")}">${real ? 'real camera' : 'firmware twin'}</span>
     <button class="cmd-stop" data-cmd-stop title="Holds the gimbal where it is and ends a scan. Esc works anywhere on this tab.">STOP <small>Esc</small></button>
   </div>
   <div class="cmd-cvm" title="Where the gimbal is (solid) against what it was told (dashed), after the camera's clamp and step">
@@ -94,7 +96,11 @@
     dropStream() {},
     typed() { return true; },
     reply(m, answer) { return answer.reply || [`ERR ${answer.message || 'no answer'}`]; },
-    opened(m) { gimbal.renderViews(m); },
+    opened(m) {
+      gimbal.renderViews(m);
+      const via = m.info && m.info.via, pill = via && m.root.querySelector('[data-g-pill]');
+      if (pill) { pill.textContent = 'real camera · LAN door'; pill.title = `Commands go to the camera on ${via}`; }
+    },
     sample(m, s) {
       m.latest = s;
       m.samples.push(s);
@@ -215,7 +221,9 @@
     stopLine: 'cam.stop()',
     lostNote: 'The console stops the stream on its own when the page goes quiet.',
     greeting(m, answer) {
-      return `${answer.board}: console open on the ${m.backend === 'real' ? 'REAL camera' : `firmware twin (driver_realsense's ${(m.info && m.info.model) || 'D4xx'}: its option table and ISP loops over a packaged scene; nothing opens)`}. `
+      // WHY the serial: with two RealSense cameras on one host it is what says this tab commands THIS one (plugins serial_from)
+      const serial = answer.info && answer.info.serial ? `, RealSense serial ${answer.info.serial}` : '';
+      return `${answer.board}: console open on the ${m.backend === 'real' ? 'REAL camera' : `firmware twin (driver_realsense's ${(m.info && m.info.model) || 'D4xx'}: its option table and ISP loops over a packaged scene; nothing opens)`}${serial}. `
         + 'Press Start (cam.start()), then click the frame for a 3D point or drag a box. Every GUI action prints the driver call it made, tagged GUI.';
     },
     html(m) {

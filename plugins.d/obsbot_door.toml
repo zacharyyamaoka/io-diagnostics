@@ -1,0 +1,44 @@
+# IO diagnostics plugin: an OBSBOT on ANOTHER computer, through that computer's obsbot-net LAN door (lane camera-routes, 2026-12-10).
+# Boundary: docs/build-plan-v1.md "Plugin boundary". Code: plugins/obsbot_door.py (diagnose) + io_diagnostics/consoles/obsbot_door.py
+# (the Command tab's camera). Docs: docs/remote-parts.md "The OBSBOT through its LAN door".
+#
+# WHY a door and not the camera here (Zach, 2026-12-07, memory obsbot-on-minipc): each robot is self-contained with its camera on
+# itself; the OBSBOT is on the arm mini PC cell-3lf70284, whose `obsbot` service opens obsbot-net's door on the LAN. Moving the camera
+# is "just change the host in the system description": THESE TWO VALUES (env below), nothing else. A camera on this computer's USB
+# keeps its own row from obsbot_ptz_camera.toml.
+#
+# Run by hand (read-only: the gateway's cached state and health; nothing reaches the camera):
+#   OBSBOT_NET_TCP=192.168.1.67:47911 OBSBOT_DOOR_NAME=cell-3lf70284 uv run --quiet --project /home/bam/driver_obsbot python /home/bam/io-diagnostics/plugins/obsbot_door.py diagnose --device ""
+
+name = "obsbot_door"
+description = "OBSBOT PTZ camera on another computer, through its obsbot-net LAN door: the door, the node's health, pan/tilt/zoom, moves"
+
+# WHY disabled (2026-12-10): hardware was off when this was built and the door was never contacted; it is proven on a fake door
+# (driver_obsbot's own gateway + node on the firmware twin, tests/fixtures/plugins-obsbot-door). Turn it on with the real check
+# parked for 2026-12-11 (docs/remote-parts.md). A diagnose is read-only, so enabling it is safe once the door answers.
+enabled = false
+
+# WHERE THE CAMERA IS: obsbot-net's own variable (driver_obsbot.net.protocol gateway_address) and the computer's name for the row.
+# The same address as ~/.config/obsbot-net/where (the workstation's obsbot-net CLI). The console gets the same env (command.py).
+env = { OBSBOT_NET_TCP = "192.168.1.67:47911", OBSBOT_DOOR_NAME = "cell-3lf70284" }
+
+# WHY uv run in the driver's project: the plugin and the console use driver_obsbot.net.client (stdlib), the door's own client.
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_obsbot", "python", "{root}/plugins/obsbot_door.py"]
+cwd = "/home/bam/driver_obsbot"
+# WHY host: the row hangs under THIS Computer (the hyper box's parts do the same, docs/remote-parts.md), named after the other one
+matches = ["host"]
+timeout_s = 20
+# Must equal plugins/obsbot_door.py PERIOD_S.
+period_s = 10
+
+# The Command tab ("Aim the picture"): the same console and page as a USB OBSBOT, its camera the door (`--door`: $OBSBOT_NET_TCP).
+# WHY backend = "real": it IS the real camera; the door is only the route. The tab opens only on a person's confirm; moves are the
+# door's last-writer-wins, logged on the box with our sender (robotdx@<this host>).
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_obsbot", "--extra", "hardware", "python", "{root}/io_diagnostics/consoles/obsbot_console.py", "--door"]
+entities = ["obsbot-*"]
+backend = "real"
+panel = "gimbal"
+verbs = "obsbot"
+syntax = "obsbot_agent"
+serial_flag = "--serial"

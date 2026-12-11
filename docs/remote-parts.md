@@ -71,3 +71,43 @@ Re-record after a driver or declaration change (both run their drivers behind th
 ```bash
 env -u VIRTUAL_ENV /usr/bin/python3 -I /home/bam/io-diagnostics/tests/fixtures/plugins-three-parts/make_recording.py
 ```
+
+## The OBSBOT through its LAN door (lane camera-routes, 2026-12-10)
+
+Zach (2026-12-07): each robot is self-contained with its camera on itself; moving the camera is "just change the host in the system
+description". The OBSBOT is on the arm mini PC (cell-3lf70284), whose `obsbot` service opens obsbot-net's LAN door at
+`192.168.1.67:47911` (driver_obsbot's gateway: obsbot-net/1, newline JSON over TCP).
+
+| piece | what |
+|---|---|
+| `plugins.d/obsbot_door.toml` | the declaration. WHERE the camera is = its `env`: `OBSBOT_NET_TCP` (obsbot-net's own variable) and `OBSBOT_DOOR_NAME`. Ships `enabled = false` until the real check below |
+| `plugins/obsbot_door.py` | diagnose: connects, takes the gateway's CACHED state and health, leaves (read-only). Checks `door`, `health` (the node's own), `pan tilt zoom`, `moves` on a row `host/obsbot-<name>` under this Computer |
+| `io_diagnostics/consoles/obsbot_door.py` | `DoorCamera`: the door dressed as the camera API the Command console drives (`move_to` / `move_by` / `center` / `read`); pictures only while the page looks (it subscribes, the box's image lease follows) |
+| `obsbot_console.py --door` | the same "Aim the picture" console, its camera the door |
+
+What the door cannot say is not invented: the gimbal's slew (the plot's "now" is what it was told, as for a USB camera), the step
+sizes. A USB OBSBOT on this computer keeps its own row (`obsbot_ptz_camera.toml`) unchanged. The old `dora_obsbot.toml` check still
+points at a node on this computer (`usb:3564:fef4@1-2`), which no longer runs since the camera moved: retire it when the door row is on.
+
+**Proof tonight (hardware off; the box never contacted): a FAKE door**, `tests/fixtures/plugins-obsbot-door/fake_door.py`:
+driver_obsbot's own `CameraGateway` and `CameraService` (the box's node), unchanged, with the dora hop replaced by a direct call, on
+the firmware twin, on loopback. The box's pinned obsbot-net CLI (`~/.local/share/obsbot-net/pinned/current`) reads it as it reads
+the box (status, goto, snapshot). `tests/test_camera_routes.py` runs the row and the Command tab through it, then stops the door and
+sees `DoorUnreachable`.
+
+```bash
+env -u VIRTUAL_ENV /usr/bin/python3 -I /home/bam/arm_motion_bench/scripts/no_device_run.py -- uv run --project /home/bam/io-diagnostics --group dev pytest /home/bam/io-diagnostics/tests/test_camera_routes.py -q
+```
+
+**The real check (parked for 2026-12-11, the box powered):** first read only, then one small move and back, from this workstation:
+
+```bash
+OBSBOT_NET_TCP=192.168.1.67:47911 OBSBOT_DOOR_NAME=cell-3lf70284 uv run --quiet --project /home/bam/driver_obsbot python /home/bam/io-diagnostics/plugins/obsbot_door.py diagnose --device ""
+```
+
+```bash
+OBSBOT_NET_TCP=192.168.1.67:47911 uv run --quiet --project /home/bam/driver_obsbot --extra hardware python /home/bam/io-diagnostics/io_diagnostics/consoles/obsbot_console.py --backend real --door
+```
+
+(type `{"op": "line", "id": 1, "line": "status"}`, then `look left --degrees 5` and `look right --degrees 5` the same way.) Expect
+`door` ok, `health` ok "streaming", the pose; then set `enabled = true` in `plugins.d/obsbot_door.toml` and open the row's Command tab.

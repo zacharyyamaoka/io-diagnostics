@@ -40,6 +40,10 @@ never load `plugins.d` into a running host.
 hyperspectral camera and workcell lamps on their drivers' FIRMWARE TWINS under this Computer: the cameras have no route from
 Linux yet, and the lamps' real route (HTTP to the box) is not called. Going real, one step each: `docs/remote-parts.md`.
 
+`obsbot_door.toml` (2026-12-10, `enabled = false` until its real check) is the arm mini PC's OBSBOT through that computer's obsbot-net
+LAN door: where the camera is lives in its `env` (`OBSBOT_NET_TCP`, `OBSBOT_DOOR_NAME`), so moving the camera is a change of those two
+values. Its row, checks and Command tab are proven on a fake door; the parked real check is in `docs/remote-parts.md`.
+
 **`exclusive`**: plugins that share a resource the OS cannot arbitrate for them declare one group name. The host
 then runs at most one job of that group at a time, across plugins and across one plugin's devices, in `once`, in the
 periodic scheduler and for `act`. A due job whose group is busy waits its turn (oldest due first); it is never failed

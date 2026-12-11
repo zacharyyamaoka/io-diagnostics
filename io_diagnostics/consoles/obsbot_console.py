@@ -15,7 +15,9 @@ what it was told, after the camera's clamp; ``moving``; ``moves``, the moves thi
 
 Backends: ``firmware_twin`` (driver_obsbot's firmware twin: the Tiny 4K's control table and slewing gimbal over a test card;
 nothing opens) and ``real`` (the camera on this machine's USB, ``ObsbotPtzCamera``: V4L2 controls, OpenCV frames; NOT RUN
-on hardware yet). WHY the backend is the host's word: driving hardware is a word in the plugin file (plugins.ConsoleSpec).
+on hardware yet). ``real`` with ``--door`` is a camera on ANOTHER computer behind its obsbot-net door (``obsbot_door.DoorCamera``,
+the arm mini PC's OBSBOT): the same lines, moves and pictures over the LAN; proven on a fake door (driver_obsbot's own gateway and
+node on the twin, tests/fixtures/plugins-obsbot-door), NOT RUN against the box yet. WHY the backend is the host's word: driving hardware is a word in the plugin file (plugins.ConsoleSpec).
 STOP holds the gimbal where it is and ends a scan; nothing on a gimbal needs a resend, so the host's lease only ends a scan.
 """
 
@@ -84,8 +86,12 @@ class ObsbotConsole(Loop):
         return encoded.tobytes()
 
     def grab(self, name: str, width: int | None) -> dict:
-        frame = self.camera.read()
-        jpeg = self.jpeg(frame.pixels, width)
+        # a snapshot is a fresh full-size picture where the camera can take one apart from the stream (the door's snapshot --full)
+        full = getattr(self.camera, "read_full", None) if name == "snapshot" else None
+        frame = full() if full else self.camera.read()
+        # WHY pass a JPEG through: a door sends the box's own JPEG; decoding and re-encoding it costs CPU and quality for nothing
+        raw = getattr(frame, "jpeg", None)
+        jpeg = raw if raw and (not width or frame.width <= width) else self.jpeg(frame.pixels, width)
         told = self.told()
         meta = {"width": int(frame.width if not width else min(width, frame.width)), "source_width": int(frame.width),
                 "source_height": int(frame.height), "pan_deg": told.pan_deg, "tilt_deg": told.tilt_deg, "zoom": int(told.zoom),
@@ -95,7 +101,10 @@ class ObsbotConsole(Loop):
 
     def ready(self) -> dict:
         limits = self.camera.limits
+        door = getattr(self.camera, "where", "")
         return {"backend": self.backend, "model": getattr(getattr(self.camera, "model", None), "name", "OBSBOT"),
+                # WHY say the route: a camera behind a door is on another computer; the page names it ("via")
+                **({"via": f"{self.camera.name} through its obsbot-net door {door}"} if door else {}),
                 "ranges": {"pan_deg": [limits.pan_min_deg, limits.pan_max_deg], "tilt_deg": [limits.tilt_min_deg, limits.tilt_max_deg],
                            "zoom": [limits.zoom_min, limits.zoom_max]},
                 "steps": {"pan_deg": limits.pan_step_deg, "tilt_deg": limits.tilt_step_deg},
@@ -232,13 +241,16 @@ class ObsbotConsole(Loop):
 
     def tick(self, now: float) -> None:
         try:
+            watch = getattr(self.camera, "watch", None)
+            if watch is not None:  # a door streams its pictures only while someone looks
+                watch(self.watched)
             self.advance_scan(now)
             pan, tilt, zoom = self.now()
             told = self.told()
             self.write({"sample": {"t": round(now, 3), "pan": finite(pan), "tilt": finite(tilt), "zoom": finite(zoom),
                                    "cpan": finite(told.pan_deg), "ctilt": finite(told.tilt_deg), "czoom": int(told.zoom),
                                    "moving": self.moving(), "moves": self.moves, "scan": self.scan["line"] if self.scan else None}})
-            if self.watched and now >= self.next_frame:
+            if self.watched and now >= self.next_frame and getattr(self.camera, "picture_ready", True):
                 self.next_frame = now + 1.0 / self.frame_hz
                 self.grab("image", STREAM_WIDTH)
                 if not self.frames_ok:
@@ -255,6 +267,11 @@ class ObsbotConsole(Loop):
 
 
 def build_camera(args):
+    if args.door is not None:
+        # an OBSBOT on another computer, through its LAN door (consoles/obsbot_door.py); the address is the plugin's OBSBOT_NET_TCP
+        from obsbot_door import DoorCamera, door_address
+
+        return DoorCamera(door_address(args.door), name=args.door_name)
     from driver_obsbot import ObsbotConfig, make_camera
 
     # WHY 960x540 on the twin: it renders each frame in Python, 0.77 s at 1920x1080 vs 0.027 s at 960x540 (measured 2026-12-10),
@@ -281,7 +298,12 @@ def main(argv=None) -> int:
     parser.add_argument("--model-id", default="", help="the entity's robotparts id (identity.model_id), from the host")
     parser.add_argument("--image", default="", help="a board image for the twin (unused by this console)")
     parser.add_argument("--lease-s", type=float, default=1.0, help="end a scan after this long without a host line")
+    parser.add_argument("--door", nargs="?", const="", default=None,
+                        help="real only: the camera is on another computer, behind its obsbot-net door HOST:PORT (no value: $OBSBOT_NET_TCP)")
+    parser.add_argument("--door-name", default=os.environ.get("OBSBOT_DOOR_NAME", ""), help="that computer's name ($OBSBOT_DOOR_NAME)")
     args = parser.parse_args(argv)
+    if args.door is not None and args.backend != "real":
+        parser.error("--door is a real camera on another computer: --backend real")
     console = ObsbotConsole(build_camera(args), args.backend, args.lease_s)
     try:
         return console.serve()
