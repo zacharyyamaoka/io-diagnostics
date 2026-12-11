@@ -921,6 +921,9 @@ class Host:
         self.device_registry = None
         self.utility_cache_dir: Path | None = None
         self.live_utilities: dict[tuple, dict[str, dict]] = {}
+        # the skeleton device ids whose owner RobotDx was told to stop reading (the page's Detach, owner_control.py): their
+        # like_keras jobs pause until Attach; the owner itself keeps running. Memory only: a restarted RobotDx attaches again
+        self.detached: set[str] = set()
         self._confirms: dict[str, dict] = {}
         self._confirms_lock = threading.Lock()
         self.commands = CommandConsoles(self)  # the Command tab's sessions and console processes (command.py, docs/command-v1.md)
@@ -1405,11 +1408,60 @@ class Host:
                 self.resume_watches(paused)
             self._bringing_up(job, False)
 
+    def _detached_pause(self, job: Job) -> Pause | None:
+        """The page's Detach on this job's device (``self.detached``): a like_keras job pauses, so RobotDx stops attaching to the
+        owner; nothing else changes. WHY only ``via == "like_keras"``: Detach is about RobotDx's own read connection to an owner."""
+
+        if job.spec.via != "like_keras" or str(job.device.get("id")) not in self.detached:
+            return None
+        return Pause(path="robotdx:detached", reason="detached in RobotDx (Attach reads its owner again)")
+
+    def _pause_of_job(self, job: Job) -> Pause | None:
+        return pause_of(job.spec) or self._detached_pause(job)
+
+    def owner_device(self, path: str) -> dict | None:
+        """The USB device at or above ``path`` as the owner buttons name it: ``{device (its key, usb:vid:pid[:serial]@port),
+        device_path, device_id, attached}``, or None off a USB device. The key is the one robot_drivers resolves (developer._usb_key)."""
+
+        view = self.read_view()
+        if path not in view.merged.entities:
+            return None
+        device_path = tree.nearest_device(path, view.merged, view.layer)
+        device_id = view.layer.device_of_path.get(device_path) if device_path else None
+        device = view.layer.devices.get(device_id) if device_id else None
+        attrs = (device or {}).get("attrs") or {}
+        if not device or device.get("bus") != "usb" or not attrs.get("port") or not attrs.get("vid") or attrs.get("is_hub"):
+            return None
+        from io_diagnostics import developer  # noqa: PLC0415  WHY lazily: as _device_claim
+
+        return {"device": developer._usb_key(attrs, device.get("serial")), "device_path": device_path, "device_id": str(device_id),
+                "attached": str(device_id) not in self.detached}
+
+    def set_attached(self, path: str, attached: bool) -> dict | None:
+        """The page's Attach / Detach for the device at ``path``: RobotDx's own reads of its owner resume or pause. None off a USB device."""
+
+        found = self.owner_device(path)
+        if found is None:
+            return None
+        with self.lock:
+            if attached:
+                self.detached.discard(found["device_id"])
+            else:
+                self.detached.add(found["device_id"])
+            jobs = [job for job in self.jobs.values() if str(job.device.get("id")) == found["device_id"]]
+        for job in jobs:
+            if attached:
+                job.next_due = 0.0  # read it again now, not a period away
+            elif job.key in self.followers:
+                self._stop_follower(job.key)
+        self.notify("plugin")
+        return {**found, "attached": attached}
+
     def _mark_paused(self, job: Job) -> bool:
         """True when the job's plugin is paused (its ``pause_while`` matches a path): its row's plugin-run check then says so, at level
         OK, instead of a run. WHY the scheduler keeps its turns: the next turn after the path is gone runs as it always would."""
 
-        pause = pause_of(job.spec)
+        pause = self._pause_of_job(job)
         if pause is None:
             return False
         now, sentence = self.clock.now(), paused_sentence(pause)
@@ -2168,7 +2220,8 @@ class Host:
     def _build_view(self) -> View:
         # WHY outside the lock: a few globs and a directory listing per plugin that declares a pause (plugins.pause_of)
         paused_now = {key for key, job in list(self.jobs.items())
-                      if (job.spec.pause_while or job.spec.pause_while_json or job.spec.pause_tail_s) and pause_of(job.spec)}
+                      if ((job.spec.pause_while or job.spec.pause_while_json or job.spec.pause_tail_s) and pause_of(job.spec))
+                      or self._detached_pause(job)}
         with self.lock:
             now = self.clock.now()
             frozen = {key: _frozen(job) for key, job in self.jobs.items()}

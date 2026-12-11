@@ -32,6 +32,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
+from io_diagnostics import owner_control
 from io_diagnostics import WEB
 from io_diagnostics import host_utilities, release_channels, robot_description, robot_library
 from io_diagnostics.arrangements import ArrangementError
@@ -57,12 +58,14 @@ CONFIG_WRITES = {"/api/v1/config/edit": "edit", "/api/v1/config/set": "set", "/a
                  "/api/v1/config/reset": "reset"}
 SETUP_EDITS = {"/api/v1/expect": "expect", "/api/v1/forget": "forget", "/api/v1/retire": "retire"}
 DESCRIPTION_WRITES = {f"{robot_description.API}/{op}": op for op in ("upload", "assign", "activate", "remove")}  # robot_library.py, the page's only
+OWNERS = "/api/v1/owners"  # GET: the owners (component-launcher status); POST /start | /stop | /attach | /detach (owner_control.py)
+OWNER_WRITES = {f"{OWNERS}/{verb}": verb for verb in ("start", "stop", "attach", "detach")}
 COMMAND = "/api/v1/command"  # the Command tab: open | line | stream | stop | poll | close (command.py, docs/command-v1.md)
 COMMAND_FRAME = "/api/v1/command/frame"  # GET: a camera console's latest picture (?path=&token=&name=), docs/command-v1.md
 DEVELOPER = "/api/v1/developer/"  # GET <table>: drivers | devices | ports, each a data-ui dataset (developer.py)
 DIAGNOSTICS_CONFIG = "/api/v1/diagnostics/config"  # GET reads an entity's stock diagnostics; POST writes one value (the page's only)
 # the POSTs that change what a read shows: each publishes a view before it answers, so a person's write is in their next read (Host.after_write)
-SHOWN_WRITES = frozenset({"/api/v1/act", *SETUP_EDITS, *CONFIG_WRITES})
+SHOWN_WRITES = frozenset({"/api/v1/act", *SETUP_EDITS, *CONFIG_WRITES, f"{OWNERS}/attach", f"{OWNERS}/detach"})
 UI_HEADER = "X-IO-Diagnostics"
 UI_HEADER_VALUE = "ui"
 MAX_BODY = 64 * 1024
@@ -218,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(found) if found else self._json({"error": f"no entity {path!r}"}, 404)
             if parsed.path == "/api/v1/settings":
                 return self._json(self.host.settings_json())
+            if parsed.path == OWNERS:
+                return self._owners_get(query)
             if parsed.path.startswith(DEVELOPER):  # the Developer view's tables (developer.py): drivers | devices | ports
                 try:
                     return self._json(self.host.developer_json(parsed.path[len(DEVELOPER):]))
@@ -258,6 +263,11 @@ class Handler(BaseHTTPRequestHandler):
         if found and found[2] in RUN_WRITES:
             try:
                 return self._run_write(found[1], found[2])
+            except Exception as error:  # noqa: BLE001 - show the failure, keep serving
+                return self._json({"error": f"{type(error).__name__}: {error}"}, 500)
+        if endpoint in OWNER_WRITES:
+            try:
+                return self._owners_post(OWNER_WRITES[endpoint])
             except Exception as error:  # noqa: BLE001 - show the failure, keep serving
                 return self._json({"error": f"{type(error).__name__}: {error}"}, 500)
         if endpoint not in ("/api/v1/act", "/api/v1/settings", "/api/v1/watch", "/api/v1/presence", "/api/v1/arrangements", DIAGNOSTICS_CONFIG, COMMAND, *CONFIG_WRITES,
@@ -586,6 +596,41 @@ class Handler(BaseHTTPRequestHandler):
                 time.sleep(MJPEG_POLL_S)
         except (BrokenPipeError, ConnectionResetError, OSError):
             return  # the client left
+
+    # --- /api/v1/owners: the per-device Start / Stop / Attach / Detach buttons (owner_control.py) ------------------------------------
+    def _owners_get(self, query: dict):
+        device, path = (query.get("device") or [""])[0], (query.get("path") or [""])[0]
+        found = None
+        if path:
+            found = self.host.owner_device(path)
+            if found is None:
+                return self._json({"device": None, "path": path, "why": "no USB device at this row", "exit": None})
+            device = found["device"]
+        body = owner_control.answer(*owner_control.status(device or None))
+        return self._json({**body, **({"path": path, "device_path": found["device_path"], "attached": found["attached"],
+                                        "device": device} if found else {})})
+
+    def _owners_post(self, verb: str):
+        # WHY the same page-only rule as /act: a start or stop changes which process holds a device
+        body, answer = self._body()
+        if body is None:
+            return self._json(*answer)
+        device, path = body.get("device"), body.get("path")
+        if not (isinstance(device, str) and device) and not (isinstance(path, str) and path):
+            return self._json({"refused": "BadRequest", "error": "device (the owner's device key) or path (a row) is a string"}, 400)
+        if verb in ("attach", "detach"):
+            if not isinstance(path, str) or not path:
+                return self._json({"refused": "BadRequest", "error": "attach and detach take path (the row)"}, 400)
+            found = self.host.set_attached(path, verb == "attach")
+            return self._json(found if found is not None else {"refused": "NoDevice", "why": "no USB device at this row"},
+                              200 if found is not None else 404)
+        if not (isinstance(device, str) and device):
+            found = self.host.owner_device(path)
+            if found is None:
+                return self._json({"refused": "NoDevice", "why": "no USB device at this row"}, 404)
+            device = found["device"]
+        done = owner_control.start(device) if verb == "start" else owner_control.stop(device)
+        return self._json(owner_control.answer(*done))
 
     def _watch(self):
         # WHY the same page-only rule as /act: a heartbeat makes the host run a plugin's query-only verb against hardware

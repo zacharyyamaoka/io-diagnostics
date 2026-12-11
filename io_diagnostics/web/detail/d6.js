@@ -327,6 +327,8 @@
       + (folder ? `<div class="muted d6-asm-src">hardware folder: <span class="mono">${h.esc(folder)}</span></div>` : '')
       + sources.map((source) => `<div class="muted d6-asm-src">robot description: <span class="mono">${h.esc(source)}</span></div>`).join('');
   }
+  // Start / Stop / Attach / Detach for a USB device's owner (detail/owner-buttons.js); a row that is no USB device draws nothing
+  const ownerButtons = (node) => (root.IOOwnerButtons && node && node.path ? root.IOOwnerButtons.html(node.path) : '');
   function headerHtml(node, detail, ctx, row) {
     const h = ctx.h;
     const title = row ? row.label : usbText(node.name);
@@ -352,7 +354,7 @@
       .filter(([, v]) => v).map(([k, v]) => [k, /^<(span|a)/.test(String(v)) ? v : h.esc(v)]);
     return `<div class="d-head d6-head"><div class="d-title">${h.icon(node.icon)}<span class="d6-name">${h.esc(title)}</span>${showModel ? `<span class="d6-model">${h.esc(model)}</span>` : ''}${h.pill(node.level)}</div>`
       + (declaredBy ? declaredLine(declaredBy, h)
-        : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${rerunLink(node, h)}</div>`)
+        : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${rerunLink(node, h)}${ownerButtons(node)}</div>`)
       + signLine(detail && detail.joint_sign, h)
       + headMessage(node, h)
       + `<div class="d6-hw">${hw.map(([k, v]) => `<span><span class="d6-k">${h.esc(k)}</span> <span class="mono">${h.esc(v)}</span></span>`).join('')}`

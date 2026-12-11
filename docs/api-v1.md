@@ -1462,3 +1462,16 @@ Read-only and passive: the driver registry (every `robotparts.drivers` entry poi
 `.venv`), the devices now with the driver claiming each and how (`vid:pid only` is a weak match), and every /dev node and like_keras
 attach socket with who may open it and who has it open. Each row carries `health` (`▲ warn` or empty) and one `answer`. Any other
 table name is a 404.
+
+## Owners: Start / Stop / Attach / Detach
+
+The entity header's owner buttons (web/detail/owner-buttons.js) over `component-launcher`, called as a subprocess
+(io_diagnostics/owner_control.py, docs/peps/0019-robotdx-starts-and-stops-a-device-s-owner.md). Every answer is the CLI's last-line
+JSON object (`device, name, state, address, pid, unit, started_by, why`) plus `exit` (0 ok, 3 already-running, 11 refused, 2 usage);
+a refusal is a 200 with its `why`, never a 500.
+
+- `GET /api/v1/owners`: `{"owners": [...], "exit"}` (`status --json`). `?device=<key>`: one object. `?path=<row>`: one object for
+  the USB device at that row, plus `path`, `device_path` and `attached` (RobotDx reads its owner); off a USB device `device` is null.
+- `POST /api/v1/owners/start` | `/stop`, body `{"device": "<key>"}` or `{"path": "<row>"}`: `component-launcher start|stop <key>`.
+- `POST /api/v1/owners/attach` | `/detach`, body `{"path": "<row>"}`: RobotDx's own reads of that device's owner resume or pause
+  (its like_keras jobs, as a pause: "paused: detached in RobotDx"); the owner is never touched. Page-only, as `/act`.
