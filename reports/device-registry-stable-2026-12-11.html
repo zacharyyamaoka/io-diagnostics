@@ -1,0 +1,149 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Device registry, gated</title><style>
+:root{--bg:#fff;--fg:#1d1d22;--mut:#666;--card:#f5f5f7;--ok:#1a7f37;--bad:#b42318;--line:#ddd}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1d22;--fg:#ececef;--mut:#aaa;--card:#2a2a31;--ok:#4ac26b;--bad:#ff7b72;--line:#3a3a42}}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:0 auto;padding:16px}
+pre{background:var(--card);padding:12px;border-radius:8px;overflow-x:auto;font-size:12.5px} h2{margin-top:2em;border-bottom:1px solid var(--line)}
+.v{font-size:18px;font-weight:600} .ok{color:var(--ok)} .bad{color:var(--bad)} img{max-width:100%;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:13.5px} td,th{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center} .flow span{background:var(--card);padding:6px 10px;border-radius:6px}
+</style></head><body>
+<h1>Device registry: one registry, a gate, a CLI, and RobotDx Stable behind it</h1>
+<p class=v>A driver now registers its devices once, as static <code>[[driver.match]]</code> data in its own <code>robot-driver.toml</code> (schema 2). <code>robot-drivers check</code> is the gate, and RobotDx Stable <code>03d5ea96</code> (commit <code>f46744a</code>) was promoted through it: all 8 driver repos are green.</p>
+<div class=flow><span>plug in</span>→<span><code>robot-drivers add &lt;repo&gt; --from-device 1-3</code></span>→<span><code>robot-driver.toml</code> + <code>tests/data/plugged/</code></span>→<span><code>robot-drivers check</code></span>→<span>land</span>→<span><code>robot-drivers match</code> · RobotDx Developer view</span></div>
+<p>Landed: robot_drivers <code>70dde32</code> (PEP 0005), io-monitor <code>f46744a</code> (PEP 0015), driver_moteus <code>dcd04dc</code>, driver_obsbot <code>9f8df4a</code>, driver_realsense <code>c9419b3</code>, driver_computer <code>2047ce7</code>, driver_chnspec <code>c3d9fef</code>, driver_hikrobot <code>90ca020</code>, driver_iot_relay <code>1c395ec</code>.</p>
+
+<h2>1 · add: read the plugged device, write its match (a scratch copy of driver_moteus)</h2>
+<p>Reads <code>/sys/bus/usb/devices/1-3</code> attribute files only; the device is never opened. It also records those files for the replay.</p>
+<pre>--- a/robot-driver.toml
++++ b/robot-driver.toml
+@@ -1,9 +1,14 @@
+ # This driver as robot_drivers&#x27; registry reads it (robot_drivers.registry, robot_drivers PEP 0001): facts about this
+ # driver live here, in its own repo; the registry only runs the rulers named below and lint-checks this file.
+-schema = &quot;robot-driver/1&quot;
++schema = &quot;robot-driver/2&quot;
+ 
+ [[driver]]
+ name = &quot;driver_moteus&quot;
+ part_types = [&quot;servo&quot;]
+ rulers = &quot;tests/test_driver_rulers.py::TestMoteusDriverRulers&quot;
+ backend = &quot;twin&quot;
++
++[[driver.match]]
++key = &quot;usb:1209:2323&quot;
++manufacturer = &quot;mjbots&quot;
++product = &quot;fdcanusb&quot;
+
+recorded 11 sysfs attribute files in &lt;scratch&gt;/demo/home/driver_moteus/tests/data/plugged/fdcanusb-1-3 (the D-plug replay)
+driver_moteus now claims usb:1209:2323:272813EF@1-3 (mjbots fdcanusb) by usb:1209:2323 with its manufacturer + product strings
+next: robot-drivers check &lt;scratch&gt;/demo/home/driver_moteus</pre>
+<h2>2 · match: which driver claims each plugged device (bam-GPU, live)</h2>
+<pre>1-3  usb:1209:2323:272813EF@1-3  mjbots fdcanusb
+    -&gt; driver_moteus  strong  vid:pid + product string  (usb:1209:2323)
+1-5.1.1  usb:046d:08b6:AFF1789F@1-5.1.1   Logi Webcam C920e
+    unclaimed
+1-5.1.3  usb:2f68:0082@1-5.1.3  Hoksi Technology DURGOD Taurus K320
+    unclaimed
+1-5.1.4  usb:046d:c092:206636804B32@1-5.1.4  Logitech G203 LIGHTSYNC Gaming Mouse
+    unclaimed
+1-6  usb:048d:5702@1-6  ITE Tech. Inc. ITE Device
+    unclaimed
+1-7  usb:0483:5740:12038DC8@1-7  mjbots fdcanusb
+    -&gt; driver_moteus  strong  vid:pid + product string  (usb:0483:5740)</pre>
+<p>In the scratch registry (only 1-3 added) the second fdcanusb at 1-7 reads <em>unclaimed</em>:</p>
+<pre>1-3  usb:1209:2323:272813EF@1-3  mjbots fdcanusb
+    -&gt; driver_moteus  strong  vid:pid + product string  (usb:1209:2323)
+1-5.1.1  usb:046d:08b6:AFF1789F@1-5.1.1   Logi Webcam C920e
+    unclaimed
+1-5.1.3  usb:2f68:0082@1-5.1.3  Hoksi Technology DURGOD Taurus K320
+    unclaimed
+1-5.1.4  usb:046d:c092:206636804B32@1-5.1.4  Logitech G203 LIGHTSYNC Gaming Mouse
+    unclaimed
+1-6  usb:048d:5702@1-6  ITE Tech. Inc. ITE Device
+    unclaimed
+1-7  usb:0483:5740:12038DC8@1-7  mjbots fdcanusb
+    unclaimed</pre>
+<h2>3 · check: the gate, every registered driver</h2>
+<pre>PASS driver_chnspec  /home/bam/driver_chnspec  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+PASS driver_computer  /home/bam/driver_computer  (robot-driver/2 · 7 matches · discovery agrees · no USB device to replay)
+PASS driver_hikrobot  /home/bam/driver_hikrobot  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+PASS driver_iot_relay  /home/bam/driver_iot_relay  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+PASS driver_moteus  /home/bam/driver_moteus  (robot-driver/2 · 7 matches · discovery agrees · plugged 2/2 strong, strangers refused)
+PASS driver_obsbot  /home/bam/driver_obsbot  (robot-driver/2 · 3 matches · discovery agrees · plugged 1/1 strong, strangers refused)
+PASS driver_realsense  /home/bam/driver_realsense  (robot-driver/2 · 31 matches · discovery agrees · plugged 1/1 strong, strangers refused)
+PASS generic servo, generic camera, ideal servo, ideal camera  /home/bam/robot_drivers  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+
+8/8 driver repos pass the gate</pre>
+<h3>It goes red on every kind of wrong declaration</h3>
+<p>Each is a committed mutation test in <code>robot_drivers/tests/test_device_registry.py</code>: missing file, empty file, bad schema, bad TOML, unknown key (<code>prodcut</code>, <code>[[driver.matches]]</code>), invalid device key, match under schema 1, a <code>usb:</code> match with no string, TOML vs <code>discovery.MATCHES</code> disagreeing three ways, no recorded device, recorded device unclaimed / claimed weakly / claimed by a second driver, a same-ids stranger claimed, and a misshapen <code>[[driver.utility]]</code>. The real driver_moteus, mutated by hand (one pi3hat bus dropped, product string changed to <code>fdcan</code>):</p>
+<pre>FAIL driver_moteus  (robot-driver/2 · 6 matches · discovery disagrees · plugged 2/2 strong, strangers refused)
+  - discovery.MATCHES claims 'can:pi3hat:5'; robot-driver.toml has no [[driver.match]] for it
+  - discovery.MATCH_STRINGS wants ['fdcanusb'] for 'usb:1209:2323'; robot-driver.toml's match says ['fdcan', 'mjbots']
+exit 1</pre>
+<h2>4 · The release gate, the first build step of a Stable promote</h2>
+<p><code>tools/release_gate.py</code>: Developer-view tests, then <code>robot-drivers check</code> over every driver, then a parity check that robot_drivers' matcher and RobotDx's agree on every recorded device. The switcher aborts a promote on any non-zero build step (<code>releases.build_release</code>; its test <code>test_failed_build_leaves_stable_untouched</code> passes).</p>
+<h3>Green, inside the real promote</h3>
+<pre>snapshot /home/bam/bam_ws/src/core/io-monitor @ f46744ad7dba (400 files, dirty=True)
+$ /usr/bin/python3 tools/release_gate.py --checkout /home/bam/bam_ws/src/core/io-monitor
+release gate · 2026-12-11 14:23:20 · source /home/bam/.local/state/stable-preview-switcher/robotdiagnostics/staging/20261211-142320-d7bdc7/source · checkout /home/bam/bam_ws/src/core/io-monitor
+[PASS] Developer view + registry tests  (1.5 s)
+    $ /home/bam/.local/bin/uv run -q --project /home/bam/bam_ws/src/core/io-monitor --frozen python -m pytest -q -p no:cacheprovider /home/bam/bam_ws/src/core/io-monitor/tests/test_developer_view.py
+    .................................................                        [100%]
+    49 passed in 1.21s
+[PASS] robot-drivers check (every registered driver)  (2.3 s)
+    $ /home/bam/.local/bin/uv run -q --project /home/bam/robot_drivers --frozen robot-drivers check --roots /home/bam
+    PASS driver_chnspec  /home/bam/driver_chnspec  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+    PASS driver_computer  /home/bam/driver_computer  (robot-driver/2 · 7 matches · discovery agrees · no USB device to replay)
+    PASS driver_hikrobot  /home/bam/driver_hikrobot  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+    PASS driver_iot_relay  /home/bam/driver_iot_relay  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+    PASS driver_moteus  /home/bam/driver_moteus  (robot-driver/2 · 7 matches · discovery agrees · plugged 2/2 strong, strangers refused)
+    PASS driver_obsbot  /home/bam/driver_obsbot  (robot-driver/2 · 3 matches · discovery agrees · plugged 1/1 strong, strangers refused)
+    PASS driver_realsense  /home/bam/driver_realsense  (robot-driver/2 · 31 matches · discovery agrees · plugged 1/1 strong, strangers refused)
+    PASS generic servo, generic camera, ideal servo, ideal camera  /home/bam/robot_drivers  (robot-driver/2 · 0 matches · discovery no discovery.MATCHES · no USB device to replay)
+    
+    8/8 driver repos pass the gate
+[PASS] parity: 4 recorded devices, robot-drivers and RobotDx agree, each claimed strongly by exactly one driver
+    = driver_moteus/fdcanusb-1-3: robot-drivers [(&#x27;driver_moteus&#x27;, &#x27;strong&#x27;)] · RobotDx [(&#x27;driver_moteus&#x27;, &#x27;strong&#x27;)]
+    = driver_moteus/fdcanusb-1-7: robot-drivers [(&#x27;driver_moteus&#x27;, &#x27;strong&#x27;)] · RobotDx [(&#x27;driver_moteus&#x27;, &#x27;strong&#x27;)]
+    = driver_obsbot/obsbot-tiny-4k: robot-drivers [(&#x27;driver_obsbot&#x27;, &#x27;strong&#x27;)] · RobotDx [(&#x27;driver_obsbot&#x27;, &#x27;strong&#x27;)]
+    = driver_realsense/d405-6-1: robot-drivers [(&#x27;driver_realsense&#x27;, &#x27;strong&#x27;)] · RobotDx [(&#x27;driver_realsense&#x27;, &#x27;strong&#x27;)]
+
+release gate: GREEN (3/3 checks pass)
+$ /bin/cp -R io_diagnostics/web .sps-site
+Stable is running: restarting its processes on the new release
+Stable is now 03d5ea964f829088 (commit f46744a); previous 4bd89d7dd8e6e9b3
+pruned 1 old release(s): b9efce90e1fcc363
+Stable → 03d5ea964f829088</pre>
+<h3>Red, on a scratch root with a vid:pid-only driver</h3>
+<pre>release gate · 2026-12-11 14:22:22 · source /home/bam/bam_ws/src/core/io-monitor/.claude/worktrees/registry-v2 · checkout /home/bam/io-diagnostics/.claude/worktrees/registry-v2
+[PASS] Developer view + registry tests  (1.6 s)
+    $ /home/bam/.local/bin/uv run -q --project /home/bam/io-diagnostics/.claude/worktrees/registry-v2 --frozen python -m pytest -q -p no:cacheprovider /home/bam/io-diagnostics/.claude/worktrees/registry-v2/tests/test_developer_view.py
+    .................................................                        [100%]
+    49 passed in 1.28s
+[FAIL] robot-drivers check (every registered driver)  (0.3 s)
+    $ /home/bam/.local/bin/uv run -q --project /home/bam/robot_drivers --frozen robot-drivers check --roots &lt;scratch&gt;/red-root
+    FAIL driver_bad  &lt;scratch&gt;/red-root/driver_bad  (robot-driver/2 · 1 match · discovery no discovery.MATCHES · plugged 0/1 strong, strangers refused)
+      - [[driver]] #1 (driver_bad): match &#x27;usb:0483:5740&#x27; has no manufacturer or product string: a vid:pid alone claims other vendors&#x27; devices (0483:5740 is ST&#x27;s Virtual COM Port, 1209:2323 is candleLight); add the device&#x27;s product = &quot;...&quot; (robot-drivers add --from-device reads it)
+      - recorded device fdcanusb-1-7 is claimed only weakly (driver_bad: vid:pid only)
+      - a stranger with fdcanusb-1-7&#x27;s ids (0483:5740) and other strings is claimed by [&#x27;driver_bad&#x27;]: the match does not narrow by string
+    
+    0/1 driver repos pass the gate
+[FAIL] parity on 1 recorded devices
+    = driver_bad/fdcanusb-1-7: robot-drivers [(&#x27;driver_bad&#x27;, &#x27;weak&#x27;)] · RobotDx [(&#x27;driver_bad&#x27;, &#x27;weak&#x27;)]
+
+release gate: RED (1/3 checks pass)</pre>
+<h2>5 · Stable serves it</h2>
+<p><code>curl http://127.0.0.1:8820/api/v1/developer/drivers</code> — chnspec, hikrobot and iot_relay listed (they were invisible before); both fdcanusbs claimed by driver_moteus with <em>vid:pid + product string</em> (strong). The one warning is real: nothing holds the 1-3 fdcanusb's node.</p>
+<p>11 drivers · 8 devices, 4 unclaimed · 5 ports · 1 need a look</p><table><tr><th>Driver</th><th>Answer</th><th>Plugged in now</th></tr><tr><td>driver_chnspec</td><td>registered, claims no device</td><td></td></tr><tr><td>driver_computer</td><td>claims 1 computer, 1 processor, 1 memory pool, 1 PCI device, 1 sensor chip, 1 drive, 1 network interface · 2 devices plugged in now</td><td>wlp5s0, enp6s0</td></tr><tr><td>driver_hikrobot</td><td>registered, claims no device</td><td></td></tr><tr><td>driver_iot_relay</td><td>registered, claims no device</td><td></td></tr><tr><td>driver_moteus</td><td>claims 5 CAN buses, 2 USB ids · 2 devices plugged in now</td><td>fdcanusb, fdcanusb</td></tr><tr><td>driver_obsbot</td><td>claims 2 USB ids, 1 IP device · 0 devices plugged in now</td><td></td></tr><tr><td>driver_realsense</td><td>claims 30 USB ids, 1 IP device · 0 devices plugged in now</td><td></td></tr><tr><td>generic servo</td><td>registered, claims no device</td><td></td></tr><tr><td>generic camera</td><td>registered, claims no device</td><td></td></tr><tr><td>ideal servo</td><td>registered, claims no device</td><td></td></tr><tr><td>ideal camera</td><td>registered, claims no device</td><td></td></tr></table>
+<p><img src="media/device-registry-2026-12-11/stable-developer-light.png" alt="RobotDx Stable, Developer view, light"></p>
+<p><img src="media/device-registry-2026-12-11/stable-developer-dark.png" alt="RobotDx Stable, Developer view, dark"></p>
+<h2>Decided for you</h2><ul>
+<li><code>{hostname}</code> placeholder in keys (robot_msgs has no wildcard Host): driver_computer claims <code>host:{hostname}</code>.</li>
+<li>Rung named <code>D-plug</code>, placed first on the ladder; it comes from the replay, not pytest.</li>
+<li>Strings: RealSense matches use <code>product = "RealSense"</code> (D405 recorded on bam-GPU 2026-10-22); the 38e5 D500 string and EMEET PIXY's are not seen on a device here (noted in the TOML).</li>
+<li>OBSBOT's replay fixture is transcribed from the descriptor driver_obsbot recorded from the real Tiny 4K (not plugged into bam-GPU today).</li>
+<li>driver_moteus' main checkout is 6 local commits off origin: my commit was cherry-picked onto it (<code>ed66c0b</code>), not merged, so nobody's unpushed work was pushed. Undo: <code>git -C /home/bam/driver_moteus revert ed66c0b</code>.</li>
+<li>robot_drivers' main checkout had a 16-hour-old uv-regenerated <code>uv.lock</code> blocking the fast-forward; origin's version contains its change. Backed up to <code>robot_drivers/.claude/uv.lock.dirty-before-registry-v2-merge</code>.</li>
+</ul>
+<h2>Rollback</h2><p>Roll Stable back (swap to 4bd89d7dd8e6e9b3): run yourself <code>sps --root /home/bam/io-monitor rollback</code>. Each landing undoes with one <code>git revert</code> of the shas above.</p>
+</body></html>
