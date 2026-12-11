@@ -48,7 +48,8 @@
       m.panel.opened(m);
       if (!m.greeted) {
         m.greeted = true;
-        m.con.print(`${answer.board}: console open on the ${m.backend === 'real' ? 'REAL board' : 'firmware twin (driver_moteus; nothing opens a port)'}. Type help, or use the GUI: every GUI action prints the line it sent, tagged GUI.`, 'info');
+        // WHY a panel may word its own greeting: a camera is not a board (the default is moteus', unchanged)
+        m.con.print(m.panel.greeting ? m.panel.greeting(m, answer) : `${answer.board}: console open on the ${m.backend === 'real' ? 'REAL board' : 'firmware twin (driver_moteus; nothing opens a port)'}. Type help, or use the GUI: every GUI action prints the line it sent, tagged GUI.`, 'info');
       } else m.con.print('console reopened', 'info');
       poll(m);
     } catch (error) { if (M === m) { m.panel.status(m, 'Not connected'); m.con.print(`ERR ${error.message}`, 'err'); } } finally { m.opening = false; }
@@ -58,7 +59,7 @@
     if (!m) return;
     m.token = null;
     m.panel.dropStream(m);
-    if (!m.lostShown) { m.lostShown = true; m.con.print(`session ended: ${message || 'the host stopped it'}. The board got d stop.`, 'ev'); }
+    if (!m.lostShown) { m.lostShown = true; m.con.print(`session ended: ${message || 'the host stopped it'}. ${m.panel.lostNote || 'The board got d stop.'}`, 'ev'); }
     m.panel.status(m, 'Not connected');
     if (!document.hidden) setTimeout(() => { if (M === m && !m.token) open(m); }, 400);
   }
@@ -76,6 +77,8 @@
           m.seq = Math.max(m.seq, s.seq);
           if (s.note) m.con.print(`console: ${s.note}`, 'ev'); else m.panel.sample(m, s);
         }
+        // a camera console's pictures: the poll names the newest of each; the panel fetches the ones it has not drawn (GET /command/frame)
+        if (answer.frames && m.panel.frames) m.panel.frames(m, answer.frames);
       }
     } catch (_) { /* the next poll asks again */ }
     if (M === m && m.token) m.pollTimer = setTimeout(() => poll(m), POLL_MS);
@@ -104,7 +107,7 @@
   }
   async function stopNow(m, why = 'STOP') {
     m.panel.dropStream(m);
-    m.con.echo('d stop', why);
+    m.con.echo(m.panel.stopLine || 'd stop', why);
     const answer = await m.con.post('stop', { path: m.path, token: m.token || '', why });
     if (M === m && !answer.ok) m.con.printReplies(answer.reply || [`ERR ${answer.message || 'no answer'}`]);
   }
@@ -168,6 +171,7 @@
       verbs: (root.IOConsoleVerbs || {})[entity.verbs] || {}, prompt: m.name, historyKey: KEYS.hist, lines: kept.lines,
       session: () => ({ path: m.path, token: m.token }), onLost: lost, context: () => panel.context(m),
       onTyped: (line) => panel.typed(m, line),
+      onReply: panel.reply ? (answer, line, source) => panel.reply(m, answer, line, source) : null,
     });
     el.innerHTML = `<div class="cmd" data-cmd>${panel.html(m)}<div class="cmd-split" data-cmd-split><div class="cmd-gui" data-cmd-gui>${panel.gui(m)}</div>`
       + '<div class="cmd-sash" data-cmd-sash role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize; double-click to reset"></div>'
@@ -176,7 +180,9 @@
     m.root.querySelector('[data-cmd-term]').appendChild(m.con.el);
     m.con.el.querySelector('.iocon-out').scrollTop = 1e9;
     M = m;
-    m.api = { stream: (line, key, why) => stream(m, line, key, why), stop: (why) => stopNow(m, why), send: (line, opts) => m.con.send(line, opts) };
+    m.api = { stream: (line, key, why) => stream(m, line, key, why), stop: (why) => stopNow(m, why), send: (line, opts) => m.con.send(line, opts),
+      // a camera console's latest picture `name` (docs/command-v1.md "Pictures"); the token ties it to this session
+      frameUrl: (name, seq) => `/api/v1/command/frame?path=${encodeURIComponent(m.path)}&token=${encodeURIComponent(m.token || '')}&name=${encodeURIComponent(name)}&seq=${seq || 0}` };
     panel.wire(m);
     wireSash(m);
     document.addEventListener('keydown', onKey);

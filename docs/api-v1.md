@@ -818,6 +818,11 @@ needed: a stop is never refused for want of a session) or `close`. A line is par
 unknown, malformed or out of range. Everything else: [command-v1.md](command-v1.md); why the resend lives in the console
 process: [PEP 0011](peps/0011-the-command-tab-s-50-hz-resend-lives.md).
 
+A camera's console sends pictures (2026-12-10): its `poll` answer carries `frames` (`{name: {seq, width, ...}}`, only when the
+console has one), and `GET /api/v1/command/frame?path=&token=&name=` answers the latest JPEG of that name (`no-store`;
+`X-Frame-Seq`). A wrong or ended token is **403** `NoCommandSession`, a name with no picture yet **404** `NoFrame`. It is not a
+heartbeat: only the poll keeps a session alive.
+
 ## Editing the expected setup: `POST /api/v1/expect`, `/forget`, `/retire`
 
 The Expected setup card's three buttons (docs/expected-setup.md). Each rewrites the person's rig file

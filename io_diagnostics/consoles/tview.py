@@ -34,6 +34,11 @@ MAX_POSITION_REV = 32768.0
 TNAN_WATCHDOG_S = 3600.0
 DPOS_OPTIONS = "p<kp scale> d<kd scale> i<ilimit scale> f<feedforward N.m> t<timeout s> v<velocity limit rev/s> a<accel limit rev/s2> b1"
 VERBS = ("d pos", "d stop", "conf get", "conf set", "conf enumerate", "tel get", "tel list", "gen", "gen stop")
+# what the host's command.py asks every console syntax (docs/command-v1.md): the verbs a GUI may stream (resent by the console at its
+# rate), and the verbs the console itself turns into a stream (logged once, as a stream)
+STREAM_VERBS = ("d pos",)
+SIGNAL_VERBS = ("gen",)
+SIGNAL_NOTE = "a signal the console streams as d pos"
 WAVES = ("step", "square", "sine", "chirp")
 MAX_GEN_HZ = 20.0  # WHY: a 50 Hz stream draws a 20 Hz sine with 2.5 samples a period; past that it is aliasing, not a signal
 # the console's words a person may know from tview that this driver cannot carry yet: refused with the reason
@@ -254,4 +259,5 @@ def parse(text: str) -> Line:
     raise Refused("UnknownCommand", f"unknown command {words[0]!r}: d pos | d stop | conf get/set/enumerate | tel get/list")
 
 
-__all__ = ["DPOS_OPTIONS", "DPos", "Gen", "Line", "WAVES", "setpoint", "MAX_POSITION_REV", "NOT_SUPPORTED", "Refused", "TNAN_WATCHDOG_S", "VERBS", "parse"]
+__all__ = ["DPOS_OPTIONS", "DPos", "Gen", "Line", "WAVES", "setpoint", "MAX_POSITION_REV", "NOT_SUPPORTED", "Refused", "SIGNAL_NOTE", "SIGNAL_VERBS",
+           "STREAM_VERBS", "TNAN_WATCHDOG_S", "VERBS", "parse"]

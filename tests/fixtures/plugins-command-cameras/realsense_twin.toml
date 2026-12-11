@@ -1,0 +1,17 @@
+# Fixture plugin for the RealSense Command tab and its Configuration (docs/command-v1.md, docs/state-config-v1.md section 8): machine.json's
+# D405 (port 6-1) with its options read and written through driver_realsense's FIRMWARE TWIN, plus a console on it (the real
+# io_diagnostics/consoles/realsense_console.py, on the twin). Nothing opens a device. Never touches hardware.
+name = "realsense_twin"
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_realsense", "python", "{here}/camera_twins.py", "--role", "realsense"]
+timeout_s = 60
+act_timeout_s = 60
+period_s = 30
+
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_realsense", "--with", "pillow", "python", "{root}/io_diagnostics/consoles/realsense_console.py"]
+entities = ["."]
+backend = "firmware_twin"
+panel = "probe"
+verbs = "realsense"
+syntax = "rs_probe"
+serial_flag = "--serial"

@@ -50,7 +50,11 @@ MATCH_KINDS = ("usb", "pci", "pci-class", "by-id", "tty", "v4l", "netdev", "host
 KNOWN_KEYS = {"name", "command", "cwd", "timeout_s", "period_s", "timeout", "period", "matches", "enabled", "replay", "env",
               "description", "diagnose_args", "exclusive", "act_timeout_s", "act_timeout", "kind", "attach", "pause_while",
               "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console"}
-CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs", "images"}
+CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs", "images", "syntax", "serial_flag"}
+# WHY a syntax per console (2026-12-10, camera Command tabs): each device speaks its own line language (tview for moteus, the
+# obsbot-agent verbs for the OBSBOT, the driver's Python calls for RealSense); the host refuses a bad line with that language's
+# parser (io_diagnostics/consoles/<syntax>.py, stdlib) before it reaches the device. Default "tview" keeps moteus' files as they were.
+CONSOLE_SYNTAXES = ("tview", "obsbot_agent", "rs_probe")
 CONSOLE_BACKENDS = ("firmware_twin", "real")
 # WHY two kinds: a "driver" speaks describe | diagnose | act in JSON lines; a "check" is ANY command that speaks the
 # stock Monitoring Plugins API (exit 0/1/2/3, first stdout line, perfdata after "|"), so a simple check needs no code
@@ -84,6 +88,10 @@ class ConsoleSpec:
     # driver's default. WHY here and not in the page: the board type is the driver's report (model_id), the dump is data the plugin
     # declares; the page never knows a board type (lane moteus-parts, 2026-12-10).
     images: tuple[tuple[str, str], ...] = ()
+    # the line language the host parses (io_diagnostics/consoles/<syntax>.py) and the flag that names the device's serial to a
+    # real console (moteus: its fdcanusb's; a camera: its own)
+    syntax: str = "tview"
+    serial_flag: str = "--fdcanusb"
 
     def image_for(self, model_id: str) -> str:
         """The declared dump for this board type, or ""."""
@@ -91,10 +99,15 @@ class ConsoleSpec:
         return next((path for model, path in self.images if model == model_id), "") if model_id else ""
 
     def accepts(self, rel: str) -> bool:
-        """``rel`` (an entity's path under its device) matches one of ``entities``, segment by segment (``can/*``)."""
+        """``rel`` (an entity's path under its device) matches one of ``entities``, segment by segment (``can/*``); ``"."`` is
+        the device row itself (a camera is its own entity)."""
 
         parts = rel.split("/") if rel else []
         for pattern in self.entities:
+            if pattern == ".":
+                if not parts:
+                    return True
+                continue
             wanted = pattern.split("/")
             if len(wanted) == len(parts) and all(fnmatch.fnmatchcase(part, glob) for part, glob in zip(parts, wanted)):
                 return True
@@ -452,7 +465,12 @@ def _console(path: Path, table: Any, here: Path, cwd: Path) -> ConsoleSpec | Non
     for model_id, image in images.items():
         image = _expand(image, here)
         resolved.append((model_id, image if Path(image).is_absolute() else str((cwd / image).resolve())))
-    return ConsoleSpec(tuple(argv), tuple(entities), backend, panel, verbs, tuple(resolved))
+    syntax, serial_flag = table.get("syntax", "tview"), table.get("serial_flag", "--fdcanusb")
+    if syntax not in CONSOLE_SYNTAXES:
+        raise PluginConfigError(f"{path.name}: console.syntax must be one of {CONSOLE_SYNTAXES}, got {syntax!r}")
+    if not isinstance(serial_flag, str) or not re.match(r"^--[a-z][a-z0-9-]*$", serial_flag):
+        raise PluginConfigError(f"{path.name}: console.serial_flag is a long option (\"--serial\"), got {serial_flag!r}")
+    return ConsoleSpec(tuple(argv), tuple(entities), backend, panel, verbs, tuple(resolved), syntax=syntax, serial_flag=serial_flag)
 
 
 def shown_path(path: str) -> str:

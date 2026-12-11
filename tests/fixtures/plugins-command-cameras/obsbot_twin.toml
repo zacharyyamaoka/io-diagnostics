@@ -1,0 +1,17 @@
+# Fixture plugin for the OBSBOT Command tab (docs/command-v1.md): the camera's row on machine.json's OBSBOT (port 6-2) plus a console on
+# it. The console is the real one (io_diagnostics/consoles/obsbot_console.py) in driver_obsbot's own env, on its FIRMWARE TWIN: nothing
+# opens a device. Never touches hardware.
+#   serve --machine tests/fixtures/plugins-command-cameras/machine.json --plugins tests/fixtures/plugins-command-cameras --port 0 --no-udev
+name = "obsbot_twin"
+command = ["{python}", "{here}/camera_twins.py", "--role", "obsbot"]
+timeout_s = 10
+period_s = 30
+
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_obsbot", "--extra", "hardware", "python", "{root}/io_diagnostics/consoles/obsbot_console.py"]
+entities = ["."]
+backend = "firmware_twin"
+panel = "gimbal"
+verbs = "obsbot"
+syntax = "obsbot_agent"
+serial_flag = "--serial"

@@ -58,3 +58,19 @@ pause_while_json = [
 
 # No `matches` here on purpose: the host takes them from the plugin's own `describe` (usb 8086:0b*), the build
 # plan's route, so the driver alone decides which cameras it claims.
+
+# The Command tab (docs/command-v1.md): proposal B "Probe the frame" of reports/command-page-realsense-2026-12-10.html with A's
+# Start / Freeze / Hardware reset. driver_realsense's own Python calls in (io_diagnostics/consoles/rs_probe.py), colour and depth
+# pictures out; click = f.point, drag = f.roi. WHY --with pillow: the console's JPEGs; the driver itself stays numpy-only.
+# WHY backend = "real" (Milestone 1, as the OBSBOT): opening the tab only lists cameras; the stream starts on Start (a person's word),
+# stops on STOP, on leaving the tab and after 1 s without the page; and the console is refused while this plugin is paused for an
+# arm job (pause_while above: the host's gate). NOT RUN on a real RealSense yet (none attached, hardware off 2026-12-10); the same
+# console is proven on the firmware twin (tests/fixtures/plugins-command-cameras).
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_realsense", "--extra", "real", "--with", "pillow", "python", "{root}/io_diagnostics/consoles/realsense_console.py"]
+entities = ["."]
+backend = "real"
+panel = "probe"        # web/detail/command-cameras.js: the frame (click = f.point, drag = f.roi), pins, the depth knobs
+verbs = "realsense"    # web/detail/verbs/realsense.js
+syntax = "rs_probe"
+serial_flag = "--serial"

@@ -39,3 +39,19 @@ period_s = 30
 
 # No `matches` here on purpose: the host takes them from the plugin's own `describe` (usb:3564:*), the build plan's
 # route, so the driver alone decides which cameras it claims.
+
+# The Command tab (docs/command-v1.md): proposal A "Aim the picture" of reports/command-page-obsbot-2026-12-10.html with C's saved
+# views. obsbot-agent's verbs in (the agents' language, io_diagnostics/consoles/obsbot_agent.py), the pose and the picture out; every
+# move through driver_obsbot's own camera API. WHY uv run in the driver's project with its [hardware] extra (OpenCV for the frames):
+# no camera dependency enters io-diagnostics.
+# WHY backend = "real" (2026-12-10, Milestone 1: "plug it in, everything shows and commands"): a gimbal move costs a picture, not a
+# part (driver_obsbot/net/protocol.py, last-writer-wins), and the tab opens only on a person's confirm. NOT RUN on the real camera yet
+# (hardware was off on 2026-12-10); the same console is proven on the firmware twin (tests/fixtures/plugins-command-cameras).
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_obsbot", "--extra", "hardware", "python", "{root}/io_diagnostics/consoles/obsbot_console.py"]
+entities = ["."]
+backend = "real"
+panel = "gimbal"       # web/detail/command-cameras.js: the live picture (click = center-on, scroll = zoom), look pad, zoom, saved views
+verbs = "obsbot"       # web/detail/verbs/obsbot.js
+syntax = "obsbot_agent"
+serial_flag = "--serial"

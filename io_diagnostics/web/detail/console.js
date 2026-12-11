@@ -86,7 +86,8 @@
       let answer;
       try { answer = await post(endpoint, 'line', { path: session.path, token: session.token, line }); } catch (error) { print(`ERR ${error.message}`, 'err'); return null; }
       if (answer.refused === 'NoCommandSession' || answer.refused === 'ConsoleExited') { if (options.onLost) options.onLost(answer.message); return answer; }
-      printReplies(answer.reply || [`ERR ${answer.message || 'no answer'}`]);
+      // WHY a hook: a panel may take machine lines out of a reply (a camera's {"point": ...}) and keep the person's words; default: all
+      printReplies(options.onReply ? options.onReply(answer, line, source) : (answer.reply || [`ERR ${answer.message || 'no answer'}`]));
       return answer;
     }
 

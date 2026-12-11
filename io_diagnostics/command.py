@@ -20,6 +20,8 @@ The process outlives its session by ``idle_s`` (stopped), so a person flipping t
 
 from __future__ import annotations
 
+import base64
+import importlib
 import json
 import os
 import secrets
@@ -32,7 +34,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from contract.record import Event
-from io_diagnostics.consoles import tview
+from io_diagnostics.plugins import usb_ids
+from io_diagnostics.consoles import tview  # noqa: F401  (moteus' syntax; every console names its own, plugins.CONSOLE_SYNTAXES)
 
 COMMAND_SOURCE = "io_diagnostics.command"
 GRACE_S = 1.0  # WHY 1 s: ten missed 10 Hz polls; a person who closed the tab sees the board stop within about a second
@@ -73,6 +76,10 @@ class ConsoleProcess:
         self.idle_since: float | None = time.monotonic()
         self.stderr: deque = deque(maxlen=20)
         self.last_beat = 0.0
+        # the latest picture per stream name (a camera console's ``{"frame": ...}`` lines): {name: {"seq", "meta", "jpeg"}}. WHY only
+        # the latest: the page asks for a picture when the poll says a newer one exists; an old frame is never worth a byte
+        self.frames: dict[str, dict] = {}
+        self.frame_seq = 0
         threading.Thread(target=self._read, name="command-console", daemon=True).start()
         threading.Thread(target=self._read_err, name="command-console-err", daemon=True).start()
 
@@ -94,6 +101,8 @@ class ConsoleProcess:
                     self.ready_event.set()
                 elif "id" in message:
                     self.replies[message["id"]] = message
+                elif isinstance(message.get("frame"), dict):
+                    self._frame(message["frame"])
                 elif "event" in message:  # what the process said on its own (its lease ran out): in the samples' order
                     self.seq += 1
                     self.samples.append({"seq": self.seq, "note": str(message.get("message") or message["event"])})
@@ -101,6 +110,29 @@ class ConsoleProcess:
         self.ready_event.set()  # WHY: a process that died before ready must not keep open() waiting
         with self.cond:
             self.cond.notify_all()
+
+    def _frame(self, frame: dict) -> None:
+        """One picture from the console (call with ``cond`` held): ``{"name", "jpeg_b64", ...meta}``."""
+
+        name = str(frame.get("name") or "image")[:40]
+        try:
+            jpeg = base64.b64decode(str(frame.get("jpeg_b64") or ""), validate=True)
+        except ValueError:
+            return
+        if not jpeg:
+            return
+        self.frame_seq += 1
+        meta = {key: value for key, value in frame.items() if key not in ("jpeg_b64", "name") and isinstance(value, (int, float, str, bool, type(None), list))}
+        self.frames[name] = {"seq": self.frame_seq, "meta": meta, "jpeg": jpeg}
+
+    def frames_meta(self) -> dict[str, dict]:
+        with self.cond:
+            return {name: {"seq": frame["seq"], **frame["meta"]} for name, frame in self.frames.items()}
+
+    def frame(self, name: str) -> tuple[int, bytes] | None:
+        with self.cond:
+            found = self.frames.get(name)
+            return (found["seq"], found["jpeg"]) if found else None
 
     def _read_err(self) -> None:
         for raw in self.process.stderr:
@@ -199,7 +231,8 @@ class CommandConsoles:
             return None
         job, rel = found
         spec = job.spec.console
-        if spec is None or not rel or not spec.accepts(rel):
+        # WHY rel may be "" (the device row): a camera is its own entity, declared as entities = ["."] (plugins.ConsoleSpec.accepts)
+        if spec is None or not spec.accepts(rel):
             return None
         return job, rel, spec
 
@@ -207,7 +240,7 @@ class CommandConsoles:
         """The node's ``command`` (the entity page draws a Command tab when ``supported``)."""
 
         spec = job.spec.console if job is not None else None
-        if spec is None or not rel or not spec.accepts(rel):
+        if spec is None or not spec.accepts(rel):
             return {"supported": False}
         with self._lock:
             session = self.sessions.get(path)
@@ -258,7 +291,7 @@ class CommandConsoles:
             device = dict(job.device)
             argv = [*spec.command, "--entity", rel, "--device", str(device.get("id", "")), "--backend", spec.backend]
             if spec.backend == "real":
-                argv += ["--fdcanusb", str(device.get("serial") or "")]
+                argv += [spec.serial_flag, str(device.get("serial") or "")]
             # WHY the board type goes to the console (lane moteus-parts, 2026-12-10): a twin of a moteus c1 must answer with a c1's
             # config (current sense, voltage, its GIM4305's poles and Kv), not the r4.11 dump the driver ships as its default
             model_id = model_id_of(job.cache.entities.get(rel))
@@ -269,6 +302,11 @@ class CommandConsoles:
             env = dict(os.environ)
             env.pop("VIRTUAL_ENV", None)  # WHY: a uv-run host would otherwise leak its venv into the driver's own uv run
             env.update(job.spec.env)
+            # WHY in the environment, not argv: a camera console names its model by the USB id (a RealSense's pid is its model),
+            # and an extra flag would break a console that does not know it (moteus')
+            vid, pid = usb_ids(device)
+            if vid:
+                env["IO_DIAGNOSTICS_USB_ID"] = f"{vid}:{pid}"
             console = ConsoleProcess(argv, env, job.spec.cwd)
             self.consoles[path] = console
             return console
@@ -282,17 +320,27 @@ class CommandConsoles:
             session.beat = time.monotonic()
             return session, None
 
+    def _syntax(self, path: str):
+        """The console's line language (``io_diagnostics.consoles.<syntax>``): ``parse``, ``Refused``, ``STREAM_VERBS``,
+        ``SIGNAL_VERBS`` (lines the console itself turns into a stream, like moteus' ``gen``) and ``SIGNAL_NOTE``."""
+
+        target = self.target(path)
+        return importlib.import_module(f"io_diagnostics.consoles.{target[2].syntax if target else 'tview'}")
+
     def line(self, path: str, token: str, text: str, stream: bool = False, hz: float = 50.0) -> dict:
         session, refused = self._session(path, token)
         if refused:
             return refused
+        syntax = self._syntax(path)
         try:
-            parsed = tview.parse(text)
-        except tview.Refused as error:
+            parsed = syntax.parse(text)
+        except syntax.Refused as error:
             self._log("CommandRefused", "info", f"{session.board}: refused {text!r}: {error.message}", path, refused=error.code)
             return {"ok": False, "refused": error.code, "message": error.message, "reply": error.reply(), "line": str(text)}
-        if stream and parsed.verb != "d pos":
-            return {"ok": False, "refused": "BadArgument", "message": "only d pos is streamed", "reply": ["ERR only d pos is streamed"]}
+        streamed = tuple(getattr(syntax, "STREAM_VERBS", ()))
+        if stream and parsed.verb not in streamed:
+            why = f"only {' / '.join(streamed)} is streamed" if streamed else "this console streams no line"
+            return {"ok": False, "refused": "BadArgument", "message": why, "reply": [f"ERR {why}"]}
         console = self.consoles.get(path)
         if console is None or not console.alive():
             return self._dead(path, session, console)
@@ -305,9 +353,9 @@ class CommandConsoles:
                 self._log("CommandSent", "info", f"{session.board}: streaming {parsed.text} at {float(hz):g} Hz (resent by the console)", path,
                           line=parsed.text, stream=True)
             session.streaming = parsed.text
-        elif parsed.verb == "gen":
+        elif parsed.verb in getattr(syntax, "SIGNAL_VERBS", ()):
             session.streaming = parsed.text
-            self._log("CommandSent", "info", f"{session.board}: {parsed.text} (a signal the console streams as d pos)", path,
+            self._log("CommandSent", "info", f"{session.board}: {parsed.text} ({getattr(syntax, 'SIGNAL_NOTE', 'a signal the console streams')})", path,
                       line=parsed.text, stream=True)
         else:
             session.streaming = ""
@@ -338,7 +386,25 @@ class CommandConsoles:
         console = self.consoles.get(path)
         if console is None or not console.alive():
             return self._dead(path, session, console)
-        return {"ok": True, "seq": console.seq, "samples": console.since(int(since or 0)), "grace_s": self.grace_s}
+        answer = {"ok": True, "seq": console.seq, "samples": console.since(int(since or 0)), "grace_s": self.grace_s}
+        frames = console.frames_meta()
+        if frames:  # WHY only when there are: moteus' poll answer stays exactly as it was
+            answer["frames"] = frames
+        return answer
+
+    def frame(self, path: str, token: str, name: str) -> tuple[int, bytes] | dict:
+        """The latest picture ``name`` of this session's console, ``(seq, jpeg)``, or a refusal. WHY not a heartbeat: only the
+        poll keeps a session alive; a page that stopped polling but still loads an image must still let the board stop."""
+
+        with self._lock:
+            session = self.sessions.get(path)
+            console = self.consoles.get(path)
+        if session is None or not secrets.compare_digest(session.token, str(token or "")):
+            return {"ok": False, "refused": "NoCommandSession", "message": "no Command session for this entity"}
+        found = console.frame(str(name)) if console is not None else None
+        if found is None:
+            return {"ok": False, "refused": "NoFrame", "message": f"the console has no picture named {name!r} yet"}
+        return found
 
     def close(self, path: str, token: str) -> dict:
         session, refused = self._session(path, token)

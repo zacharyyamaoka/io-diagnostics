@@ -58,6 +58,7 @@ CONFIG_WRITES = {"/api/v1/config/edit": "edit", "/api/v1/config/set": "set", "/a
 SETUP_EDITS = {"/api/v1/expect": "expect", "/api/v1/forget": "forget", "/api/v1/retire": "retire"}
 DESCRIPTION_WRITES = {f"{robot_description.API}/{op}": op for op in ("upload", "assign", "activate", "remove")}  # robot_library.py, the page's only
 COMMAND = "/api/v1/command"  # the Command tab: open | line | stream | stop | poll | close (command.py, docs/command-v1.md)
+COMMAND_FRAME = "/api/v1/command/frame"  # GET: a camera console's latest picture (?path=&token=&name=), docs/command-v1.md
 DIAGNOSTICS_CONFIG = "/api/v1/diagnostics/config"  # GET reads an entity's stock diagnostics; POST writes one value (the page's only)
 # the POSTs that change what a read shows: each publishes a view before it answers, so a person's write is in their next read (Host.after_write)
 SHOWN_WRITES = frozenset({"/api/v1/act", *SETUP_EDITS, *CONFIG_WRITES})
@@ -199,6 +200,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.host.arrangements.json())
             if parsed.path in ("/api/v1/frames", "/api/v1/frames/stream"):
                 return self._frames(parsed.path, query)
+            if parsed.path == COMMAND_FRAME:
+                return self._command_frame(query)
             found = RUN_PATH.match(parsed.path)
             if found and found[2] not in RUN_WRITES:
                 return self._run_get(found[1], found[2], query)
@@ -673,6 +676,16 @@ class Handler(BaseHTTPRequestHandler):
         # WHY 200 for a refusal (as /config): the host answered ("unknown command", "out of range"); a dead session is 403
         refused = result.get("refused")
         return self._json(result, 403 if refused == "NoCommandSession" else 404 if refused == "NoConsole" and op == "open" else 200)
+
+    def _command_frame(self, query: dict):
+        """A camera console's latest picture (docs/command-v1.md "Pictures"). WHY a GET with the session token rather than in the
+        poll: a JPEG is 50-150 kB, the poll is 10 Hz and small; the page fetches a picture only when the poll says a newer one exists."""
+
+        found = self.host.commands.frame((query.get("path") or [""])[0], (query.get("token") or [""])[0], (query.get("name") or ["image"])[0])
+        if isinstance(found, dict):
+            return self._json(found, 403 if found.get("refused") == "NoCommandSession" else 404)
+        seq, jpeg = found
+        return self._send(200, jpeg, "image/jpeg", extra={"Cache-Control": "no-store", "X-Frame-Seq": str(seq)})
 
     def _diagnostics_config(self):
         """One value of a stock diagnostic, from the entity page's drill-in (docs/api-v1.md "Stock diagnostics")."""

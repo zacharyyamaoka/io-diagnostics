@@ -19,7 +19,12 @@ backend = "firmware_twin"     # or "real"; no default (driving hardware is a wor
 panel = "servo"               # web/detail/command.js registers it (window.IOCommandPanels)
 verbs = "moteus"              # web/detail/verbs/moteus.js: the console's completion, hints and help
 images = { "mjbots-moteus-c1" = "{root}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg" }  # optional, per board type
+syntax = "tview"              # io_diagnostics/consoles/<syntax>.py: the host's parser (default tview)
+serial_flag = "--fdcanusb"    # the flag that names the device's serial to a real console (default --fdcanusb)
 ```
+
+`entities = ["."]` is the device row itself (a camera is its own entity). The host also puts the device's USB id in the console's
+environment (`IO_DIAGNOSTICS_USB_ID=8086:0b5b`): a RealSense's product id is its model.
 
 The host starts `<command> --entity <rel> --device <id> --backend <backend>` (`--fdcanusb <serial>` for real) once per
 entity, in the driver's own env: no driver dependency enters io-diagnostics. `plugins.d/moteus_servo.toml` ships
@@ -78,8 +83,40 @@ position past +-32768 rev. Not in driver_moteus' API yet, refused with the reaso
   (`IOCommandPanels`): `servo` = status strip, the commanded-vs-measured strip (target vs measured position, the board's
   trajectory, torque against the command's max torque and the current limit, last 5 s), the dial and modes, the signal
   generator, jog, saved positions.
-- A camera's panel next (realsense-viewer-style; OBSBOT adds a gimbal side panel) registers in `IOCommandPanels` and brings
-  its verb table; its console process is declared the same way.
+- `web/detail/command-cameras.js`: the cameras' panels, `gimbal` and `probe` (below). A panel may also name its `greeting`,
+  `stopLine` (what STOP echoes), `lostNote`, `frames(m, frames)` (fetch the pictures the poll names) and `reply(m, answer)` (take
+  machine lines out of a reply before the console prints it).
+
+## The cameras (2026-12-10)
+
+Each syntax module (`io_diagnostics/consoles/<syntax>.py`, stdlib, shared by the host and the console process) gives `parse`,
+`Refused`, `STREAM_VERBS` (lines the page may stream; none for a camera) and `SIGNAL_VERBS` (lines the console turns into its own
+stream, logged once). Camera consoles share `consoles/camera_console.py`: a 10 Hz loop, the same JSON lines as moteus' plus
+`{"frame": {"name", "jpeg_b64", ...}}`, pictures at 5 Hz only while the host beats (a session nobody watches keeps no camera busy).
+
+**OBSBOT** (`plugins.d/obsbot_ptz_camera.toml`, `syntax = "obsbot_agent"`, panel `gimbal`): proposal A "Aim the picture" of
+`reports/command-page-obsbot-2026-12-10.html` with proposal C's saved views. The lines are the agents' (`obsbot-agent` / `obsbot-net`):
+`status`, `snapshot`, `goto [--pan] [--tilt] [--zoom]`, `look left|right|up|down [--degrees N]`, `zoom in|out|N`, `center`,
+`center-on --x --y` (a pixel of the 1920×1080 picture), `scan [--steps --span --tilt]`; degrees, +pan right, +tilt up. Every move
+goes through driver_obsbot's camera API, which clamps at the stops (the reply says which axis held). The strip and plot show where
+the gimbal **is** beside what it was **told**. Click the picture = `center-on`, scroll = `zoom N`, the pad = `look`, a saved view
+(kept in the page per entity) = its `goto` line. STOP holds the gimbal where it is and ends a scan.
+
+**RealSense** (`plugins.d/intel_rgbd.toml`, `syntax = "rs_probe"`, panel `probe`): proposal B "Probe the frame" of
+`reports/command-page-realsense-2026-12-10.html` with A's Start / Freeze / Hardware reset. The lines are driver_realsense's own calls:
+`cam.start()`, `cam.stop()`, `cam.hardware_reset()`, `f = cam.capture()` (freeze), `f = None` (follow the stream), `cam.conf_get`,
+`cam.conf_set`, `cam.conf_options()`, `cam.read_back()`, and this console's helpers `f.point(u, v)`, `f.roi(u0, v0, u1, v1)`,
+`f.depth_m[v, u]`. Nothing streams until Start; STOP, leaving the tab and 1 s without the host stop the stream. Click the frame =
+`f.point`, drag = `f.roi`, the depth knobs = `cam.conf_set`. The strip shows what the device used for the frame on screen.
+
+Both ship `backend = "real"` (Milestone 1, plug in and command), NOT RUN on hardware yet; proven on the firmware twins:
+
+```bash
+cd ~/io-diagnostics && env -u VIRTUAL_ENV /usr/bin/python3 -I /home/bam/arm_motion_bench/scripts/no_device_run.py -- uv run python io_diagnostics/cli.py serve --machine tests/fixtures/plugins-command-cameras/machine.json --plugins tests/fixtures/plugins-command-cameras --port 8841 --no-udev
+```
+
+The fixture's RealSense also has an editable Configuration: every option read and written through the driver's twin
+(`conf_set`: its range refusals and step snapping), reset to the default (a RealSense keeps options in RAM: nothing to Save).
 
 Run it on the firmware twin (nothing opens a port):
 
