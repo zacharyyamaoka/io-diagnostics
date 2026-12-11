@@ -57,6 +57,16 @@ command = [
   #   python3 /home/bam/io-diagnostics/tools/export_description.py --sha 0dc597f7c
   "--description-parts", "bam_robot_descriptions.pendulum:PARTS",
   "--description-path", "/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c",
+  # WHY --description-for (2026-12-10, lane fivebar-wire; driver_moteus 0b46df4): the parts list above is the PENDULUM's; with the
+  # five-bar's folder beside it, it must land on pendulum_can11's joint only, never on the arm's seven.
+  "--description-for", "pendulum_can11",
+  # WHY (2026-12-10, five-bar Milestone 1, lane fivebar-wire): the five-bar pilot arm bam_fb_v2 (fdcanusb 0607623A, CAN 11-17:
+  # j1/j2/c1 moteus r4.11 + JMC 60ASM400 + AD60 10:1, w1/w2/w3/claw moteus c1 + SteadyWin GIM4305-10) gains its motor rows and
+  # joint names. Each folder applies only to the adapter its bus names. WHY a pinned export (bam_dev_pkgs 20202ff94) and not a
+  # checkout: the bam_ws checkout's local bam_dev_pkgs main is stale (no bam_fb_v2) and a .claude/worktrees/ path is swept.
+  # Re-make it / move the pin (then change the sha below):
+  #   python3 /home/bam/io-diagnostics/tools/export_description.py --hardware bam_fb_v2 --sha 20202ff94
+  "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2",
 ]
 cwd = "/home/bam/driver_moteus"
 # WHY --loaded-ids 1: CAN 1's joint has a hard stop and a gravity load, so its calibrate confirm says so.
@@ -95,9 +105,5 @@ entities = ["can/*"]
 backend = "firmware_twin"
 panel = "servo"      # web/detail/command.js: the dial, modes, jog, saved positions, signal generator
 verbs = "moteus"     # web/detail/verbs/moteus.js: the console's completion and hints
-# WHY a board image per board type (lane moteus-parts, 2026-12-10): the five-bar arm's CAN 14-17 are moteus c1s (family 2), and a
-# twin seeded from driver_moteus' default r4.11 dump answers with another board's current sense, voltage and motor (10-pole JMC). A
-# c1's twin starts from a real c1's dump: the five-bar's W1 (CAN 14, fw 6f063a9, its 28-pole GIM4305-10SHS) saved by moteus_tool
-# --dump-config on 2026-11-22 (bam_rig rack_2026-11-22/config_backups/can14-20261122T162830Z-before.cfg), copied unchanged. Same 2116
-# keys as the r4.11 dump: one settings schema. Move it to driver_moteus (a per-board image there) and drop this line once it ships.
-images = { "mjbots-moteus-c1" = "{root}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg" }
+# WHY no `images` (2026-12-10, lane fivebar-wire): the console starts a c1's twin from driver_moteus' own c1 dump
+# (conf_table.image_for_model, driver_moteus 0b46df4), by the model_id the host passes; the per-plugin copy here is gone.

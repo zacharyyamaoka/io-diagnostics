@@ -223,7 +223,9 @@
     const section = cp && cp.page && cp.page.sections[index];
     if (!section) return `<div class="cp-missing">${esc((cp && cp.problem) || 'no page')}</div>`;
     const reading = (live && live.reading) || cp;
-    const full = { ...env, value: reading.value, live };
+    // WHY sources from the reading (record 0.2 addendum, Reading.sources): a settings_form / command_form reads its own source
+    // (``settings``), so the form shows the part's values, not only its fields' types; the live poll's reading wins over the node's
+    const full = { ...env, value: reading.value, sources: reading.sources || cp.sources || env.sources || {}, live };
     const age = typeof reading.age_s === 'number' ? `read ${reading.age_s < 1 ? 'just now' : `${Math.round(reading.age_s)} s ago`}` : '';
     const note = `<div class="cp-note">${esc(cp.page.title)} page${cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp.stale ? ' · <b>stale</b>' : ''}</div>`;
     return `<div class="cp-page" data-cp-page="${esc(cp.id)}" data-cp-section="${esc(section.title)}">${note}${section.panels.map((panel) => panelHtml(panel, full)).join('')}</div>`;

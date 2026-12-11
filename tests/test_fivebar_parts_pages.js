@@ -1,15 +1,17 @@
-// The five-bar arm's moteus boards in the real page (lane moteus-parts, 2026-12-10), on fixture F1 + tests/fixtures/plugins-fivebar
-// (driver_moteus' plugin replayed with the fivebar_arm hardware folder; the Command console on driver_moteus' firmware twin):
+// The five-bar arm's moteus boards in the real page (lane moteus-parts, then lane fivebar-wire, 2026-12-10), on fixture F1 +
+// tests/fixtures/plugins-fivebar (driver_moteus' plugin replayed with the REAL bam_fb_v2 hardware folder, pinned at bam_dev_pkgs
+// 20202ff94; the Command console on driver_moteus' firmware twin):
 //   - every board is its own row with its robotparts id: CAN 11-13 mjbots-moteus-r4-11, CAN 14-17 mjbots-moteus-c1;
-//   - every board's motor is its own row via the board: CAN 11-13 jmc-60asm400-5-1024c, CAN 14-17 the GIM4305-10SHS
-//     (aifitlab-8541438771336), each saying it comes from the hardware folder;
-//   - a c1's State tab draws the servo page and links its joint (W1); its Settings tab draws the settings form;
-//   - a c1's Command tab opens a console on a twin started from a c1's own dump (2 A current limit, 157.474 Kv, no servopos bounds),
-//     an r4.11's on the r4.11 dump (4 A); `conf get motor.Kv` typed in the console answers with that board's value;
+//   - every board's motor is its own row via the board, NAMED as its part ("JMC 60ASM400-5-1024C motor", "SteadyWin GIM4305-10
+//     motor"), its robotparts id kept (jmc-60asm400-5-1024c, steadywin-gim4305-10), each saying it comes from the folder bam_fb_v2;
+//   - each board's joint is the folder's (j1 j2 c1 w1 w2 w3 claw); a c1's State tab draws the servo page and links its joint (w1);
+//   - its Settings tab draws the settings form WITH VALUES (from the board's config: max effort, max velocity, watchdog timeout);
+//   - a c1's Command tab opens a console on a twin started from driver_moteus' c1 dump (2 A current limit, 157.474 Kv, no
+//     servopos bounds), an r4.11's on the r4.11 dump (4 A); `conf get motor.Kv` typed in the console answers with that board's value;
 //   - key elements are MEASURED (visible, non-zero, inside the viewport, not covered), not just present.
 //
 //   node tests/test_fivebar_parts_pages.js
-// IO_DIAG_SHOTS=<dir> saves the screenshots there. Nothing here opens a port: the plugin is a replay, the console a twin.
+// IO_DIAG_SHOTS=<dir> saves the screenshots there; IO_DIAG_PORT=<port> serves on that port (a lane's own, e.g. 8843). Nothing here opens a port: the plugin is a replay, the console a twin.
 'use strict';
 
 const fs = require('fs');
@@ -23,7 +25,8 @@ const PLUGINS = path.join(H.ROOT, 'tests', 'fixtures', 'plugins-fivebar');
 const ADAPTER = 'host/usb1/port-1-3/usb-1-3';
 const at = (rel) => `${ADAPTER}/can/${rel}`;
 const SHOTS = process.env.IO_DIAG_SHOTS || '';
-const GIM = 'aifitlab-8541438771336';
+const GIM = 'steadywin-gim4305-10';
+const JOINTS = { 11: 'j1', 12: 'j2', 13: 'c1', 14: 'w1', 15: 'w2', 16: 'w3', 17: 'claw' };
 const MEASURED = [];
 
 // visible, non-zero size, inside the viewport, and the element itself (or a child) is what is on top at its centre
@@ -46,7 +49,7 @@ async function measure(page, selector, what) {
 
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fivebar-parts-'));
-  const server = await H.startServer(root, 'F1', {}, { plugins: PLUGINS });
+  const server = await H.startServer(root, 'F1', {}, { plugins: PLUGINS, args: process.env.IO_DIAG_PORT ? ['--port', process.env.IO_DIAG_PORT] : [] });
   const browser = await chromium.launch({ executablePath: H.CHROME, headless: true });
   const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name), fullPage: false }); } };
   try {
@@ -63,6 +66,10 @@ async function measure(page, selector, what) {
       const got = [((board.entity || {}).identity || {}).model_id, ((motor.entity || {}).identity || {}).model_id];
       check(`CAN ${id}: the board is ${want[0]} and its motor row ${want[1]}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
       check(`CAN ${id}: the motor row hangs via its board`, (motor.entity || {}).via === at(id), JSON.stringify(motor.entity || {}).slice(0, 200));
+      const wantName = id <= 13 ? 'JMC 60ASM400-5-1024C motor' : 'SteadyWin GIM4305-10 motor';
+      check(`CAN ${id}: the motor row reads "${wantName}"`, (motor.entity || {}).name === wantName, (motor.entity || {}).name);
+      const joint = await node(at(`${id}/${JOINTS[id]}`));
+      check(`CAN ${id}: its joint is the folder's ${JOINTS[id]}`, ((joint.entity || {}).kind) === 'joint', JSON.stringify(joint.entity || {}).slice(0, 160));
     }
 
     const context = await H.newContext(browser, 'light');
@@ -77,7 +84,10 @@ async function measure(page, selector, what) {
     check('the tree draws the four c1 boards as their own rows', [14, 15, 16, 17].every((id) => /moteus-c1 · CAN 1[4-7]/.test(labelOf(at(id)))), JSON.stringify(rows.filter(([p]) => /can\/1\d$/.test(p))));
     check('the tree draws the three r4.11 boards as their own rows', [11, 12, 13].every((id) => /moteus-r4\.11 · CAN 1[1-3]/.test(labelOf(at(id)))), JSON.stringify(rows.filter(([p]) => /can\/1\d$/.test(p))));
     const motorRows = rows.filter(([p]) => /\/motor$/.test(p)).map(([p, label]) => `${p.split('/can/')[1]}=${label}`);
-    check('the tree draws all seven motor rows (four GIM4305, three JMC)', motorRows.length === 7 && motorRows.filter((r) => r.includes(GIM)).length === 4, JSON.stringify(motorRows));
+    check('the tree draws all seven motor rows by name (four GIM4305-10, three 60ASM400)', motorRows.length === 7
+      && motorRows.filter((r) => r.includes('SteadyWin GIM4305-10 motor')).length === 4 && motorRows.filter((r) => r.includes('JMC 60ASM400-5-1024C motor')).length === 3
+      && !motorRows.some((r) => /=motor [a-z]/.test(r)), JSON.stringify(motorRows));
+    await measure(page, `[data-t6-path="${at('14/motor')}"]`, 'tree row SteadyWin GIM4305-10 motor');
     await measure(page, `[data-t6-path="${at('14')}"]`, 'tree row moteus-c1 · CAN 14');
     await shot(page, 'tree-fivebar-boards-and-motors.png');
 
@@ -88,10 +98,10 @@ async function measure(page, selector, what) {
     await H.goTab(page, tabId('State'));
     await page.waitForTimeout(800);
     const link = await page.$('[data-cp-kind="link"] a[data-go]');
-    check('State: the servo page links "joint W1" to its joint row', Boolean(link) && (await link.getAttribute('data-go')) === at('14/W1'), link ? await link.getAttribute('data-go') : 'no link');
+    check('State: the servo page links "joint w1" to its joint row', Boolean(link) && (await link.getAttribute('data-go')) === at('14/w1'), link ? await link.getAttribute('data-go') : 'no link');
     const state = await page.textContent('.d6-panel');
     check('State: the board\'s live values are drawn (position, voltage)', /position/.test(state) && /voltage/.test(state), state.slice(0, 300));
-    await measure(page, '[data-cp-kind="link"] a[data-go]', 'State: joint W1 link');
+    await measure(page, '[data-cp-kind="link"] a[data-go]', 'State: joint w1 link');
     await measure(page, '[data-cp-kind="plot"] svg', 'State: Motion plot');
     await shot(page, 'c1-can14-state.png');
 
@@ -100,7 +110,12 @@ async function measure(page, selector, what) {
     await page.waitForTimeout(500);
     const settings = await page.$$eval('[data-cp-kind="settings_form"] .cp-frow span:first-child', (els) => els.map((el) => el.innerText.trim()));
     check('Settings: the servo contract\'s settings form draws its fields', ['max effort', 'max velocity', 'watchdog timeout'].every((f) => settings.includes(f)), JSON.stringify(settings));
+    // the c1 dump's values: 2 A x (Kt = 8.270 / 157.474 Kv) / 0.1 = 1.05 N.m; 500 rev/s x 2 pi = 3142 rad/s; 0.2 s
+    const values = await page.$$eval('[data-cp-kind="settings_form"] .cp-frow', (rows) => Object.fromEntries(rows.map((row) => [row.querySelector('span').innerText.trim(), row.querySelector('input').value])));
+    check('Settings: the form shows the board\'s VALUES, not just types', /^1\.05/.test(values['max effort'] || '') && /^3,?142/.test(values['max velocity'] || '')
+      && /^0\.2/.test(values['watchdog timeout'] || ''), JSON.stringify(values));
     await measure(page, '[data-cp-kind="settings_form"]', 'Settings: settings form');
+    await measure(page, '[data-cp-kind="settings_form"] .cp-frow input', 'Settings: max effort value');
     await shot(page, 'c1-can14-settings.png');
 
     // ---- a c1: Command, on a twin started from a c1's own dump ---------------------------------------------------------
@@ -134,16 +149,17 @@ async function measure(page, selector, what) {
     await H.open(page, base, at('14/motor'));
     await page.waitForTimeout(600);
     const motorHead = await page.textContent('.d6-head');
-    check('the GIM4305 row names its robotparts id and the hardware folder, no USB chip, no "never heard"', motorHead.includes(GIM)
-      && /from the hardware folder fivebar_arm/.test(motorHead) && !/USB/.test(motorHead) && !/never heard/.test(motorHead), motorHead.slice(0, 300));
+    check('the GIM4305 row is named as its part, keeps its robotparts id and the hardware folder, no USB chip, no "never heard"',
+      motorHead.includes('SteadyWin GIM4305-10 motor') && motorHead.includes(GIM)
+      && /from the hardware folder bam_fb_v2/.test(motorHead) && !/USB/.test(motorHead) && !/never heard/.test(motorHead), motorHead.slice(0, 300));
     await measure(page, '.d6-head', 'GIM4305 row header');
     await shot(page, 'gim4305-can14-motor-row.png');
 
-    // ---- the joint W1: driver c1 + motor GIM4305 ------------------------------------------------------------------------
-    await H.open(page, base, at('14/W1'));
+    // ---- the joint w1: driver c1 + motor GIM4305 ------------------------------------------------------------------------
+    await H.open(page, base, at('14/w1'));
     await page.waitForSelector('[data-d6-assembly]', { timeout: 15000 });
     const parts = await page.$$eval('[data-d6-assembly] tbody tr', (trs) => trs.map((tr) => [...tr.cells].slice(0, 3).map((c) => c.innerText.trim())));
-    check('the joint W1 lists its c1 and its GIM4305, both opening their rows', JSON.stringify(parts) === JSON.stringify([['driver', 'mjbots-moteus-c1', 'open'], ['motor', GIM, 'open']]), JSON.stringify(parts));
+    check('the joint w1 lists its c1 and its GIM4305, both opening their rows', JSON.stringify(parts) === JSON.stringify([['driver', 'mjbots-moteus-c1', 'open'], ['motor', GIM, 'open']]), JSON.stringify(parts));
     await shot(page, 'joint-w1-parts.png');
 
     check('no console errors or failed requests', watch.errors.length === 0, watch.errors.join(' | '));

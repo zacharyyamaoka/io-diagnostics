@@ -18,7 +18,7 @@ entities = ["can/*"]          # entity paths under the device, segment by segmen
 backend = "firmware_twin"     # or "real"; no default (driving hardware is a word in this file)
 panel = "servo"               # web/detail/command.js registers it (window.IOCommandPanels)
 verbs = "moteus"              # web/detail/verbs/moteus.js: the console's completion, hints and help
-images = { "mjbots-moteus-c1" = "{root}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg" }  # optional, per board type
+images = { "mjbots-moteus-c1" = "/path/to/a/board_dump.cfg" }  # optional, per board type: overrides the driver's own dump
 syntax = "tview"              # io_diagnostics/consoles/<syntax>.py: the host's parser (default tview)
 serial_flag = "--fdcanusb"    # the flag that names the device's serial to a real console (default --fdcanusb)
 ```
@@ -31,11 +31,12 @@ entity, in the driver's own env: no driver dependency enters io-diagnostics. `pl
 `backend = "firmware_twin"`; the real path exists but has not been run on hardware.
 
 The board type goes along too: `--model-id <robotparts id>` (the entity's `identity.model_id`, what the driver read off the
-board) and, on the firmware twin, `--image <dump>` when `images` names a dump for that id. So a moteus c1's twin starts from a
-real c1's `conf enumerate` (2 A, Kv 157.474 for its GIM4305, no servopos bounds) and an r4.11's from driver_moteus' default
-r4.11 dump; `open`'s `info` says which (`model_id`, `image`) and the Activity line reads "firmware twin as mjbots-moteus-c1".
-WHY in the plugin file (2026-12-10, lane moteus-parts): driver_moteus ships one image; once it ships one per board type, the
-`images` line goes.
+board) and, on the firmware twin, `--image <dump>` when `images` names a dump for that id. Without one the moteus console takes
+driver_moteus' own dump of that board type (`conf_table.image_for_model`): a moteus c1's twin starts from a real c1's
+`conf enumerate` (2 A, Kv 157.474 for its GIM4305, no servopos bounds), an r4.11's (or an unknown board's) from the r4.11 dump;
+`open`'s `info` says which (`model_id`, `image`) and the Activity line reads "firmware twin as mjbots-moteus-c1". WHY the driver's
+(2026-12-10, lane fivebar-wire): driver_moteus ships one dump per board type since 0b46df4, so the plugin's `images` line and
+this repo's copy of the c1 dump are gone; `images` stays for a dump of one's own.
 
 ## The endpoint
 

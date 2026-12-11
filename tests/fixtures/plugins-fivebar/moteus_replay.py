@@ -1,7 +1,7 @@
 """Fixture plugin: replays what driver_moteus' RobotDx plugin printed on its test bus for the five-bar arm (moteus_recording.json,
 written by make_recording.py), so RobotDx draws the arm's seven boards with no hardware: CAN 11-13 moteus r4.11 with their JMC
-60ASM400 motors, CAN 14-17 moteus c1 with their SteadyWin GIM4305-10SHS motors (rows via each board, from the fivebar_arm hardware
-folder), each board's joint (J1 J2 C1 W1 W2 W3 claw) and its servo page. A copy of ../plugins-pendulum-m1/moteus_replay.py with
+60ASM400 motors, CAN 14-17 moteus c1 with their SteadyWin GIM4305-10 motors (rows via each board, from the bam_fb_v2 hardware
+folder), each board's joint (j1 j2 c1 w1 w2 w3 claw) and its servo page, its Settings with the board's values. A copy of ../plugins-pendulum-m1/moteus_replay.py with
 this directory's recording. Stdlib only.
 
     <python> moteus_replay.py describe

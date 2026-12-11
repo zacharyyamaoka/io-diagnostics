@@ -221,7 +221,7 @@ def contract_page(describe: dict | None, cache: JobCache, rel: str, now: float) 
     age = round(now - reading.received, 3) if reading.received is not None else None
     return {"id": reading.page, "page": page if isinstance(page, dict) else None,
             "problem": "" if isinstance(page, dict) else f"the plugin declares no page {reading.page!r} in its describe",
-            "contract": reading.page, "value": reading.value, "stamp": reading.stamp,
+            "contract": reading.page, "value": reading.value, "sources": dict(reading.sources or {}), "stamp": reading.stamp,
             "received": reading.received, "age_s": age, "stale": bool(stale_after is not None and age is not None and age > stale_after)}
 
 
@@ -262,5 +262,6 @@ def reading_series(latest, log: list, fields: list[str], now: float, since: floa
     if latest is None:
         return {"reading": None, "series": series}
     age = round(now - latest.received, 3) if latest.received is not None else None
-    return {"reading": {"id": latest.page, "value": latest.value, "stamp": latest.stamp, "received": latest.received, "age_s": age},
+    return {"reading": {"id": latest.page, "value": latest.value, "sources": dict(latest.sources or {}), "stamp": latest.stamp,
+                        "received": latest.received, "age_s": age},
             "series": series}

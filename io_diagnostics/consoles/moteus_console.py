@@ -312,10 +312,14 @@ def build_servo(args):
     # WHY friction on the bench twin's joint (the mock's numbers, a geared joint): the default rigid joint has none, so after d stop it
     # coasted forever (measured 2026-12-10: 1946 deg a minute after a STOP) and every next d pos faulted 39 (outside servopos)
     model = RigidJointModel(damping_nm_s_rad=0.05, coulomb_nm=0.08)
-    # WHY an image per board type (lane moteus-parts, 2026-12-10): the host passes the dump its plugin declares for this board's
-    # model_id (a moteus c1's own), so the twin answers conf get with that board's values; none = the driver's r4.11 default
-    options = {"image": args.image} if args.image else {}
-    return Servo(None, can_id, backend="firmware_twin", clock=clock, model=model, **options), clock
+    # WHY an image per board type (lane moteus-parts, 2026-12-10): a twin of a moteus c1 answers conf get with a c1's values. The
+    # dump is driver_moteus' own for the board type the host passes (conf_table.image_for_model; lane fivebar-wire moved it there
+    # from a copy in this repo): a c1's for mjbots-moteus-c1, the r4.11 default for any other. A plugin's console.images still wins.
+    if not args.image:
+        from driver_moteus.conf_table import image_for_model
+
+        args.image = str(image_for_model(args.model_id or None))
+    return Servo(None, can_id, backend="firmware_twin", clock=clock, model=model, image=args.image), clock
 
 
 async def amain(args) -> int:
@@ -378,7 +382,8 @@ def main(argv=None) -> int:
     parser.add_argument("--backend", choices=("firmware_twin", "real"), required=True)
     parser.add_argument("--fdcanusb", default="", help="real only: the adapter's serial")
     parser.add_argument("--model-id", default="", help="the board type the driver reported (robotparts id), e.g. mjbots-moteus-c1")
-    parser.add_argument("--image", default="", help="firmware twin only: the board dump to start from (the plugin's console.images)")
+    parser.add_argument("--image", default="", help="firmware twin only: the board dump to start from (default: driver_moteus' dump of "
+                        "the --model-id board type, conf_table.image_for_model)")
     parser.add_argument("--hz", type=float, default=50.0, help="resend and telemetry rate")
     parser.add_argument("--lease-s", type=float, default=1.0, help="stop the board after this long without a host line")
     args = parser.parse_args(argv)

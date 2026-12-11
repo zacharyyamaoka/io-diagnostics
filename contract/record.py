@@ -337,6 +337,11 @@ class Reading:
     expected_period_s: float | None = None
     source: str = ""
     value: Mapping[str, Any] = field(default_factory=dict)
+    # 0.2 addendum (2026-12-10, lane fivebar-wire): the page's OTHER sources, by the panel ``source`` name that reads them
+    # (``settings``, ``command``), each that contract message as a JSON object; ``value`` stays the ``state`` source. WHY: a
+    # servo page's Settings form reads its ``settings`` source, and with nothing to read it listed the fields' types only. A
+    # driver that sends none reads as before (the default is omitted on the wire).
+    sources: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -761,6 +766,9 @@ def validate(record) -> list[str]:
             problems.append(f"{where}: page is required (a key of the plugin's describe pages)")
         if not isinstance(record.value, Mapping):
             problems.append(f"{where}: value must be a JSON object")
+        if not isinstance(record.sources, Mapping) or not all(isinstance(name, str) and name and isinstance(message, Mapping)
+                                                              for name, message in record.sources.items()):
+            problems.append(f"{where}: sources must map a page source name (settings, command) to a JSON object")
         if record.expected_period_s is not None and not (_finite(record.expected_period_s) and record.expected_period_s > 0):
             problems.append(f"{where}: expected_period_s must be a positive number or None")
     elif isinstance(record, Frame):

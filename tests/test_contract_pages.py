@@ -40,7 +40,8 @@ PLUGIN = textwrap.dedent('''
              caused_by=["fan-cpu"], expected_period_s=10)
         line(record="reading", path="", page="compute", expected_period_s=10, value={"load_average": [10.0, 30.0, 5.0]},
              children={"fans": ["fan-cpu"]})  # a first-cut driver still sending children: read, and ignored (open world)
-        line(record="reading", path="fan-cpu", page="fan", expected_period_s=10, value={"name": "CPU fan", "rpm": 900.0})
+        line(record="reading", path="fan-cpu", page="fan", expected_period_s=10, value={"name": "CPU fan", "rpm": 900.0},
+             sources={"settings": {"target_rpm": 1200.0}})
         line(record="reading", path="cpu-0", page="cpu", expected_period_s=10, value={"name": "CPU", "load": [1.0]})
 ''')
 
@@ -58,6 +59,18 @@ def test_a_first_cut_reading_with_children_still_reads():
     back = from_dict({"schema": "diagnostics-record/0", "record": "reading", "path": "", "page": "compute", "value": {},
                       "children": {"gpus": ["gpus/a"]}})
     assert back == Reading(path="", page="compute") and not hasattr(back, "children") and validate(back) == []
+
+
+def test_a_reading_carries_its_other_contract_messages_by_page_source():
+    """0.2 addendum (2026-12-10, lane fivebar-wire): ``sources`` = the page's other sources (``settings``, ``command``), each a JSON
+    object, so a Settings form shows the part's values; a reading without it reads as before."""
+
+    reading = Reading(path="can/14", page="servo", value={"name": ["w1"]}, sources={"settings": {"max_effort": 3.4, "max_velocity": None}})
+    back = from_dict(json.loads(json.dumps(to_dict(reading))))
+    assert back == reading and validate(back) == []
+    assert "sources" not in to_dict(Reading(path="x", page="servo"))  # a default is omitted: old lines stay byte-identical
+    assert any("sources" in problem for problem in validate(Reading(path="x", page="servo", sources={"settings": [1.0]})))
+    assert any("sources" in problem for problem in validate(Reading(path="x", page="servo", sources=["settings"])))
 
 
 def host_with_plugin(tmp_path) -> Host:
@@ -86,6 +99,7 @@ def test_each_part_is_drawn_with_its_own_contract_page(tmp_path):
     fan = host.node("host/fan-cpu")["contract_page"]
     assert fan["id"] == "fan" and fan["page"]["title"] == "Fan" and fan["value"]["rpm"] == 900.0 and "children" not in fan
     assert fan["contract"] == "fan" and host.node("host")["contract_page"]["contract"] == "compute"  # a page is keyed by its contract
+    assert fan["sources"] == {"settings": {"target_rpm": 1200.0}} and host.node("host")["contract_page"]["sources"] == {}
     cpu = host.node("host/cpu-0")["contract_page"]
     assert cpu["id"] == "cpu" and cpu["page"] is None and "no page 'cpu'" in cpu["problem"]  # declared nowhere: said, not guessed
 
@@ -128,6 +142,7 @@ def test_the_reading_series_gives_each_plotted_field(tmp_path):
     assert answer["series"]["missing"] == [] and answer["reading"]["id"] == "compute" and "children" not in answer["reading"]
     later = host.reading_json("host", ["load_average"], since=answer["series"]["load_average"][0][0])
     assert len(later["series"]["load_average"]) == 1
+    assert host.reading_json("host/fan-cpu", [])["reading"]["sources"] == {"settings": {"target_rpm": 1200.0}}
 
 
 def test_rack_host_finds_the_cpu_temperature_on_the_cpu_part(tmp_path):

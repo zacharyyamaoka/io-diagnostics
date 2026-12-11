@@ -14,4 +14,3 @@ entities = ["can/*"]
 backend = "firmware_twin"
 panel = "servo"
 verbs = "moteus"
-images = { "mjbots-moteus-c1" = "{root}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg" }

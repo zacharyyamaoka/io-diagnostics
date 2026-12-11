@@ -26,6 +26,12 @@ from io_diagnostics.server import make_server, serve_in_thread
 DRIVER = Path("/home/bam/driver_moteus")
 CONSOLE = (f'console = {{ command = ["uv", "run", "--quiet", "--project", "{DRIVER}", "python", '
            f'"{{root}}/io_diagnostics/consoles/moteus_console.py"], entities = ["can/*"], backend = "firmware_twin" }}\n')
+# WHY the session tests pin the driver's r4.11 dump (lane fivebar-wire, 2026-12-10): they were written against it (servopos limits
+# +-1, its current sense), and the state fixture's can/1 reports a moteus c1, whose twin now starts from the c1's own dump by default
+# (test_a_c1_boards_twin_starts_from_the_drivers_c1_dump). A plugin's console.images overrides the driver's choice.
+R4_11_IMAGE = DRIVER / "src" / "driver_moteus" / "data" / "r4_11_can11_2026-11-15.cfg"
+CONSOLE_R4_11 = CONSOLE.replace(', backend = "firmware_twin" }',
+                                f', backend = "firmware_twin", images = {{ "mjbots-moteus-c1" = "{R4_11_IMAGE}" }} }}')
 needs_twin = pytest.mark.skipif(not (DRIVER / "pyproject.toml").exists() or shutil.which("uv") is None,
                                 reason="driver_moteus' project (its firmware twin) or uv is not on this machine")
 
@@ -94,8 +100,8 @@ def test_a_console_is_declared_beside_the_plugin_and_names_its_backend(tmp_path)
 class Twin(Rig):
     """The state fixture's joint (``can/1``) with a console on its boards: the real console on driver_moteus' firmware twin."""
 
-    def __init__(self, tmp_path: Path):
-        super().__init__(tmp_path, plugin_extra=CONSOLE)
+    def __init__(self, tmp_path: Path, console: str = CONSOLE_R4_11):
+        super().__init__(tmp_path, plugin_extra=console)
         self.commands = self.host.commands
 
     def open(self) -> str:
@@ -291,68 +297,51 @@ def test_stop_needs_no_token_and_the_endpoint_is_the_pages_alone(twin):
         server.server_close()
 
 
-# ----- the twin as the board's own type (lane moteus-parts, 2026-12-10) ---------------------------------------------------
-C1_IMAGE = "{root}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg"
-CONSOLE_C1 = CONSOLE.replace(', backend = "firmware_twin" }', f', backend = "firmware_twin", images = {{ "mjbots-moteus-c1" = "{C1_IMAGE}" }} }}')
+# ----- the twin as the board's own type (lane moteus-parts, then lane fivebar-wire, 2026-12-10) ----------------------------------
+# WHY the image comes from driver_moteus (lane fivebar-wire): the c1's dump ships in the driver (conf_table.image_for_model, tested
+# there with the r4.11 default for any other type), so the console picks it by the model_id the host passes; a plugin's
+# console.images (a dump of its own) still wins.
+DRIVER_C1_IMAGE = DRIVER / "src" / "driver_moteus" / "data" / "c1_can14_2026-11-22.cfg"
+OWN_IMAGE = "/somewhere/own_board_dump.cfg"
+CONSOLE_OWN = CONSOLE.replace(', backend = "firmware_twin" }', f', backend = "firmware_twin", images = {{ "mjbots-moteus-c1" = "{OWN_IMAGE}" }} }}')
 
 
-def test_a_console_declares_a_board_image_per_board_type(tmp_path):
+def test_a_console_may_still_declare_a_board_image_per_board_type(tmp_path):
     base = 'name = "m"\ncommand = ["x"]\nmatches = ["usb:0483:5740"]\n'
-    (tmp_path / "m.toml").write_text(base + CONSOLE_C1)
+    (tmp_path / "m.toml").write_text(base + CONSOLE_OWN)
     spec, _ = load_plugin(tmp_path / "m.toml")
-    image = spec.console.image_for("mjbots-moteus-c1")
-    assert image == f"{ROOT}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg" and Path(image).is_file()
+    assert spec.console.image_for("mjbots-moteus-c1") == OWN_IMAGE
     assert spec.console.image_for("mjbots-moteus-r4-11") == "" and spec.console.image_for("") == ""
     (tmp_path / "m.toml").write_text(base + CONSOLE.replace(', backend = "firmware_twin" }', ', backend = "firmware_twin", images = ["x"] }'))
     with pytest.raises(PluginConfigError, match="console.images"):
         load_plugin(tmp_path / "m.toml")
-    # the shipped plugin and the fixture give a c1 its own image
+    # the shipped plugin and the five-bar fixture declare none: the driver's own dump of the board type is used
     for toml in (ROOT / "plugins.d" / "moteus_servo.toml", ROOT / "tests" / "fixtures" / "plugins-fivebar" / "moteus_replay.toml"):
         shipped, _ = load_plugin(toml)
-        assert Path(shipped.console.image_for("mjbots-moteus-c1")).is_file(), toml
+        assert shipped.console.images == () and shipped.console.image_for("mjbots-moteus-c1") == "", toml
+    assert not (ROOT / "io_diagnostics" / "consoles" / "images").exists()  # the copy is gone; one dump, in the driver
 
 
-def test_the_shipped_c1_image_is_a_c1s_own_dump_with_the_r4_11s_keys():
-    """The c1 needs no other settings table: the same firmware keys as the r4.11 dump driver_moteus ships, a c1's own values."""
-
-    def read(path):
-        return dict(line.split(" ", 1) for line in Path(path).read_text().splitlines() if line.strip())
-
-    c1 = read(ROOT / "io_diagnostics" / "consoles" / "images" / "c1_can14_2026-11-22.cfg")
-    r4 = read(DRIVER / "src" / "driver_moteus" / "data" / "r4_11_can11_2026-11-15.cfg") if DRIVER.exists() else None
-    assert (c1["servo.current_sense_ohm"], c1["motor.poles"], c1["id.id"]) == ("0.002", "28", "14")  # a c1 driving a GIM4305
-    if r4 is not None:
-        assert set(c1) == set(r4) and r4["servo.current_sense_ohm"] == "0.0005"
-
-
-class TwinC1(Twin):
-    def __init__(self, tmp_path: Path):
-        Rig.__init__(self, tmp_path, plugin_extra=CONSOLE_C1)
-        self.commands = self.host.commands
+@pytest.fixture
+def plain_twin(tmp_path):
+    rig = Twin(tmp_path, console=CONSOLE)  # no console.images: the driver picks the dump
+    yield rig
+    rig.stop()
 
 
 @needs_twin
-def test_a_c1_boards_twin_starts_from_the_c1s_own_dump(tmp_path):
-    rig = TwinC1(tmp_path)
-    try:
-        opened = rig.commands.open(rig.board, True)  # the state fixture's can/1 reports model_id mjbots-moteus-c1
-        assert opened["ok"], opened
-        info = opened["info"]
-        assert info["model_id"] == "mjbots-moteus-c1" and info["image"] == "c1_can14_2026-11-22.cfg"
-        assert info["conf"]["motor.Kv"] == pytest.approx(157.474) and info["conf"]["servo.max_current_A"] == pytest.approx(2.0)
-        assert info["conf"]["servo.default_timeout_s"] == pytest.approx(0.2)
-        started = next(event for event in rig.commands.events if event.code == "CommandSessionStarted")
-        assert "firmware twin as mjbots-moteus-c1" in started.message
-        token = opened["token"]
-        assert rig.commands.line(rig.board, token, "d pos 0.05 0 0.5", stream=True)["ok"]
-        sample = rig.hold_until(token, lambda s: s["t"] > 1.5, what="1.5 s of the c1 twin")
-        assert sample["mode"] == 10 and abs(sample["pos"] - 0.05) < 0.01, sample
-    finally:
-        rig.stop()
-
-
-@needs_twin
-def test_a_board_whose_type_has_no_image_keeps_the_drivers_default(twin):
-    opened = twin.commands.open(twin.board, True)
-    assert opened["ok"] and opened["info"]["model_id"] == "mjbots-moteus-c1" and opened["info"]["image"] == "driver default"
-    assert opened["info"]["conf"]["motor.Kv"] != pytest.approx(157.474)
+def test_a_c1_boards_twin_starts_from_the_drivers_c1_dump(plain_twin):
+    twin = plain_twin
+    assert DRIVER_C1_IMAGE.is_file()
+    opened = twin.commands.open(twin.board, True)  # the state fixture's can/1 reports model_id mjbots-moteus-c1
+    assert opened["ok"], opened
+    info = opened["info"]
+    assert info["model_id"] == "mjbots-moteus-c1" and info["image"] == DRIVER_C1_IMAGE.name
+    assert info["conf"]["motor.Kv"] == pytest.approx(157.474) and info["conf"]["servo.max_current_A"] == pytest.approx(2.0)
+    assert info["conf"]["servo.default_timeout_s"] == pytest.approx(0.2)
+    started = next(event for event in twin.commands.events if event.code == "CommandSessionStarted")
+    assert "firmware twin as mjbots-moteus-c1" in started.message
+    token = opened["token"]
+    assert twin.commands.line(twin.board, token, "d pos 0.05 0 0.5", stream=True)["ok"]
+    sample = twin.hold_until(token, lambda s: s["t"] > 1.5, what="1.5 s of the c1 twin")
+    assert sample["mode"] == 10 and abs(sample["pos"] - 0.05) < 0.01, sample

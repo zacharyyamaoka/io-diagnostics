@@ -42,6 +42,12 @@ Each entity with a page gets one `reading` line per run (record revision 0.2 add
 entity. A reading makes no health claim (no level, no code); health stays in `status` lines. (The first cut's `children` field
 is gone; an old line carrying it still reads, the field ignored.)
 
+`value` is the page's `state` source. A panel that reads another source (a `settings_form` reads `settings`) finds it in the
+reading's optional `sources`, keyed by that name, each the contract message as JSON (2026-12-10, lane fivebar-wire): driver_moteus
+sends `"sources": {"settings": {"max_effort": 3.4, "max_velocity": 50.3, "watchdog_timeout": 0.1}}` from each board's config, so the
+servo page's Settings form shows the board's values. A setting the board did not answer is `null` and shows unread. No `sources`,
+no values: the form lists its fields' types, as before.
+
 ## The host's side
 
 - `JobCache.readings` keeps the latest reading per entity, `reading_log` its last `SERIES_MAX_AGE_S` (120 s).

@@ -1,4 +1,5 @@
 {
+ "made_with": "driver_moteus 90bb742",
  "describe": {
   "name": "moteus_servo",
   "version": "0.1.0",
@@ -27,7 +28,8 @@
    "--loaded-ids LIST",
    "--hardware-folder DIR",
    "--description-parts MODULE:ATTRIBUTE",
-   "--description-path DIR"
+   "--description-path DIR",
+   "--conveyor [ADAPTER:]ID[=M_PER_REV]"
   ],
   "act_options": [
    "--node ID",
@@ -637,6 +639,182 @@
           "unit": "",
           "label": "termination",
           "type": "bool"
+         }
+        ],
+        "generated": true
+       }
+      ]
+     }
+    ]
+   },
+   "conveyor": {
+    "schema": "contract-page/0",
+    "title": "Conveyor",
+    "sections": [
+     {
+      "title": "State",
+      "panels": [
+       {
+        "kind": "plot",
+        "title": "Belt",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "position",
+          "unit": "m",
+          "label": "travel"
+         },
+         {
+          "path": "velocity",
+          "unit": "m/s",
+          "label": "speed"
+         }
+        ]
+       },
+       {
+        "kind": "plot",
+        "title": "Drive",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "effort",
+          "unit": "N",
+          "label": "drive force"
+         }
+        ]
+       },
+       {
+        "kind": "values",
+        "title": "Now",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "position",
+          "unit": "m",
+          "label": "travel"
+         },
+         {
+          "path": "velocity",
+          "unit": "m/s",
+          "label": "speed"
+         },
+         {
+          "path": "effort",
+          "unit": "N",
+          "label": "drive force"
+         },
+         {
+          "path": "header.stamp",
+          "unit": "s",
+          "label": "stamp"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "title": "Command",
+      "panels": [
+       {
+        "kind": "command_form",
+        "title": "Send a speed",
+        "source": "command",
+        "side_effect": "moves",
+        "fields": [
+         {
+          "path": "name",
+          "unit": "",
+          "label": "name",
+          "type": "tuple[str]"
+         },
+         {
+          "path": "position",
+          "unit": "",
+          "label": "position",
+          "type": "array"
+         },
+         {
+          "path": "velocity",
+          "unit": "",
+          "label": "velocity",
+          "type": "array"
+         },
+         {
+          "path": "feedforward_effort",
+          "unit": "",
+          "label": "feedforward effort",
+          "type": "array"
+         },
+         {
+          "path": "stiffness",
+          "unit": "",
+          "label": "stiffness",
+          "type": "array"
+         },
+         {
+          "path": "damping",
+          "unit": "",
+          "label": "damping",
+          "type": "array"
+         },
+         {
+          "path": "max_effort",
+          "unit": "",
+          "label": "max effort",
+          "type": "array"
+         },
+         {
+          "path": "state_stamp",
+          "unit": "",
+          "label": "state stamp",
+          "type": "float"
+         },
+         {
+          "path": "state_seq",
+          "unit": "",
+          "label": "state seq",
+          "type": "int"
+         },
+         {
+          "path": "mode",
+          "unit": "",
+          "label": "mode",
+          "type": "tuple[str]"
+         },
+         {
+          "path": "d_axis_current",
+          "unit": "",
+          "label": "d axis current",
+          "type": "array"
+         }
+        ],
+        "generated": true
+       }
+      ]
+     },
+     {
+      "title": "Settings",
+      "panels": [
+       {
+        "kind": "settings_form",
+        "title": "Settings",
+        "source": "settings",
+        "side_effect": "changes",
+        "fields": [
+         {
+          "path": "max_speed",
+          "unit": "",
+          "label": "max speed",
+          "type": "float"
+         },
+         {
+          "path": "acceleration",
+          "unit": "",
+          "label": "acceleration",
+          "type": "float"
          }
         ],
         "generated": true
@@ -1915,7 +2093,7 @@
    "values": [
     {
      "key": "by_id",
-     "value": "/tmp/pytest-of-bam/pytest-2042/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
+     "value": "/tmp/pytest-of-bam/pytest-2200/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
     },
     {
      "key": "tty",
@@ -1949,12 +2127,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF: setup",
-   "message": "present: /tmp/pytest-of-bam/pytest-2042/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
+   "message": "present: /tmp/pytest-of-bam/pytest-2200/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
    "hardware_id": "usb:0483:5740:272813EF",
    "values": [
     {
      "key": "udev_rule",
-     "value": "present: /tmp/pytest-of-bam/pytest-2042/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
+     "value": "present: /tmp/pytest-of-bam/pytest-2200/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
     },
     {
      "key": "modemmanager",
@@ -2039,12 +2217,12 @@
     },
     {
      "key": "cycle_time_avg",
-     "value": 0.225,
+     "value": 0.264,
      "unit": "ms"
     },
     {
      "key": "cycle_time_max",
-     "value": 0.509,
+     "value": 0.436,
      "unit": "ms"
     },
     {
@@ -2103,7 +2281,7 @@
      "value": 31.0,
      "unit": "Cel",
      "warn_high": 50.0,
-     "error_high": 75.0
+     "error_high": 80.0
     },
     {
      "key": "reply_loss",
@@ -2146,16 +2324,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 11: config",
-   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 200, kd 4, max_current_A 4, output_sign 1",
    "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
    "values": [
     {
      "key": "read",
      "value": "conf get, read-only; id.id bracket"
-    },
-    {
-     "key": "temperature_margin",
-     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
     }
    ],
    "path": "<ROOT>/can/11",
@@ -2165,27 +2339,27 @@
    "measurements": [
     {
      "key": "rotor_to_output_ratio",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "1"
     },
     {
      "key": "kp",
-     "value": 1.0,
+     "value": 200.0,
      "unit": "N.m/{rev}"
     },
     {
      "key": "ki",
-     "value": 0.0,
+     "value": 16000.0,
      "unit": "N.m/({rev}.s)"
     },
     {
      "key": "kd",
-     "value": 0.1,
+     "value": 4.0,
      "unit": "N.m.s/{rev}"
     },
     {
      "key": "max_current_A",
-     "value": 20.0,
+     "value": 4.0,
      "unit": "A"
     },
     {
@@ -2195,12 +2369,12 @@
     },
     {
      "key": "default_timeout_s",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "s"
     },
     {
      "key": "timeout_mode",
-     "value": 15,
+     "value": 12,
      "unit": "1"
     },
     {
@@ -2214,9 +2388,24 @@
      "unit": "Cel"
     },
     {
+     "key": "temperature_margin",
+     "value": 20.0,
+     "unit": "K"
+    },
+    {
      "key": "fault_temperature",
-     "value": 75.0,
+     "value": 80.0,
      "unit": "Cel"
+    },
+    {
+     "key": "max_velocity",
+     "value": 500.0,
+     "unit": "{rev}/s"
+    },
+    {
+     "key": "Kv",
+     "value": 112.98200225830078,
+     "unit": "{rpm}/V"
     }
    ]
   },
@@ -2288,7 +2477,7 @@
      "value": 31.0,
      "unit": "Cel",
      "warn_high": 50.0,
-     "error_high": 75.0
+     "error_high": 80.0
     },
     {
      "key": "reply_loss",
@@ -2331,16 +2520,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 12: config",
-   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 200, kd 4, max_current_A 4, output_sign 1",
    "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
    "values": [
     {
      "key": "read",
      "value": "conf get, read-only; id.id bracket"
-    },
-    {
-     "key": "temperature_margin",
-     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
     }
    ],
    "path": "<ROOT>/can/12",
@@ -2350,27 +2535,27 @@
    "measurements": [
     {
      "key": "rotor_to_output_ratio",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "1"
     },
     {
      "key": "kp",
-     "value": 1.0,
+     "value": 200.0,
      "unit": "N.m/{rev}"
     },
     {
      "key": "ki",
-     "value": 0.0,
+     "value": 16000.0,
      "unit": "N.m/({rev}.s)"
     },
     {
      "key": "kd",
-     "value": 0.1,
+     "value": 4.0,
      "unit": "N.m.s/{rev}"
     },
     {
      "key": "max_current_A",
-     "value": 20.0,
+     "value": 4.0,
      "unit": "A"
     },
     {
@@ -2380,12 +2565,12 @@
     },
     {
      "key": "default_timeout_s",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "s"
     },
     {
      "key": "timeout_mode",
-     "value": 15,
+     "value": 12,
      "unit": "1"
     },
     {
@@ -2399,9 +2584,24 @@
      "unit": "Cel"
     },
     {
+     "key": "temperature_margin",
+     "value": 20.0,
+     "unit": "K"
+    },
+    {
      "key": "fault_temperature",
-     "value": 75.0,
+     "value": 80.0,
      "unit": "Cel"
+    },
+    {
+     "key": "max_velocity",
+     "value": 500.0,
+     "unit": "{rev}/s"
+    },
+    {
+     "key": "Kv",
+     "value": 112.98200225830078,
+     "unit": "{rpm}/V"
     }
    ]
   },
@@ -2473,7 +2673,7 @@
      "value": 31.0,
      "unit": "Cel",
      "warn_high": 50.0,
-     "error_high": 75.0
+     "error_high": 80.0
     },
     {
      "key": "reply_loss",
@@ -2516,16 +2716,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 13: config",
-   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 200, kd 4, max_current_A 4, output_sign 1",
    "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
    "values": [
     {
      "key": "read",
      "value": "conf get, read-only; id.id bracket"
-    },
-    {
-     "key": "temperature_margin",
-     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
     }
    ],
    "path": "<ROOT>/can/13",
@@ -2535,27 +2731,27 @@
    "measurements": [
     {
      "key": "rotor_to_output_ratio",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "1"
     },
     {
      "key": "kp",
-     "value": 1.0,
+     "value": 200.0,
      "unit": "N.m/{rev}"
     },
     {
      "key": "ki",
-     "value": 0.0,
+     "value": 16000.0,
      "unit": "N.m/({rev}.s)"
     },
     {
      "key": "kd",
-     "value": 0.1,
+     "value": 4.0,
      "unit": "N.m.s/{rev}"
     },
     {
      "key": "max_current_A",
-     "value": 20.0,
+     "value": 4.0,
      "unit": "A"
     },
     {
@@ -2565,12 +2761,12 @@
     },
     {
      "key": "default_timeout_s",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "s"
     },
     {
      "key": "timeout_mode",
-     "value": 15,
+     "value": 12,
      "unit": "1"
     },
     {
@@ -2584,9 +2780,24 @@
      "unit": "Cel"
     },
     {
+     "key": "temperature_margin",
+     "value": 20.0,
+     "unit": "K"
+    },
+    {
      "key": "fault_temperature",
-     "value": 75.0,
+     "value": 80.0,
      "unit": "Cel"
+    },
+    {
+     "key": "max_velocity",
+     "value": 500.0,
+     "unit": "{rev}/s"
+    },
+    {
+     "key": "Kv",
+     "value": 112.98200225830078,
+     "unit": "{rpm}/V"
     }
    ]
   },
@@ -2651,14 +2862,14 @@
      "key": "voltage",
      "value": 36.5,
      "unit": "V",
-     "error_high": 46.0
+     "error_high": 44.0
     },
     {
      "key": "temperature",
      "value": 31.0,
      "unit": "Cel",
      "warn_high": 50.0,
-     "error_high": 75.0
+     "error_high": 80.0
     },
     {
      "key": "reply_loss",
@@ -2701,16 +2912,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 14: config",
-   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
    "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
    "values": [
     {
      "key": "read",
      "value": "conf get, read-only; id.id bracket"
-    },
-    {
-     "key": "temperature_margin",
-     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
     }
    ],
    "path": "<ROOT>/can/14",
@@ -2720,12 +2927,12 @@
    "measurements": [
     {
      "key": "rotor_to_output_ratio",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "1"
     },
     {
      "key": "kp",
-     "value": 1.0,
+     "value": 75.0,
      "unit": "N.m/{rev}"
     },
     {
@@ -2735,32 +2942,32 @@
     },
     {
      "key": "kd",
-     "value": 0.1,
+     "value": 0.75,
      "unit": "N.m.s/{rev}"
     },
     {
      "key": "max_current_A",
-     "value": 20.0,
+     "value": 2.0,
      "unit": "A"
     },
     {
      "key": "output_sign",
-     "value": 1,
+     "value": -1,
      "unit": "1"
     },
     {
      "key": "default_timeout_s",
-     "value": 0.1,
+     "value": 0.20000000298023224,
      "unit": "s"
     },
     {
      "key": "timeout_mode",
-     "value": 15,
+     "value": 10,
      "unit": "1"
     },
     {
      "key": "max_voltage",
-     "value": 46.0,
+     "value": 44.0,
      "unit": "V"
     },
     {
@@ -2769,9 +2976,24 @@
      "unit": "Cel"
     },
     {
+     "key": "temperature_margin",
+     "value": 20.0,
+     "unit": "K"
+    },
+    {
      "key": "fault_temperature",
-     "value": 75.0,
+     "value": 80.0,
      "unit": "Cel"
+    },
+    {
+     "key": "max_velocity",
+     "value": 500.0,
+     "unit": "{rev}/s"
+    },
+    {
+     "key": "Kv",
+     "value": 157.4739990234375,
+     "unit": "{rpm}/V"
     }
    ]
   },
@@ -2836,14 +3058,14 @@
      "key": "voltage",
      "value": 36.5,
      "unit": "V",
-     "error_high": 46.0
+     "error_high": 44.0
     },
     {
      "key": "temperature",
      "value": 31.0,
      "unit": "Cel",
      "warn_high": 50.0,
-     "error_high": 75.0
+     "error_high": 80.0
     },
     {
      "key": "reply_loss",
@@ -2886,16 +3108,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 15: config",
-   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
    "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
    "values": [
     {
      "key": "read",
      "value": "conf get, read-only; id.id bracket"
-    },
-    {
-     "key": "temperature_margin",
-     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
     }
    ],
    "path": "<ROOT>/can/15",
@@ -2905,12 +3123,12 @@
    "measurements": [
     {
      "key": "rotor_to_output_ratio",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "1"
     },
     {
      "key": "kp",
-     "value": 1.0,
+     "value": 75.0,
      "unit": "N.m/{rev}"
     },
     {
@@ -2920,32 +3138,32 @@
     },
     {
      "key": "kd",
-     "value": 0.1,
+     "value": 0.75,
      "unit": "N.m.s/{rev}"
     },
     {
      "key": "max_current_A",
-     "value": 20.0,
+     "value": 2.0,
      "unit": "A"
     },
     {
      "key": "output_sign",
-     "value": 1,
+     "value": -1,
      "unit": "1"
     },
     {
      "key": "default_timeout_s",
-     "value": 0.1,
+     "value": 0.20000000298023224,
      "unit": "s"
     },
     {
      "key": "timeout_mode",
-     "value": 15,
+     "value": 10,
      "unit": "1"
     },
     {
      "key": "max_voltage",
-     "value": 46.0,
+     "value": 44.0,
      "unit": "V"
     },
     {
@@ -2954,9 +3172,24 @@
      "unit": "Cel"
     },
     {
+     "key": "temperature_margin",
+     "value": 20.0,
+     "unit": "K"
+    },
+    {
      "key": "fault_temperature",
-     "value": 75.0,
+     "value": 80.0,
      "unit": "Cel"
+    },
+    {
+     "key": "max_velocity",
+     "value": 500.0,
+     "unit": "{rev}/s"
+    },
+    {
+     "key": "Kv",
+     "value": 157.4739990234375,
+     "unit": "{rpm}/V"
     }
    ]
   },
@@ -3021,14 +3254,14 @@
      "key": "voltage",
      "value": 36.5,
      "unit": "V",
-     "error_high": 46.0
+     "error_high": 44.0
     },
     {
      "key": "temperature",
      "value": 31.0,
      "unit": "Cel",
      "warn_high": 50.0,
-     "error_high": 75.0
+     "error_high": 80.0
     },
     {
      "key": "reply_loss",
@@ -3071,16 +3304,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 16: config",
-   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
    "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
    "values": [
     {
      "key": "read",
      "value": "conf get, read-only; id.id bracket"
-    },
-    {
-     "key": "temperature_margin",
-     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
     }
    ],
    "path": "<ROOT>/can/16",
@@ -3090,12 +3319,12 @@
    "measurements": [
     {
      "key": "rotor_to_output_ratio",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "1"
     },
     {
      "key": "kp",
-     "value": 1.0,
+     "value": 75.0,
      "unit": "N.m/{rev}"
     },
     {
@@ -3105,32 +3334,32 @@
     },
     {
      "key": "kd",
-     "value": 0.1,
+     "value": 0.75,
      "unit": "N.m.s/{rev}"
     },
     {
      "key": "max_current_A",
-     "value": 20.0,
+     "value": 2.0,
      "unit": "A"
     },
     {
      "key": "output_sign",
-     "value": 1,
+     "value": -1,
      "unit": "1"
     },
     {
      "key": "default_timeout_s",
-     "value": 0.1,
+     "value": 0.20000000298023224,
      "unit": "s"
     },
     {
      "key": "timeout_mode",
-     "value": 15,
+     "value": 10,
      "unit": "1"
     },
     {
      "key": "max_voltage",
-     "value": 46.0,
+     "value": 44.0,
      "unit": "V"
     },
     {
@@ -3139,9 +3368,24 @@
      "unit": "Cel"
     },
     {
+     "key": "temperature_margin",
+     "value": 20.0,
+     "unit": "K"
+    },
+    {
      "key": "fault_temperature",
-     "value": 75.0,
+     "value": 80.0,
      "unit": "Cel"
+    },
+    {
+     "key": "max_velocity",
+     "value": 500.0,
+     "unit": "{rev}/s"
+    },
+    {
+     "key": "Kv",
+     "value": 157.4739990234375,
+     "unit": "{rpm}/V"
     }
    ]
   },
@@ -3206,14 +3450,14 @@
      "key": "voltage",
      "value": 36.5,
      "unit": "V",
-     "error_high": 46.0
+     "error_high": 44.0
     },
     {
      "key": "temperature",
      "value": 31.0,
      "unit": "Cel",
      "warn_high": 50.0,
-     "error_high": 75.0
+     "error_high": 80.0
     },
     {
      "key": "reply_loss",
@@ -3256,16 +3500,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 17: config",
-   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
    "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
    "values": [
     {
      "key": "read",
      "value": "conf get, read-only; id.id bracket"
-    },
-    {
-     "key": "temperature_margin",
-     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
     }
    ],
    "path": "<ROOT>/can/17",
@@ -3275,12 +3515,12 @@
    "measurements": [
     {
      "key": "rotor_to_output_ratio",
-     "value": 0.1,
+     "value": 0.10000000149011612,
      "unit": "1"
     },
     {
      "key": "kp",
-     "value": 1.0,
+     "value": 75.0,
      "unit": "N.m/{rev}"
     },
     {
@@ -3290,32 +3530,32 @@
     },
     {
      "key": "kd",
-     "value": 0.1,
+     "value": 0.75,
      "unit": "N.m.s/{rev}"
     },
     {
      "key": "max_current_A",
-     "value": 20.0,
+     "value": 2.0,
      "unit": "A"
     },
     {
      "key": "output_sign",
-     "value": 1,
+     "value": -1,
      "unit": "1"
     },
     {
      "key": "default_timeout_s",
-     "value": 0.1,
+     "value": 0.20000000298023224,
      "unit": "s"
     },
     {
      "key": "timeout_mode",
-     "value": 15,
+     "value": 10,
      "unit": "1"
     },
     {
      "key": "max_voltage",
-     "value": 46.0,
+     "value": 44.0,
      "unit": "V"
     },
     {
@@ -3324,9 +3564,24 @@
      "unit": "Cel"
     },
     {
+     "key": "temperature_margin",
+     "value": 20.0,
+     "unit": "K"
+    },
+    {
      "key": "fault_temperature",
-     "value": 75.0,
+     "value": 80.0,
      "unit": "Cel"
+    },
+    {
+     "key": "max_velocity",
+     "value": 500.0,
+     "unit": "{rev}/s"
+    },
+    {
+     "key": "Kv",
+     "value": 157.4739990234375,
+     "unit": "{rpm}/V"
     }
    ]
   },
@@ -3368,98 +3623,112 @@
    "schema": "diagnostics-record/0",
    "record": "entity",
    "path": "<ROOT>/can/11/motor",
-   "name": "motor jmc-60asm400-5-1024c",
+   "name": "JMC 60ASM400-5-1024C motor",
    "kind": "part",
    "via": "<ROOT>/can/11",
    "identity": {
-    "model_id": "jmc-60asm400-5-1024c"
+    "model_id": "jmc-60asm400-5-1024c",
+    "manufacturer": "JMC",
+    "model": "60ASM400-5-1024C"
    },
    "owner": "moteus_servo",
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
    "path": "<ROOT>/can/12/motor",
-   "name": "motor jmc-60asm400-5-1024c",
+   "name": "JMC 60ASM400-5-1024C motor",
    "kind": "part",
    "via": "<ROOT>/can/12",
    "identity": {
-    "model_id": "jmc-60asm400-5-1024c"
+    "model_id": "jmc-60asm400-5-1024c",
+    "manufacturer": "JMC",
+    "model": "60ASM400-5-1024C"
    },
    "owner": "moteus_servo",
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
    "path": "<ROOT>/can/13/motor",
-   "name": "motor jmc-60asm400-5-1024c",
+   "name": "JMC 60ASM400-5-1024C motor",
    "kind": "part",
    "via": "<ROOT>/can/13",
    "identity": {
-    "model_id": "jmc-60asm400-5-1024c"
+    "model_id": "jmc-60asm400-5-1024c",
+    "manufacturer": "JMC",
+    "model": "60ASM400-5-1024C"
    },
    "owner": "moteus_servo",
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
    "path": "<ROOT>/can/14/motor",
-   "name": "motor aifitlab-8541438771336",
+   "name": "SteadyWin GIM4305-10 motor",
    "kind": "part",
    "via": "<ROOT>/can/14",
    "identity": {
-    "model_id": "aifitlab-8541438771336"
+    "model_id": "steadywin-gim4305-10",
+    "manufacturer": "SteadyWin",
+    "model": "GIM4305-10"
    },
    "owner": "moteus_servo",
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
    "path": "<ROOT>/can/15/motor",
-   "name": "motor aifitlab-8541438771336",
+   "name": "SteadyWin GIM4305-10 motor",
    "kind": "part",
    "via": "<ROOT>/can/15",
    "identity": {
-    "model_id": "aifitlab-8541438771336"
+    "model_id": "steadywin-gim4305-10",
+    "manufacturer": "SteadyWin",
+    "model": "GIM4305-10"
    },
    "owner": "moteus_servo",
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
    "path": "<ROOT>/can/16/motor",
-   "name": "motor aifitlab-8541438771336",
+   "name": "SteadyWin GIM4305-10 motor",
    "kind": "part",
    "via": "<ROOT>/can/16",
    "identity": {
-    "model_id": "aifitlab-8541438771336"
+    "model_id": "steadywin-gim4305-10",
+    "manufacturer": "SteadyWin",
+    "model": "GIM4305-10"
    },
    "owner": "moteus_servo",
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
    "path": "<ROOT>/can/17/motor",
-   "name": "motor aifitlab-8541438771336",
+   "name": "SteadyWin GIM4305-10 motor",
    "kind": "part",
    "via": "<ROOT>/can/17",
    "identity": {
-    "model_id": "aifitlab-8541438771336"
+    "model_id": "steadywin-gim4305-10",
+    "manufacturer": "SteadyWin",
+    "model": "GIM4305-10"
    },
    "owner": "moteus_servo",
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
-   "path": "<ROOT>/can/11/J1",
-   "name": "J1",
+   "path": "<ROOT>/can/11/j1",
+   "name": "j1",
    "kind": "joint",
    "via": "<ROOT>/can/11",
    "owner": "moteus_servo",
@@ -3479,13 +3748,13 @@
      "model_id": "stepperonline-ad60-g10-d14"
     }
    ],
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
-   "path": "<ROOT>/can/12/J2",
-   "name": "J2",
+   "path": "<ROOT>/can/12/j2",
+   "name": "j2",
    "kind": "joint",
    "via": "<ROOT>/can/12",
    "owner": "moteus_servo",
@@ -3505,13 +3774,13 @@
      "model_id": "stepperonline-ad60-g10-d14"
     }
    ],
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
-   "path": "<ROOT>/can/13/C1",
-   "name": "C1",
+   "path": "<ROOT>/can/13/c1",
+   "name": "c1",
    "kind": "joint",
    "via": "<ROOT>/can/13",
    "owner": "moteus_servo",
@@ -3531,13 +3800,13 @@
      "model_id": "stepperonline-ad60-g10-d14"
     }
    ],
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
-   "path": "<ROOT>/can/14/W1",
-   "name": "W1",
+   "path": "<ROOT>/can/14/w1",
+   "name": "w1",
    "kind": "joint",
    "via": "<ROOT>/can/14",
    "owner": "moteus_servo",
@@ -3549,17 +3818,17 @@
     },
     {
      "role": "motor",
-     "model_id": "aifitlab-8541438771336",
+     "model_id": "steadywin-gim4305-10",
      "path": "<ROOT>/can/14/motor"
     }
    ],
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
-   "path": "<ROOT>/can/15/W2",
-   "name": "W2",
+   "path": "<ROOT>/can/15/w2",
+   "name": "w2",
    "kind": "joint",
    "via": "<ROOT>/can/15",
    "owner": "moteus_servo",
@@ -3571,17 +3840,17 @@
     },
     {
      "role": "motor",
-     "model_id": "aifitlab-8541438771336",
+     "model_id": "steadywin-gim4305-10",
      "path": "<ROOT>/can/15/motor"
     }
    ],
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
    "record": "entity",
-   "path": "<ROOT>/can/16/W3",
-   "name": "W3",
+   "path": "<ROOT>/can/16/w3",
+   "name": "w3",
    "kind": "joint",
    "via": "<ROOT>/can/16",
    "owner": "moteus_servo",
@@ -3593,11 +3862,11 @@
     },
     {
      "role": "motor",
-     "model_id": "aifitlab-8541438771336",
+     "model_id": "steadywin-gim4305-10",
      "path": "<ROOT>/can/16/motor"
     }
    ],
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
@@ -3615,11 +3884,11 @@
     },
     {
      "role": "motor",
-     "model_id": "aifitlab-8541438771336",
+     "model_id": "steadywin-gim4305-10",
      "path": "<ROOT>/can/17/motor"
     }
    ],
-   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+   "declared_by": "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2"
   },
   {
    "schema": "diagnostics-record/0",
@@ -3631,7 +3900,7 @@
    "source": "moteus_servo",
    "value": {
     "name": [
-     "J1"
+     "j1"
     ],
     "position": [
      null
@@ -3654,6 +3923,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": 2.9278763494342943,
+     "max_velocity": 3141.592653589793,
+     "watchdog_timeout": 0.10000000149011612
+    }
    }
   },
   {
@@ -3666,7 +3942,7 @@
    "source": "moteus_servo",
    "value": {
     "name": [
-     "J2"
+     "j2"
     ],
     "position": [
      null
@@ -3689,6 +3965,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": 2.9278763494342943,
+     "max_velocity": 3141.592653589793,
+     "watchdog_timeout": 0.10000000149011612
+    }
    }
   },
   {
@@ -3701,7 +3984,7 @@
    "source": "moteus_servo",
    "value": {
     "name": [
-     "C1"
+     "c1"
     ],
     "position": [
      null
@@ -3724,6 +4007,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": 2.9278763494342943,
+     "max_velocity": 3141.592653589793,
+     "watchdog_timeout": 0.10000000149011612
+    }
    }
   },
   {
@@ -3736,7 +4026,7 @@
    "source": "moteus_servo",
    "value": {
     "name": [
-     "W1"
+     "w1"
     ],
     "position": [
      -3.141592653589793
@@ -3763,6 +4053,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": 1.0503236546198873,
+     "max_velocity": 3141.592653589793,
+     "watchdog_timeout": 0.20000000298023224
+    }
    }
   },
   {
@@ -3775,7 +4072,7 @@
    "source": "moteus_servo",
    "value": {
     "name": [
-     "W2"
+     "w2"
     ],
     "position": [
      0.0
@@ -3802,6 +4099,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": 1.0503236546198873,
+     "max_velocity": 3141.592653589793,
+     "watchdog_timeout": 0.20000000298023224
+    }
    }
   },
   {
@@ -3814,7 +4118,7 @@
    "source": "moteus_servo",
    "value": {
     "name": [
-     "W3"
+     "w3"
     ],
     "position": [
      null
@@ -3837,6 +4141,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": 1.0503236546198873,
+     "max_velocity": 3141.592653589793,
+     "watchdog_timeout": 0.20000000298023224
+    }
    }
   },
   {
@@ -3872,6 +4183,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": 1.0503236546198873,
+     "max_velocity": 3141.592653589793,
+     "watchdog_timeout": 0.20000000298023224
+    }
    }
   },
   {
