@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera Command tabs</title>
+<style>
+:root { --bg: #fafaf9; --fg: #1c1917; --muted: #6b6760; --line: #e4e2de; --card: #fff; --ok: #15803d; --warn: #b45309; --code: #f3f2ef; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161514; --fg: #eeece8; --muted: #a29e97; --line: #33312e; --card: #1e1d1b; --ok: #4ade80; --warn: #fbbf24; --code: #262422; } }
+:root[data-theme="dark"] { --bg: #161514; --fg: #eeece8; --muted: #a29e97; --line: #33312e; --card: #1e1d1b; --ok: #4ade80; --warn: #fbbf24; --code: #262422; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 34px 0 8px; border-top: 1px solid var(--line); padding-top: 22px; }
+.verdict { font-size: 16px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--ok); padding: 12px 14px; border-radius: 6px; }
+.muted { color: var(--muted); } code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+figure { margin: 14px 0; } figure img, figure video { width: 100%; border: 1px solid var(--line); border-radius: 6px; display: block; }
+figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; } th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; } .ok { color: var(--ok); font-weight: 600; }
+ul { padding-left: 20px; }
+</style>
+</head>
+<body><main>
+<h1>Camera Command tabs: OBSBOT and RealSense</h1>
+<p class="muted">RobotDx (io-diagnostics) · lane <code>lane/camera-command</code> · 2026-12-10 · hardware was off: every proof below is on the drivers' firmware twins</p>
+
+<p class="verdict"><b>Both cameras have a working Command tab, and the RealSense's Configuration tab edits options through the driver</b>, proved on the firmware twins
+in the real RobotDx server. Real-device proof is parked for 2026-12-11 (hardware off). On branch <code>lane/camera-command</code>, not merged (the dispatcher lands it).</p>
+
+<h2>OBSBOT: "Aim the picture" (proposal A + C's saved views)</h2>
+<figure><video src="media/camera-command-2026-12-10/obsbot-hero.mp4" autoplay muted loop playsinline controls poster="media/camera-command-2026-12-10/obsbot-click.png"><img src="media/camera-command-2026-12-10/obsbot-hero.gif" alt="OBSBOT Command tab"></video>
+<figcaption>Typed <code>goto --pan -30</code>, then a click on the picture (the GUI types <code>center-on --x 1631 --y 538</code>), scroll = <code>zoom 30</code>, the pad's ▼ = <code>look down</code>, ⌂ = <code>center</code>. The plot is told (dashed) against now (solid): the twin's gimbal slews at 120°/s. <a href="media/camera-command-2026-12-10/obsbot-hero.gif">GIF</a></figcaption></figure>
+<figure><img src="media/camera-command-2026-12-10/obsbot-command.png" alt="OBSBOT Command tab after a session"><figcaption>After a session: a saved view (<code>Belt</code>) replayed as its goto line; <code>goto --pan 999</code> clamped at the 130° stop and said so; <code>goto --pan abc</code> refused by the host before the camera saw it.</figcaption></figure>
+<ul>
+<li>The console speaks the agents' own verbs (<code>obsbot-agent</code> / <code>obsbot-net</code>): <code>status</code>, <code>snapshot</code>, <code>goto</code>, <code>look</code>, <code>zoom</code>, <code>center</code>, <code>center-on</code>, <code>scan</code>; a line pasted from a shell (with its <code>obsbot-agent</code> prefix) works.</li>
+<li>Every move goes through driver_obsbot's camera API (<code>make_camera(...).move_to / move_by / center</code>), so the clamp and step are the camera's. STOP / Esc holds the gimbal where it is and ends a scan.</li>
+</ul>
+
+<h2>RealSense: "Probe the frame" (proposal B + A's toolbar)</h2>
+<figure><video src="media/camera-command-2026-12-10/realsense-hero.mp4" autoplay muted loop playsinline controls poster="media/camera-command-2026-12-10/realsense-command.png"><img src="media/camera-command-2026-12-10/realsense-hero.gif" alt="RealSense Command tab"></video>
+<figcaption>Start (<code>cam.start()</code>), three clicks (<code>f.point(u, v)</code>: pinned with their depth), a drag (<code>f.roi(...)</code>: mean, σ, fill), Depth / RGB / Blend, Freeze (<code>f = cam.capture()</code>). <a href="media/camera-command-2026-12-10/realsense-hero.gif">GIF</a></figcaption></figure>
+<figure><img src="media/camera-command-2026-12-10/realsense-command.png" alt="RealSense probe"><figcaption>The D405 twin: two pins, a region, the preset knob as <code>cam.conf_set("stereo.visual_preset", 3)</code>, and the driver's own refusal of a laser a D405 does not have.</figcaption></figure>
+
+<h2>RealSense Configuration, written through the driver</h2>
+<figure><img src="media/camera-command-2026-12-10/realsense-config.png" alt="RealSense Configuration tab"><figcaption>22 options of the D405 twin; gain set 16 → 40 (accepted), 9999 refused with the driver's <code>OptionOutOfRangeError</code>, exposure 1234.5 kept as 1235 (the device's step). Each write is the Configuration tab's normal edit session and a run of <code>set_config</code>.</figcaption></figure>
+<p>This is the fixture plugin (<code>tests/fixtures/plugins-command-cameras/camera_twins.py</code>) reading and writing every option through <code>open_camera("firmware_twin").conf_set</code>. <span class="warn">The shipped plugin is not editable yet:</span> driver_realsense's own diagnostics emits no <code>config</code> records and registers no <code>set_config</code>, and its <code>real.py</code> reads options only on a started stream. That gap is in the driver; left for the real-device pass, see below.</p>
+
+<h2>Measured, not just present</h2>
+<table><tr><th>Element</th><th>Rect (x, y, w × h) at 1600×1000</th><th>In view · not covered</th></tr>
+<tr><td>OBSBOT picture</td><td>358, 504, 435 × 245</td><td class="ok">yes · yes</td></tr>
+<tr><td>OBSBOT told-vs-now plot</td><td>356, 313, 1213 × 170</td><td class="ok">yes · yes</td></tr>
+<tr><td>OBSBOT STOP</td><td>1473, 244, 96 × 34</td><td class="ok">yes · yes</td></tr>
+<tr><td>OBSBOT look ◀ / zoom slider / saved views</td><td>807, 559, 40 × 30 · 901, 700, 80 × 16 · 807, 835, 240 × 71</td><td class="ok">yes · yes</td></tr>
+<tr><td>Console input (both tabs)</td><td>1197, 893, 374 × 23 · 1318, 883, 254 × 23</td><td class="ok">yes · yes</td></tr>
+<tr><td>RealSense frame (depth / rgb layers)</td><td>358, 347, 689 × 517</td><td class="ok">yes · yes</td></tr>
+<tr><td>RealSense STOP / Start</td><td>1473, 245, 96 × 34 · 358, 309, 54 × 30</td><td class="ok">yes · yes</td></tr>
+<tr><td>Last point / Region readouts</td><td>358, 899, 339 × 45 · 709, 899, 339 × 64</td><td class="ok">yes · yes</td></tr>
+<tr><td>Last snapshot (OBSBOT), depth knobs (RealSense)</td><td>807, 981 · 486, 1188</td><td class="warn">below the fold of the GUI pane (it scrolls)</td></tr>
+</table>
+
+<h2>What changed in the shared frame</h2>
+<ul>
+<li>A <code>[console]</code> names its <code>syntax</code> (the host's parser: <code>tview</code>, <code>obsbot_agent</code>, <code>rs_probe</code>) and <code>serial_flag</code>; defaults keep moteus' file as it was. <code>entities = ["."]</code> is the device row.</li>
+<li>Camera consoles share one loop (<code>consoles/camera_console.py</code>); pictures arrive as <code>frames</code> in the poll and <code>GET /api/v1/command/frame</code>, and are taken only while the page's heartbeat lasts.</li>
+<li>A panel may word its greeting, STOP line and lost note, and filter machine lines out of a reply. moteus: <b>36 of its tests unchanged and green</b>.</li>
+</ul>
+
+<h2>Decision surface</h2>
+<p><b>Decided for you</b> (each a one-line undo):</p>
+<ul>
+<li>Both shipped plugins say <code>backend = "real"</code> (Milestone 1: plug in and command). Undo: set it to <code>"firmware_twin"</code> in <code>plugins.d/obsbot_ptz_camera.toml</code> / <code>intel_rgbd.toml</code>. The RealSense streams only on Start and stops on STOP, on leaving the tab, after 1 s without the page, and is refused while the plugin is paused for an arm job.</li>
+<li>The twin OBSBOT renders at 960×540 (0.027 s a frame vs 0.77 s at 1920×1080); center-on still takes 1920×1080 picture pixels, like an agent's snapshot.</li>
+</ul>
+<p><b>Left / parked for tomorrow (hardware):</b></p>
+<ul>
+<li>Real OBSBOT: plug it in and open its Command tab; small moves, a before/after picture. It is on the arm mini PC today: a RobotDx row for a camera reached over its LAN door (obsbot-net gateway) is not built; this tab drives a camera on this computer's USB.</li>
+<li>Real RealSense: one camera only (with two, pairing the USB serial to the RealSense serial is not wired into the console, so it refuses rather than open the wrong one).</li>
+<li>RealSense Configuration on the real plugin: driver_realsense diagnostics needs <code>config</code> records and <code>set_config</code> / <code>reset_config</code>.</li>
+</ul>
+<p class="muted">Run it (firmware twins, nothing opens a device): <code>cd ~/io-diagnostics && env -u VIRTUAL_ENV /usr/bin/python3 -I /home/bam/arm_motion_bench/scripts/no_device_run.py -- uv run python io_diagnostics/cli.py serve --machine tests/fixtures/plugins-command-cameras/machine.json --plugins tests/fixtures/plugins-command-cameras --port 8841 --no-udev</code></p>
+</main></body></html>
