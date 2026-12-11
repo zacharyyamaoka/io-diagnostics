@@ -3,6 +3,7 @@
 
     python component_subscriber.py --component '<json>' describe
     python component_subscriber.py --component '<json>' diagnose --device <id>
+    python component_subscriber.py --component '<json>' watch --device <id> --path ''   # a camera page is open
 
 The host builds this argv from a ``kind = "component"`` declaration (io_diagnostics/plugins.py, plugins.d/README.md); the
 JSON is its ``[component]`` table. Each ``[[component.parts]]`` entry is reached one of two ways, both over the same like_keras
@@ -611,7 +612,158 @@ def describe(table: dict) -> dict:
     pages = {key: page for key in keys if (page := page_json(contract_for(key)))}
     return {"schema": SCHEMA, "name": table["plugin"], "matches": table.get("matches", ["host"]), "actions": [],
             "contract": table["contract"], "pages": pages, "utilities": catalog_utilities(keys),
-            "via": "like_keras component ports (current_state, current_config, diagnostics)"}
+            "via": "like_keras component ports (current_state, current_config, diagnostics)",
+            **({"streams": streams, "watch": {"period_s": WATCH_PERIOD_S, "gates": [], "danger": "query"}}
+               if (streams := watch_streams(table)) else {})}
+
+
+# ---------------------------------------------------------------------------------------------------- watch: pixels on ask
+CAMERA_STREAMS = {"camera/rgb": [{"name": "color", "kind": "image", "title": "Colour"}],
+                  "camera/rgbd": [{"name": "color", "kind": "image", "title": "Colour"},
+                                  {"name": "depth", "kind": "image", "title": "Depth", "colormap": "turbo"}]}
+"""The frame streams a camera part's page draws (its Stream panels read ``color`` / ``depth``). WHY a watch and not
+diagnose (2026-12-11, the real D405): a plugged device's deployment is idle (robot_drivers PEP 0006: it streams nothing on its own), so
+pixels exist only when a person looks; RobotDx's ``watch`` runs exactly while a page beats (docs/state-config-v1.md §4)."""
+DEVICE_ROW = ""  # a one-component deployment (the launcher's default) IS the device row (owner_rows: a lone component's row)
+SNAPSHOT_VERB = "identify"  # the camera contract's standard "Identify (snapshot)": take one frame and report what it shows
+WATCH_PERIOD_S = 2.0
+
+
+def watch_streams(table: dict) -> list[dict]:
+    """describe's ``streams`` for a device deployment whose part is a camera: ``[{path: "", streams: [...]}]`` (the device row), else []."""
+
+    streams = CAMERA_STREAMS.get(table.get("contract", ""))
+    return [{"path": table.get("stream_path", DEVICE_ROW), "streams": streams}] if table.get("owner") and streams else []
+
+
+def _turbo(unit: Any) -> Any:
+    """[0, 1] -> RGB uint8, Google's Turbo colormap (its published polynomial fit); numpy only."""
+
+    import numpy as np  # noqa: PLC0415
+
+    x = np.clip(unit, 0.0, 1.0)
+    r = 0.13572138 + x * (4.61539260 + x * (-42.66032258 + x * (132.13108234 + x * (-152.94239396 + x * 59.28637943))))
+    g = 0.09140261 + x * (2.19418839 + x * (4.84296658 + x * (-14.18503333 + x * (4.27729857 + x * 2.82956604))))
+    b = 0.10667330 + x * (12.64194608 + x * (-60.58204836 + x * (110.36276771 + x * (-89.90310912 + x * 27.34824973))))
+    return (np.clip(np.stack([r, g, b], axis=-1), 0.0, 1.0) * 255).astype(np.uint8)
+
+
+def color_picture(image: Any) -> Any:
+    """A colour Image's pixels as H x W x 3 RGB uint8: ``rgb8`` as is, ``bgr8`` (OBSBOT, OpenCV) swapped, ``mono8`` repeated;
+    None for an encoding this does not draw."""
+
+    import numpy as np  # noqa: PLC0415
+
+    data, encoding = image.data, str(getattr(image, "encoding", "rgb8") or "rgb8").lower()
+    if encoding in ("rgb8",) and data.ndim == 3:
+        return data
+    if encoding in ("bgr8",) and data.ndim == 3:
+        return np.ascontiguousarray(data[..., ::-1])
+    if encoding in ("mono8", "8uc1") and data.ndim == 2:
+        return np.repeat(data[..., None], 3, axis=-1)
+    return None
+
+
+def depth_picture(depth: Any) -> Any:
+    """Metres (0 = no data) -> a Turbo picture over the 2-98 percentile of the valid pixels; no data is black."""
+
+    import numpy as np  # noqa: PLC0415
+
+    valid = depth > 0
+    if not valid.any():
+        return np.zeros((*depth.shape, 3), np.uint8)
+    low, high = np.percentile(depth[valid], [2, 98])
+    picture = _turbo((depth - low) / max(high - low, 1e-6))
+    picture[~valid] = 0
+    return picture
+
+
+def write_frame(directory: Path, stream: str, rgb: Any, *, stamp: float, seq: int, path: str) -> dict:
+    """Write ``rgb`` (H x W x 3 uint8) as ``<stream>.jpg`` atomically (temp name, then rename) and return its frame record."""
+
+    from PIL import Image as PilImage  # noqa: PLC0415
+
+    target, temporary = directory / f"{stream}.jpg", directory / f".{stream}.{os.getpid()}.jpg"
+    PilImage.fromarray(rgb).save(temporary, "JPEG", quality=85)
+    temporary.replace(target)
+    return {"schema": SCHEMA, "record": "frame", "path": path, "stream": stream, "file": target.name, "format": "jpeg",
+            "width": int(rgb.shape[1]), "height": int(rgb.shape[0]), "stamp": stamp, "seq": seq}
+
+
+def snapshot(address: str, *, who: str, timeout_s: float = 15.0) -> tuple[Any, Any, Any]:
+    """Ask the device's part for one snapshot (``request`` <- ``identify``), then read the frame its ports carry after it.
+    Returns ``(UserResponse, colour Image or None, depth Image or None)``. Query-only on the device's side: the part streams
+    one frameset and goes idle again (driver_realsense ``IdleRealSenseCamera._identify``)."""
+
+    from robot_msgs.interaction import CommandRequest  # noqa: PLC0415
+    from robot_msgs.std import Header  # noqa: PLC0415
+
+    ports, client = _client(address, who, 2.0)
+    try:
+        outs = {client.port(name, "out"): name for name in ("response", "current_state", "depth")}
+        client.subscribe(sorted(outs))
+        client.pump(0.3)
+        client.news.clear()
+        request_id = f"robotdx-watch-{os.getpid()}-{time.monotonic_ns()}"
+        client.write(client.port("request", "in"), CommandRequest(header=Header(stamp=time.time()), request_id=request_id,
+                                                                 text=SNAPSHOT_VERB, verb=SNAPSHOT_VERB, source=who))
+        response, got, deadline = None, {}, time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            client.pump(0.05, early=True)
+            while client.news:
+                _, name, value = client.news.popleft()
+                which = outs.get(name)
+                if which == "response" and getattr(value, "request_id", None) == request_id:
+                    response = value
+                elif which and response is not None:
+                    got[which] = value  # only a frame published after the answer carries the snapshot
+            if response is not None and (response.status != "done" or {"current_state", "depth"} <= set(got)):
+                break
+        return response, got.get("current_state"), got.get("depth")
+    finally:
+        client.close()
+
+
+def watch(table: dict, path: str) -> int:
+    """While a page beats: snapshot, write colour (+ depth) frames into ``IO_DIAGNOSTICS_FRAME_DIR``, print their records."""
+
+    source = table["plugin"]
+    directory = Path(os.environ.get("IO_DIAGNOSTICS_FRAME_DIR") or ".")
+    directory.mkdir(parents=True, exist_ok=True)
+    device = json.loads(os.environ.get("IO_DIAGNOSTICS_DEVICE") or "{}")
+    period_s, seq = float(table.get("watch_period_s", WATCH_PERIOD_S)), 0
+    common = {"schema": SCHEMA, "record": "status", "path": path, "name": f"{source}: watch", "source": source}
+    while True:
+        started = time.monotonic()
+        socket_path = next((candidate for key in device_keys(device) if answers(candidate := sockets_dir() / f"{key}.sock")), None)
+        if socket_path is None:
+            print(json.dumps({**common, "level": "unknown", "code": "NoOwner", "stamp": time.time(),
+                              "message": "no like_keras deployment answers for this device: no picture to show"}), flush=True)
+        else:
+            try:
+                response, color, depth = snapshot(f"unix:{socket_path}", who=f"robotdx watch pid {os.getpid()}")
+            except Exception as error:  # noqa: BLE001  WHY: one failed ask is a status line, the next period tries again
+                response, color, depth = None, None, None
+                print(json.dumps({**common, "level": "warn", "code": "SnapshotFailed", "stamp": time.time(),
+                                  "message": f"{type(error).__name__}: {error}"}), flush=True)
+            if response is not None and response.status != "done":
+                # WHY unknown for a part that offers no snapshot: it is not broken, it simply has no picture to give on ask
+                offered = "offers no utility" not in str(response.text)
+                print(json.dumps({**common, "level": "warn" if offered else "unknown",
+                                  "code": "SnapshotRefused" if offered else "NoSnapshot", "stamp": time.time(),
+                                  "message": f"{SNAPSHOT_VERB}: {response.text}"}), flush=True)
+            seq += 1
+            for stream, image in (("color", color), ("depth", depth)):
+                data = getattr(image, "data", None)
+                if data is None or not data.size:
+                    continue
+                rgb = depth_picture(data) if stream == "depth" else color_picture(image)
+                if rgb is None:
+                    continue
+                header = getattr(image, "header", None)
+                stamp = float((getattr(header, "meta", None) or {}).get("snapshot_stamp") or getattr(header, "stamp", 0.0) or time.time())
+                print(json.dumps(write_frame(directory, stream, rgb, stamp=stamp, seq=seq, path=path)), flush=True)
+        time.sleep(max(0.0, period_s - (time.monotonic() - started)))
 
 
 def diagnose(table: dict) -> list[dict]:
@@ -701,16 +853,18 @@ def act(table: dict, action: str, path: str, *, dry_run: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--component", required=True, help="the declaration's [component] table as JSON")
-    parser.add_argument("verb", choices=("describe", "diagnose", "probe", "act"))
+    parser.add_argument("verb", choices=("describe", "diagnose", "probe", "act", "watch"))
     parser.add_argument("--device", default="")
     parser.add_argument("--action", default="")
-    parser.add_argument("--path", default="", help="act: the row (component) under the device the utility is for; \"\" = the device")
+    parser.add_argument("--path", default="", help="act / watch: the row (component) under the device; \"\" = the device")
     parser.add_argument("--dry-run", action="store_true")
     arguments, _ = parser.parse_known_args(argv)
     table = json.loads(arguments.component)
     if arguments.verb == "describe":
         print(json.dumps(describe(table)))
         return 0
+    if arguments.verb == "watch":
+        return watch(table, arguments.path)
     if arguments.verb == "act":
         return act(table, arguments.action, arguments.path, dry_run=arguments.dry_run)
     for line in diagnose(table):

@@ -1143,11 +1143,12 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
   // /api/v1/reading (the latest reading and the plotted fields' recent points), polled once a second while State shows. WHY one poll
   // for every State block, not only the visible ones: the reading is one per entity, so asking for every block's plotted fields is
   // still one request a second, and a block scrolled into view already has its line.
-  const PageLive = { path: null, data: null, timer: null, inflight: false, fields: '' };
+  const PageLive = { path: null, data: null, timer: null, inflight: false, fields: '', beat: null };
   const PAGE_POLL_MS = 1000;
   function stopPageLive() {
     if (PageLive.timer) clearInterval(PageLive.timer);
-    Object.assign(PageLive, { path: null, data: null, timer: null, inflight: false, fields: '' });
+    if (PageLive.beat) clearInterval(PageLive.beat);
+    Object.assign(PageLive, { path: null, data: null, timer: null, inflight: false, fields: '', beat: null });
   }
   // WHY sources.settings from the entity's config rows (2026-12-10, lane fivebar-wire): a settings_form reads its page's "settings"
   // source, and only a driver that sends Reading.sources (driver_moteus) filled it; every other part's form listed types alone. A
@@ -1201,6 +1202,17 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     Object.assign(PageLive, { path, fields });
     pollPage(path, fields);
     PageLive.timer = setInterval(() => pollPage(path, fields), PAGE_POLL_MS);
+    // WHY a heartbeat from a contract page too (2026-12-11, the real D405): a camera part's pixels come from its plugin's watch, which runs
+    // only while a page beats (docs/state-config-v1.md section 4); a paged State tab never started one, so its Stream panels stayed empty.
+    // It beats while a State section has a stream panel the node declares, and stops with the page (stopPageLive).
+    const streamed = new Set((detail.streams || []).map((stream) => stream.name));
+    const wantsFrames = root.IOContractPage.sectionsIn(cp, 'state').some((s) => cp.page.sections[s.index].panels
+      .some((panel) => panel.kind === 'stream' && (streamed.has(panel.field) || streamed.has(panel.show))));
+    if (wantsFrames && detail.watch && detail.watch.supported) {
+      const beat = () => { if (typeof document === 'undefined' || !document.hidden) heartbeat(path); };
+      beat();
+      PageLive.beat = setInterval(beat, BEAT_MS);
+    }
   }
   function contractPanel(node, detail, ctx, index) {
     if (!root.IOContractPage) return '<div class="muted">The contract-page renderer did not load (detail/contract-page.js).</div>';

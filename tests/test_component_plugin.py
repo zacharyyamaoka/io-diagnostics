@@ -341,3 +341,56 @@ def test_an_rgbd_components_depth_port_joins_its_colour_into_the_frame_the_page_
     joined = reading({"state": color, "depth": depth})
     assert joined["color"]["encoding"] == "rgb8" and joined["depth"]["encoding"] == "32FC1"
     assert reading({"state": color})["encoding"] == "rgb8"  # a colour camera's state is its Image, as before
+
+
+def _subscriber():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("component_subscriber", SUBSCRIBER)
+    subscriber = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(subscriber)
+    return subscriber
+
+
+@pytest.mark.parametrize(("contract", "streams"), [("camera/rgbd", ["color", "depth"]), ("camera/rgb", ["color"]), ("servo", [])])
+def test_a_camera_owner_declares_its_frame_streams_and_a_query_watch(contract, streams):
+    """2026-12-11 (the real D405 launch): a plug-in owner is idle, so a camera page's pixels come from a watch that runs only while
+    the page beats. A camera owner's describe declares the Stream panels' names on the device row (the owner's lone component); anything else, none."""
+
+    pytest.importorskip("robot_drivers")
+    described = _subscriber().describe({"plugin": "p", "contract": contract, "owner": "drv:from_device"})
+    got = [stream["name"] for item in described.get("streams", []) for stream in item["streams"] if item["path"] == ""]
+    assert got == streams
+    assert ("watch" in described) == bool(streams)
+    if streams:
+        assert described["watch"]["danger"] == "query"
+
+
+def test_a_watch_frame_is_written_whole_and_described_by_its_record(tmp_path):
+    import numpy as np
+    from PIL import Image as PilImage
+
+    subscriber = _subscriber()
+    depth = np.linspace(0.2, 2.0, 30, dtype=np.float32).reshape(5, 6)
+    depth[0, 0] = 0.0
+    picture = subscriber.depth_picture(depth)
+    assert picture.shape == (5, 6, 3) and picture.dtype == np.uint8 and picture[0, 0].tolist() == [0, 0, 0]  # no data: black
+    assert picture[1, 0].tolist() != picture[4, 5].tolist()  # near and far differ
+    record = subscriber.write_frame(tmp_path, "depth", picture, stamp=12.5, seq=3, path="part")
+    assert record == {"schema": "diagnostics-record/0", "record": "frame", "path": "part", "stream": "depth", "file": "depth.jpg",
+                      "format": "jpeg", "width": 6, "height": 5, "stamp": 12.5, "seq": 3}
+    assert PilImage.open(tmp_path / "depth.jpg").size == (6, 5)
+    assert [path.name for path in tmp_path.iterdir()] == ["depth.jpg"]  # the temporary name was renamed over, none left
+
+
+def test_a_watch_draws_bgr8_and_mono8_colour_as_rgb():
+    import numpy as np
+    from robot_msgs.sensor import Image
+
+    subscriber = _subscriber()
+    bgr = np.zeros((2, 3, 3), np.uint8)
+    bgr[..., 0] = 200  # blue in bgr8
+    assert subscriber.color_picture(Image(data=bgr, encoding="bgr8"))[0, 0].tolist() == [0, 0, 200]
+    assert subscriber.color_picture(Image(data=bgr, encoding="rgb8"))[0, 0].tolist() == [200, 0, 0]
+    mono = np.full((2, 3), 7, np.uint8)
+    assert subscriber.color_picture(Image(data=mono, encoding="mono8")).shape == (2, 3, 3)
