@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, "/home/bam/driver_moteus/tests")
+sys.path.insert(0, f"{os.environ.get('DRIVER', '/home/bam/driver_moteus')}/tests")  # DRIVER=<a driver_moteus checkout or worktree at the commit to record>
 
 from robot_msgs.control.hardware_folder import write_lock  # noqa: E402
 from test_diagnostics_contract_page import motion_bus  # noqa: E402
@@ -36,6 +36,10 @@ PINNED = "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam
 FOLDER = Path(os.environ.get("FIVEBAR_FOLDER", PINNED))
 SHOWN_FOLDER = PINNED
 OUT = Path(__file__).resolve().parent / "moteus_recording.json"
+# WHY each board answers its folder entry's uuid (lane uuid-check, 2026-12-11; driver_moteus 691f0f6): the driver now compares a board's uuid
+# with the uuid_prefix its folder joint pins and drops the folder's rows from a board that contradicts it; the fake bus's default uuid would
+# flag all seven. The prefixes are the pinned folder's own (hardware/bam_fb_v2/<joint>/hardware.py identity.uuid_prefix).
+PREFIX = {11: "e00da862", 12: "d9ec7ed3", 13: "192551cb", 14: "9cd166fc", 15: "d28a8925", 16: "023d17cd", 17: "77379398"}
 R4_11, C1 = (0, 8), (2, 0)  # (family, hwrev) as each board's firmware reports it (driver_moteus diagnostics.MODEL_IDS)
 
 
@@ -58,6 +62,7 @@ def test_write_the_recording(rig, tmp_path):
     for can_id, board in bus.boards.items():
         board.family, board.hwrev = R4_11 if can_id <= 13 else C1
         board.config = {**board.config, **board_config("mjbots-moteus-r4-11" if can_id <= 13 else "mjbots-moteus-c1", can_id)}
+        board.uuid = bytes.fromhex(PREFIX[can_id]) + bytes(range(1, 13))
     records = diagnostics.diagnose(SERIAL, options_for(rig, hardware_folder=folder, path_root="<ROOT>", inventory=None),
                                    seams_for(rig, bus))
     records = json.loads(json.dumps(records).replace(str(folder), SHOWN_FOLDER))

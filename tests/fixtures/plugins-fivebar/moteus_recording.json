@@ -1,5 +1,5 @@
 {
- "made_with": "driver_moteus 61c9ae7",
+ "made_with": "driver_moteus 691f0f6",
  "describe": {
   "name": "moteus_servo",
   "version": "0.1.0",
@@ -935,7 +935,7 @@
    "name": "CAN 11",
    "kind": "node",
    "via": "<ROOT>/can",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:e00da862-0102-0304-0506-0708090a0b0c",
    "identity": {
     "manufacturer": "mjbots",
     "model": "moteus-r4.11",
@@ -1100,7 +1100,7 @@
    "name": "CAN 12",
    "kind": "node",
    "via": "<ROOT>/can",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d9ec7ed3-0102-0304-0506-0708090a0b0c",
    "identity": {
     "manufacturer": "mjbots",
     "model": "moteus-r4.11",
@@ -1265,7 +1265,7 @@
    "name": "CAN 13",
    "kind": "node",
    "via": "<ROOT>/can",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:192551cb-0102-0304-0506-0708090a0b0c",
    "identity": {
     "manufacturer": "mjbots",
     "model": "moteus-r4.11",
@@ -1430,7 +1430,7 @@
    "name": "CAN 14",
    "kind": "node",
    "via": "<ROOT>/can",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:9cd166fc-0102-0304-0506-0708090a0b0c",
    "identity": {
     "manufacturer": "mjbots",
     "model": "moteus-c1",
@@ -1595,7 +1595,7 @@
    "name": "CAN 15",
    "kind": "node",
    "via": "<ROOT>/can",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d28a8925-0102-0304-0506-0708090a0b0c",
    "identity": {
     "manufacturer": "mjbots",
     "model": "moteus-c1",
@@ -1760,7 +1760,7 @@
    "name": "CAN 16",
    "kind": "node",
    "via": "<ROOT>/can",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:023d17cd-0102-0304-0506-0708090a0b0c",
    "identity": {
     "manufacturer": "mjbots",
     "model": "moteus-c1",
@@ -1925,7 +1925,7 @@
    "name": "CAN 17",
    "kind": "node",
    "via": "<ROOT>/can",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:77379398-0102-0304-0506-0708090a0b0c",
    "identity": {
     "manufacturer": "mjbots",
     "model": "moteus-c1",
@@ -2093,7 +2093,7 @@
    "values": [
     {
      "key": "by_id",
-     "value": "/tmp/pytest-of-bam/pytest-2468/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
+     "value": "/tmp/pytest-of-bam/pytest-2594/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
     },
     {
      "key": "tty",
@@ -2127,12 +2127,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF: setup",
-   "message": "present: /tmp/pytest-of-bam/pytest-2468/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
+   "message": "present: /tmp/pytest-of-bam/pytest-2594/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
    "hardware_id": "usb:0483:5740:272813EF",
    "values": [
     {
      "key": "udev_rule",
-     "value": "present: /tmp/pytest-of-bam/pytest-2468/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
+     "value": "present: /tmp/pytest-of-bam/pytest-2594/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
     },
     {
      "key": "modemmanager",
@@ -2221,12 +2221,12 @@
     },
     {
      "key": "cycle_time_avg",
-     "value": 0.401,
+     "value": 0.196,
      "unit": "ms"
     },
     {
      "key": "cycle_time_max",
-     "value": 0.932,
+     "value": 0.454,
      "unit": "ms"
     },
     {
@@ -2257,7 +2257,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 11: servo",
    "message": "stopped, no fault, 20/20 replies",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:e00da862-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "mode",
@@ -2310,12 +2310,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 11: id",
-   "message": "one board answers CAN 11 (UUID 00010203, 5/5 reads)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "message": "one board answers CAN 11 (UUID e00da862, 5/5 reads)",
+   "hardware_id": "moteus:e00da862-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "uuid_reads",
-     "value": "00010203 x5"
+     "value": "e00da862 x5"
     }
    ],
    "path": "<ROOT>/can/11",
@@ -2329,7 +2329,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 11: config",
    "message": "read-only: rotor_to_output_ratio 0.1, kp 200, kd 4, max_current_A 4, output_sign 1",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:e00da862-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "read",
@@ -2419,7 +2419,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 11: firmware",
    "message": "firmware 1.1.2 (latest)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:e00da862-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "git_hash",
@@ -2435,7 +2435,7 @@
     },
     {
      "key": "uuid",
-     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+     "value": "e00da862-0102-0304-0506-0708090a0b0c"
     },
     {
      "key": "serial_number",
@@ -2453,7 +2453,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 12: servo",
    "message": "stopped, no fault, 20/20 replies",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d9ec7ed3-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "mode",
@@ -2506,12 +2506,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 12: id",
-   "message": "one board answers CAN 12 (UUID 00010203, 5/5 reads)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "message": "one board answers CAN 12 (UUID d9ec7ed3, 5/5 reads)",
+   "hardware_id": "moteus:d9ec7ed3-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "uuid_reads",
-     "value": "00010203 x5"
+     "value": "d9ec7ed3 x5"
     }
    ],
    "path": "<ROOT>/can/12",
@@ -2525,7 +2525,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 12: config",
    "message": "read-only: rotor_to_output_ratio 0.1, kp 200, kd 4, max_current_A 4, output_sign 1",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d9ec7ed3-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "read",
@@ -2615,7 +2615,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 12: firmware",
    "message": "firmware 1.1.2 (latest)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d9ec7ed3-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "git_hash",
@@ -2631,7 +2631,7 @@
     },
     {
      "key": "uuid",
-     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+     "value": "d9ec7ed3-0102-0304-0506-0708090a0b0c"
     },
     {
      "key": "serial_number",
@@ -2649,7 +2649,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 13: servo",
    "message": "stopped, no fault, 20/20 replies",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:192551cb-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "mode",
@@ -2702,12 +2702,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 13: id",
-   "message": "one board answers CAN 13 (UUID 00010203, 5/5 reads)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "message": "one board answers CAN 13 (UUID 192551cb, 5/5 reads)",
+   "hardware_id": "moteus:192551cb-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "uuid_reads",
-     "value": "00010203 x5"
+     "value": "192551cb x5"
     }
    ],
    "path": "<ROOT>/can/13",
@@ -2721,7 +2721,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 13: config",
    "message": "read-only: rotor_to_output_ratio 0.1, kp 200, kd 4, max_current_A 4, output_sign 1",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:192551cb-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "read",
@@ -2811,7 +2811,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 13: firmware",
    "message": "firmware 1.1.2 (latest)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:192551cb-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "git_hash",
@@ -2827,7 +2827,7 @@
     },
     {
      "key": "uuid",
-     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+     "value": "192551cb-0102-0304-0506-0708090a0b0c"
     },
     {
      "key": "serial_number",
@@ -2845,7 +2845,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 14: servo",
    "message": "stopped, no fault, 20/20 replies",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:9cd166fc-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "mode",
@@ -2898,12 +2898,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 14: id",
-   "message": "one board answers CAN 14 (UUID 00010203, 5/5 reads)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "message": "one board answers CAN 14 (UUID 9cd166fc, 5/5 reads)",
+   "hardware_id": "moteus:9cd166fc-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "uuid_reads",
-     "value": "00010203 x5"
+     "value": "9cd166fc x5"
     }
    ],
    "path": "<ROOT>/can/14",
@@ -2917,7 +2917,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 14: config",
    "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:9cd166fc-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "read",
@@ -3007,7 +3007,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 14: firmware",
    "message": "firmware 1.1.2 (latest)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:9cd166fc-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "git_hash",
@@ -3023,7 +3023,7 @@
     },
     {
      "key": "uuid",
-     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+     "value": "9cd166fc-0102-0304-0506-0708090a0b0c"
     },
     {
      "key": "serial_number",
@@ -3041,7 +3041,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 15: servo",
    "message": "stopped, no fault, 20/20 replies",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d28a8925-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "mode",
@@ -3094,12 +3094,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 15: id",
-   "message": "one board answers CAN 15 (UUID 00010203, 5/5 reads)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "message": "one board answers CAN 15 (UUID d28a8925, 5/5 reads)",
+   "hardware_id": "moteus:d28a8925-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "uuid_reads",
-     "value": "00010203 x5"
+     "value": "d28a8925 x5"
     }
    ],
    "path": "<ROOT>/can/15",
@@ -3113,7 +3113,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 15: config",
    "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d28a8925-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "read",
@@ -3203,7 +3203,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 15: firmware",
    "message": "firmware 1.1.2 (latest)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:d28a8925-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "git_hash",
@@ -3219,7 +3219,7 @@
     },
     {
      "key": "uuid",
-     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+     "value": "d28a8925-0102-0304-0506-0708090a0b0c"
     },
     {
      "key": "serial_number",
@@ -3237,7 +3237,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 16: servo",
    "message": "stopped, no fault, 20/20 replies",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:023d17cd-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "mode",
@@ -3290,12 +3290,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 16: id",
-   "message": "one board answers CAN 16 (UUID 00010203, 5/5 reads)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "message": "one board answers CAN 16 (UUID 023d17cd, 5/5 reads)",
+   "hardware_id": "moteus:023d17cd-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "uuid_reads",
-     "value": "00010203 x5"
+     "value": "023d17cd x5"
     }
    ],
    "path": "<ROOT>/can/16",
@@ -3309,7 +3309,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 16: config",
    "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:023d17cd-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "read",
@@ -3399,7 +3399,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 16: firmware",
    "message": "firmware 1.1.2 (latest)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:023d17cd-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "git_hash",
@@ -3415,7 +3415,7 @@
     },
     {
      "key": "uuid",
-     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+     "value": "023d17cd-0102-0304-0506-0708090a0b0c"
     },
     {
      "key": "serial_number",
@@ -3433,7 +3433,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 17: servo",
    "message": "stopped, no fault, 20/20 replies",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:77379398-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "mode",
@@ -3486,12 +3486,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 17: id",
-   "message": "one board answers CAN 17 (UUID 00010203, 5/5 reads)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "message": "one board answers CAN 17 (UUID 77379398, 5/5 reads)",
+   "hardware_id": "moteus:77379398-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "uuid_reads",
-     "value": "00010203 x5"
+     "value": "77379398 x5"
     }
    ],
    "path": "<ROOT>/can/17",
@@ -3505,7 +3505,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 17: config",
    "message": "read-only: rotor_to_output_ratio 0.1, kp 75, kd 0.75, max_current_A 2, output_sign -1",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:77379398-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "read",
@@ -3595,7 +3595,7 @@
    "level": "ok",
    "name": "fdcanusb 272813EF CAN 17: firmware",
    "message": "firmware 1.1.2 (latest)",
-   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "hardware_id": "moteus:77379398-0102-0304-0506-0708090a0b0c",
    "values": [
     {
      "key": "git_hash",
@@ -3611,7 +3611,7 @@
     },
     {
      "key": "uuid",
-     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+     "value": "77379398-0102-0304-0506-0708090a0b0c"
     },
     {
      "key": "serial_number",

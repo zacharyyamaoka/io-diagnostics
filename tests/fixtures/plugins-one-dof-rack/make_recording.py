@@ -26,7 +26,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-sys.path.insert(0, "/home/bam/driver_moteus/tests")
+sys.path.insert(0, f"{os.environ.get('DRIVER', '/home/bam/driver_moteus')}/tests")  # DRIVER=<a driver_moteus checkout or worktree at the commit to record>
 
 from test_diagnostics_contract_page import motion_bus  # noqa: E402
 from test_diagnostics_plugin import SERIAL, no_real_hardware, options_for, rig, seams_for, short_reply_bounds  # noqa: E402, F401
@@ -44,6 +44,9 @@ RACK = "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@8259aa9
 SILENT = (11, 12)
 SIGNS = {1: (1, "measured"), 11: (1, "nominal"), 12: (-1, "measured"), 13: (-1, "measured"), 14: (-1, "measured"), 15: (1, "nominal")}
 R4_11, C1 = (0, 8), (2, 0)  # (family, hwrev) as each board's firmware reports it (driver_moteus diagnostics.MODEL_IDS)
+# WHY each board answers its folder entry's uuid (lane uuid-check, 2026-12-11; driver_moteus 691f0f6): the driver compares a board's uuid with
+# the uuid_prefix its folder joint pins and drops the folder's rows from a board that contradicts it; the fake bus's default uuid would flag all six.
+PREFIX = {1: "32bb145a", 11: "e68d08fb", 12: "3beb3655", 13: "2c4971e7", 14: "c3414184", 15: "3d5b7053"}
 C1_IDS, R4_IDS = (1, 14, 15), (11, 12, 13)
 JOINTS = {1: "wrist_hardstop", 11: "can11_hinge", 12: "shoulder_free", 13: "shoulder_hardstop", 14: "wrist_free", 15: "wrist_pendulum"}
 
@@ -77,6 +80,7 @@ def test_write_the_recording(rig):
             model = "mjbots-moteus-c1" if can_id in C1_IDS else "mjbots-moteus-r4-11"
             board.family, board.hwrev = C1 if can_id in C1_IDS else R4_11
             board.config = {**board.config, **board_config(model, can_id)}
+            board.uuid = bytes.fromhex(PREFIX[can_id]) + bytes(range(1, 13))
         return diagnostics.diagnose(SERIAL, options, seams_for(rig, bus))
 
     records = run(*C1_IDS, *R4_IDS)
