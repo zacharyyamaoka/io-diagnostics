@@ -34,6 +34,7 @@ import sys
 import time
 import typing
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 SCHEMA = "diagnostics-record/0"
@@ -291,8 +292,14 @@ def read_component(component: Any, *, name: str = "part", hz: float = 100.0, wai
 # ---------------------------------------------------------------------------------------------------- records
 
 
+def _edge(parent: str, via: str | None) -> dict:
+    """The row's one parent edge: ``via`` (an owner deployment's row: what it is connected through) or ``part_of``."""
+
+    return {"via": via or None} if via is not None else {"part_of": parent or None}
+
+
 def records_for(entity: str, title: str, contract_key: str, got: dict, missing: dict, *, source: str, period_s: float,
-                address: str, hardware_id: str = "", parent: str = "") -> list[dict]:
+                address: str, hardware_id: str = "", parent: str = "", via: str | None = None, kind: str = "node") -> list[dict]:
     """The lines for one part: its entity, one status per standard port (the component's own diagnostics verdict, or why a
     port is silent), and its ``reading`` on the contract's page (state as ``value``, settings as ``sources.settings``)."""
 
@@ -300,8 +307,8 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
     common = {"schema": SCHEMA, "path": entity, "source": source, "stamp": stamp, "expected_period_s": period_s}
     # WHY no "via": in the record contract via is the tree's parent edge, and part_of already is one; how the part is reached
     # rides on the component status's "via" value (2026-12-11: "has both via and part_of" on every subscriber row)
-    lines: list[dict] = [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": "node",
-                          "part_of": parent or None, "hardware_id": hardware_id or f"like_keras:{source}/{entity}", "owner": source}]
+    lines: list[dict] = [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": kind, **_edge(parent, via),
+                          "hardware_id": hardware_id or f"like_keras:{source}/{entity}", "owner": source}]
     record = got.get("diagnostics")
     if record is not None:
         level = record.level if record.level in LEVELS else "unknown"
@@ -325,21 +332,161 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
     return lines
 
 
-def error_lines(entity: str, title: str, code: str, message: str, *, source: str, period_s: float, parent: str = "") -> list[dict]:
-    return [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": "node", "part_of": parent or None,
+def error_lines(entity: str, title: str, code: str, message: str, *, source: str, period_s: float, parent: str = "",
+                via: str | None = None, kind: str = "node") -> list[dict]:
+    return [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": kind, **_edge(parent, via),
              "owner": source, "hardware_id": f"like_keras:{source}/{entity}"},
             {"schema": SCHEMA, "record": "status", "path": entity, "name": f"{title}: component", "level": "error", "code": code,
              "message": message, "source": source, "stamp": time.time(), "expected_period_s": period_s}]
+
+
+# ---------------------------------------------------------------------------------------------------- the device's owner (PEP 0015)
+# WHY (Zach, 2026-12-11: "the usb tells us the driver. and then I guess the driver can tell us the layout for like it and any
+# children"; "it all needs to be via like keras"): the process that owns a plugged device runs the driver's like_keras system,
+# and that deployment's own description IS the tree under the device: one row per component, its page from its contract.
+# RobotDx holds no moteus code: a new driver's owner system gets rows and pages with nothing added here.
+# Decision: docs/peps/0015-the-owner-deployment-is-the-device-s-layout.md.
+
+SELF = "self"  # the component named self IS the device row (the adapter's own status and page); the rest are its children
+
+
+def device_key(device: Mapping) -> str:
+    """The device's address key, the owner socket's file name (PEP 0013's rule): ``usb:1209:2323:272813EF@1-3``."""
+
+    attrs = device.get("attrs") or {}
+    vid, pid, port = attrs.get("vid"), attrs.get("pid"), attrs.get("port")
+    if not (vid and pid and port):
+        return ""
+    serial = device.get("serial") or attrs.get("serial")
+    return f"usb:{vid}:{pid}" + (f":{serial}" if serial else "") + f"@{port}"
+
+
+def sockets_dir() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "like_keras"
+
+
+def answers(path: Path) -> bool:
+    import socket  # noqa: PLC0415
+
+    probe = socket.socket(socket.AF_UNIX)
+    probe.settimeout(0.5)
+    try:
+        probe.connect(str(path))
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
+def row_path(component: str, system: str) -> str:
+    """A component's dotted lk path -> its row under the device: ``fdcanusb.self`` -> ``""`` (the device row itself),
+    ``fdcanusb.can11`` -> ``can11``, a nested ``fdcanusb.hub.port2`` -> ``hub/port2``."""
+
+    steps = component[len(system) + 1:].split(".") if component.startswith(system + ".") else component.split(".")
+    if steps and steps[-1] == SELF:
+        steps = steps[:-1]
+    return "/".join(steps)
+
+
+def owner_rows(sheet: Mapping, contract_of_impl: Mapping[str, str]) -> list[dict]:
+    """Every component of the owner's deployment as a row: ``{path, via, contract, ports: {source: exposed name}}``, parents
+    first. ``contract_of_impl`` maps a component class name to its contract key (robot_drivers.COMPONENT_CLASS, inverted)."""
+
+    system, rows = sheet["system"], []
+    for component, info in sheet.get("components", {}).items():
+        path = row_path(component, system)
+        impl = str(info.get("impl", "")).rpartition(":")[2]
+        ports = {source: name for source, port in PORTS.items() for name, ref in sheet.get("exposed", {}).items()
+                 if ref == f"{component}.{port}"}
+        rows.append({"path": path, "via": path.rpartition("/")[0] or None, "contract": contract_of_impl.get(impl, ""),
+                     "ports": ports})
+    return sorted(rows, key=lambda row: (row["path"].count("/"), row["path"]))
+
+
+def label_of(state: Any, fallback: str) -> str:
+    """The part's own name as its reading reports it (ServoState.name, a bus status's header.frame_id), else the row's path."""
+
+    value = plain(state) if state is not None else {}
+    if isinstance(value, dict):
+        name = value.get("name")
+        if isinstance(name, list) and name and isinstance(name[0], str) and name[0]:
+            return name[0]
+        frame = field_of(value, "header.frame_id")
+        if isinstance(frame, str) and frame:
+            return frame
+    return fallback
+
+
+class NoOwner(RuntimeError):
+    """The device is claimed by its driver but no owner deployment answers on its socket: RobotDx starts none (it only attaches)."""
+
+
+def read_owner(table: dict, device: Mapping, *, wait_s: float) -> tuple[list[dict], str]:
+    """Attach to the device's owner, the like_keras deployment serving ``$XDG_RUNTIME_DIR/like_keras/<device key>.sock``, and read
+    its rows. Returns ``(rows, the attach address)``; each row gains ``got`` / ``missing`` per page source. Raises NoOwner.
+
+    WHY attach-only (Zach, 2026-12-11: "agreed that robot DX baseically should just attach"): starting the owner is udev + a
+    per-device systemd user unit (the plug-in chat's lane, PEP 0013's socket rule); a viewer that launched owners would race them."""
+
+    from robot_drivers.component import COMPONENT_CLASS  # noqa: PLC0415
+
+    contract_of_impl = {impl: key for key, impl in COMPONENT_CLASS.items()}
+    key = device_key(device)
+    socket_path = sockets_dir() / f"{key}.sock"
+    if not key or not answers(socket_path):
+        hint = f" (by hand: {table['owner_hint'].format(serial=device.get('serial') or '', key=key)})" if table.get("owner_hint") else ""
+        raise NoOwner(f"claimed by {table['plugin']}; no owner answers at {socket_path}{hint}")
+    address = f"unix:{socket_path}"
+    _, client = _client(address, f"robotdx pid {os.getpid()}", 2.0)
+    try:
+        sheet = client.sheet
+    finally:
+        client.close()
+    rows = owner_rows(sheet, contract_of_impl)
+    wanted = {f"{row['path']}|{source}": name for row in rows for source, name in row["ports"].items()}
+    got, missing = subscribe(address, wanted, who=f"robotdx pid {os.getpid()}", wait_s=wait_s) if wanted else ({}, {})
+    for row in rows:
+        row["got"] = {source: got[f"{row['path']}|{source}"] for source in row["ports"] if f"{row['path']}|{source}" in got}
+        row["missing"] = {source: missing[f"{row['path']}|{source}"] for source in row["ports"] if f"{row['path']}|{source}" in missing}
+        for source in PORTS:
+            if source not in row["ports"]:
+                row["missing"][source] = f"the owner exposes no {PORTS[source]} for {row['path'] or 'the device'}"
+    return rows, address
+
+
+def owner_lines(table: dict, device: Mapping, *, source: str, period_s: float, wait_s: float) -> list[dict]:
+    common = {"schema": SCHEMA, "record": "status", "path": "", "name": f"{source}: owner", "source": source, "stamp": time.time(),
+              "expected_period_s": period_s}
+    try:
+        rows, address = read_owner(table, device, wait_s=wait_s)
+    except NoOwner as error:
+        # WHY unknown, not error: a plugged adapter nobody owns yet is not broken; RobotDx simply has nothing to read
+        return [{**common, "level": "unknown", "code": "NoOwner", "message": str(error)}]
+    except Exception as error:  # noqa: BLE001  WHY: an owner that answers badly is the device's error status, never the run's crash
+        return [{**common, "level": "error", "code": "OwnerUnreadable", "message": f"{type(error).__name__}: {error}"}]
+    lines: list[dict] = [{**common, "level": "ok",
+                          "message": f"attached to the device's owner: {len(rows)} component{'s' * (len(rows) != 1)} at {address}",
+                          "values": [{"key": "via", "value": f"like_keras owner at {address}"}]}]
+    for row in rows:
+        title = label_of(row["got"].get("state"), row["path"] or source)
+        found = records_for(row["path"], title, row["contract"] or "", row["got"], row["missing"], source=source,
+                            period_s=period_s, address=address, via=row["via"] or "")
+        if not row["path"]:
+            # WHY no entity line for the device row: it is the OS's (name, hardware id); the owner adds its status and page only
+            found = [line for line in found if line["record"] != "entity"]
+        lines += found
+    return lines
 
 
 # ---------------------------------------------------------------------------------------------------- verbs
 
 
 def describe(table: dict) -> dict:
-    contract = contract_for(table["contract"])
-    page = page_json(contract)
+    keys = list(dict.fromkeys([table["contract"], *table.get("contracts", [])]))
+    pages = {key: page for key in keys if (page := page_json(contract_for(key)))}
     return {"schema": SCHEMA, "name": table["plugin"], "matches": table.get("matches", ["host"]), "actions": [],
-            "contract": contract.key, "pages": {contract.key: page} if page else {},
+            "contract": table["contract"], "pages": pages,
             "via": "like_keras component ports (current_state, current_config, diagnostics)"}
 
 
@@ -350,6 +497,9 @@ def diagnose(table: dict) -> list[dict]:
     for group, title in (table.get("groups") or {}).items():
         lines.append({"schema": SCHEMA, "record": "entity", "path": group, "name": title, "kind": "bus", "part_of": None,
                       "owner": source})  # no parent edge: the host hangs it on the device the plugin runs for
+    if table.get("owner"):
+        device = json.loads(os.environ.get("IO_DIAGNOSTICS_DEVICE") or "{}")
+        lines += owner_lines(table, device, source=source, period_s=period_s, wait_s=wait_s)
     for part in table.get("parts", []):
         entity = part["entity"]
         title = part.get("title") or part.get("name") or entity

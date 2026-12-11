@@ -92,7 +92,8 @@ def test_a_realsense_line_the_console_never_sends_is_refused(text, code):
 
 # ----- the declaration (pure) --------------------------------------------------------------------------------------------
 def test_a_camera_console_names_its_syntax_and_takes_the_device_row(tmp_path):
-    shipped = {name: load_plugin(ROOT / "plugins.d" / name)[0].console for name in ("obsbot_ptz_camera.toml", "intel_rgbd.toml", "moteus_servo.toml")}
+    shipped = {name: load_plugin(ROOT / "plugins.d" / name)[0].console for name in ("obsbot_ptz_camera.toml", "intel_rgbd.toml")}
+    shipped["moteus_servo.toml"] = load_plugin(ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml")[0].console  # the moteus console rides on the twin declaration (PEP 0015)
     obsbot, realsense, moteus = shipped["obsbot_ptz_camera.toml"], shipped["intel_rgbd.toml"], shipped["moteus_servo.toml"]
     assert (obsbot.syntax, obsbot.panel, obsbot.verbs, obsbot.serial_flag) == ("obsbot_agent", "gimbal", "obsbot", "--serial")
     assert (realsense.syntax, realsense.panel, realsense.verbs) == ("rs_probe", "probe", "realsense")

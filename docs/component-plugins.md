@@ -50,6 +50,24 @@ args = { can_id = 11, backend = "firmware_twin" }
    `NoPortValue` naming it. A part whose type has no robot_components component is an error `NoComponent`: RobotDx opens no other
    way to it.
 
+## A device whose driver knows what is under it: `owner` (PEP 0015)
+
+A plugged adapter (an fdcanusb) is declared by its USB ids and its driver's **owner** builder, with no parts:
+
+```toml
+matches = ["usb:0483:5740", "usb:1209:2323"]
+[component]
+contract = "servo"
+contracts = ["can_bus"]                            # every contract whose page a row may need
+owner = "driver_moteus_owner:adapter_deployment"   # what the per-device owner runs; RobotDx never calls it
+```
+
+The subscriber only attaches to the device's owner socket (`$XDG_RUNTIME_DIR/like_keras/<device key>.sock`); with none, the
+adapter reads "claimed, no owner". It draws the deployment's own description: `self` is the adapter itself (its page from its
+contract), every other component a child row (`can11`, connected via the adapter), each label the part's own name. The Activity log
+says `DriverMatched` when the device first gets its driver. Proof: `tests/test_component_plugin.py` with
+`tests/fixtures/plugins-component/fake_owner.py`.
+
 ## The rule the host enforces
 
 `io_diagnostics/plugins.py` keeps `COMPONENT_DRIVERS` (today `driver_moteus`). A `kind = "driver"` declaration whose command
@@ -58,7 +76,7 @@ listed (the cameras, the computer, the lamps) keeps its subprocess until its com
 
 ## Proof
 
-- `tests/test_component_plugin.py`: the shipped `plugins.d/moteus_servo.toml` through a real `Host` on driver_moteus' firmware
+- `tests/test_component_plugin.py`: the twin declaration `tests/fixtures/plugins-component/moteus_twin.toml` through a real `Host` on driver_moteus' firmware
   twin: the board row's status is the component's diagnostics, its node answers with the SERVO page and every State and Settings
   field fills; the retired subprocess is refused.
 - robot_drivers `DriverRulers.test_d4_robotdx` runs this subscriber (`ROBOTDX_ROOT`, default `/home/bam/io-diagnostics`).

@@ -72,7 +72,7 @@ KINDS = ("driver", "check")
 # diagnostics) and nothing else; it is then an ordinary "driver" spec to the runner (same verbs, same JSON lines), with
 # ``via = "like_keras"``. docs/component-plugins.md, docs/peps/0012.
 DECLARED_KINDS = (*KINDS, "component")
-COMPONENT_KEYS = {"contract", "parts", "groups", "wait_s"}
+COMPONENT_KEYS = {"contract", "contracts", "parts", "groups", "wait_s", "owner", "owner_hint"}
 PART_KEYS = {"entity", "title", "name", "driver", "args", "args_list", "attach", "ports", "hz", "hardware_id"}
 SUBSCRIBER = ROOT / "plugins" / "component_subscriber.py"
 # The drivers that have a like_keras component (robot_drivers.component puts them in robot_components' component of their
@@ -485,9 +485,13 @@ def _component_json(path: Path, data: dict, name: str, period_s: float, matches:
         raise PluginConfigError(f"{path.name}: kind = \"component\" needs a [component] table of {sorted(COMPONENT_KEYS)}")
     if not isinstance(table.get("contract"), str) or not table["contract"]:
         raise PluginConfigError(f"{path.name}: component.contract names the parts' robot_drivers contract (\"servo\")")
-    parts = table.get("parts")
-    if not isinstance(parts, list) or not parts:
-        raise PluginConfigError(f"{path.name}: a component declaration lists its parts as [[component.parts]]")
+    parts = table.get("parts", [])
+    owner = table.get("owner")
+    if owner is not None and (not isinstance(owner, str) or ":" not in owner):
+        raise PluginConfigError(f"{path.name}: component.owner names the driver's owner deployment builder as \"module:Callable\"")
+    if not isinstance(parts, list) or (not parts and not owner):
+        raise PluginConfigError(f"{path.name}: a component declaration lists its parts as [[component.parts]], or names its "
+                                "owner = \"module:Callable\" (the driver's like_keras owner: its components are the parts, PEP 0015)")
     for part in parts:
         if not isinstance(part, dict) or set(part) - PART_KEYS or not isinstance(part.get("entity"), str) or not part["entity"]:
             raise PluginConfigError(f"{path.name}: each [[component.parts]] has an entity path and only {sorted(PART_KEYS)}, got {part!r}")

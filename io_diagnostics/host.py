@@ -1110,6 +1110,7 @@ class Host:
         if self.roster.note or self.roster.write_note:
             sources = [*sources, {"name": "last-known tree", "state": "skipped",
                                   "note": " · ".join(text for text in (self.roster.note, self.roster.write_note) if text)}]
+        matched: list = []
         with self.lock:
             wanted = {}
             self._composites = composites
@@ -1119,6 +1120,8 @@ class Host:
                 if job is None:
                     job = Job(spec, device, layer.device_paths[str(device.get("id"))])
                     self.roster.restore(job, layer.entities[job.device_path].hardware_id)
+                    if job.device_path != tree.HOST_PATH and spec.kind == "driver":
+                        matched.append(job)
                 job.device, job.device_path = device, layer.device_paths[str(device.get("id"))]
                 devnum = (device.get("attrs") or {}).get("devnum")
                 if job.connection is not None and devnum is not None and devnum != job.connection:
@@ -1129,6 +1132,8 @@ class Host:
             self.jobs = wanted
             self.layer, self.sources, self.usb = layer, sources, usb
             self.os_records = tree.os_statuses(layer, usb.history, now, {key[1] for key in wanted}) + absent
+        for job in matched:
+            self._driver_matched(job)
         for key in gone:  # its device left: what it last said has no data from now on
             self.history.end(("job", *key), now)
         self.history.sync("os", self.os_records, now)
@@ -1720,6 +1725,24 @@ class Host:
         for watch in current:
             if not watch.stopped:
                 self._watch_step(watch)
+
+    def _driver_matched(self, job) -> None:
+        """The plug-in story's middle line: a device the OS saw was found in the driver registry and given its driver.
+
+        WHY (Zach, 2026-12-11): "it sees the USb plug in. then it can almost say like found it in the registery and assigned
+        this driver to it". Once per (driver, device) while the device stays: a new Job is exactly that moment."""
+
+        match = next((item.text() for item in job.spec.matches if item.accepts(job.device)), "")
+        name = self.layer.entities[job.device_path].name if job.device_path in self.layer.entities else str(job.device.get("id"))
+        with self.lock:
+            self._plugin_event_seq += 1
+            self.plugin_events.append(Event(
+                "DriverMatched", self.clock.now(), "info", f"{name}: found in the driver registry ({match}) → driver {job.spec.name}",
+                path=job.device_path, hardware_id=self.layer.entities[job.device_path].hardware_id
+                if job.device_path in self.layer.entities else "",
+                args={"driver": job.spec.name, "match": match}, seq=self._plugin_event_seq, source="io_diagnostics.registry"))
+            del self.plugin_events[:-MAX_PLUGIN_EVENTS]
+        self.notify("plugin")
 
     def _plugin_event(self, spec, code: str, message: str, **args) -> None:
         with self.lock:

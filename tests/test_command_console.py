@@ -91,7 +91,7 @@ def test_a_console_is_declared_beside_the_plugin_and_names_its_backend(tmp_path)
     with pytest.raises(PluginConfigError, match="no default"):  # WHY: driving real hardware must be a word in the file
         load_plugin(tmp_path / "m.toml")
     fixture, _ = load_plugin(ROOT / "tests" / "fixtures" / "plugins-command" / "moteus_replay.toml")
-    shipped, _ = load_plugin(ROOT / "plugins.d" / "moteus_servo.toml")
+    shipped, _ = load_plugin(ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml")  # the moteus console rides on the twin declaration (PEP 0015)
     assert fixture.console.backend == "firmware_twin" and shipped.console.backend == "firmware_twin"
     assert (shipped.console.panel, shipped.console.verbs) == ("servo", "moteus") == (fixture.console.panel, fixture.console.verbs)
 
@@ -316,7 +316,7 @@ def test_a_console_may_still_declare_a_board_image_per_board_type(tmp_path):
     with pytest.raises(PluginConfigError, match="console.images"):
         load_plugin(tmp_path / "m.toml")
     # the shipped plugin and the five-bar fixture declare none: the driver's own dump of the board type is used
-    for toml in (ROOT / "plugins.d" / "moteus_servo.toml", ROOT / "tests" / "fixtures" / "plugins-fivebar" / "moteus_replay.toml"):
+    for toml in (ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml", ROOT / "tests" / "fixtures" / "plugins-fivebar" / "moteus_replay.toml"):
         shipped, _ = load_plugin(toml)
         assert shipped.console.images == () and shipped.console.image_for("mjbots-moteus-c1") == "", toml
     assert not (ROOT / "io_diagnostics" / "consoles" / "images").exists()  # the copy is gone; one dump, in the driver

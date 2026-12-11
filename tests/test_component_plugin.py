@@ -30,7 +30,7 @@ from test_host_support import ROOT, FakeOs, SetClock, standard_skeleton
 from io_diagnostics.host import Host
 from io_diagnostics.plugins import COMPONENT_DRIVERS, PluginConfigError, SUBSCRIBER, load_plugin
 
-SHIPPED = ROOT / "plugins.d" / "moteus_servo.toml"
+SHIPPED = ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml"  # PEP 0012's twin declaration; the shipped one reads real adapters through their owner (PEP 0015)
 PART = '[[component.parts]]\nentity = "can/11"\ndriver = "driver_moteus.part:MoteusServoPart"\nargs_list = ["hinge"]\n'
 
 
@@ -165,3 +165,135 @@ def test_every_entity_the_subscriber_writes_has_one_parent_edge():
     for line in entities:
         assert validate(from_dict(line)) == [], line
     assert [line.get("part_of") for line in entities] == [None, "can", "can"]
+
+
+# ---------------------------------------------------------------------------------------------------- the owner (PEP 0015)
+FAKE_OWNER_DIR = ROOT / "tests" / "fixtures" / "plugins-component"
+
+
+def owner_declaration(directory: Path) -> Path:
+    """The shipped real-adapter declaration with its owner swapped for the stand-in (fake_owner.py: an ideal bus and two
+    ideal servos), so the whole plug-in story runs on a fake machine with nothing opened."""
+
+    text = (ROOT / "plugins.d" / "moteus_servo.toml").read_text()
+    text = text.replace('owner = "driver_moteus_owner:adapter_deployment"', 'owner = "fake_owner:adapter_deployment"')
+    text = text.replace('env = { PYTHONPATH = "/home/bam/driver_moteus/src" }', f'env = {{ PYTHONPATH = "{FAKE_OWNER_DIR}" }}')
+    path = directory / "moteus_servo.toml"
+    path.write_text(text)
+    return path
+
+
+KEY = "usb:1209:2323:272813EF@1-3"
+
+
+@pytest.fixture(scope="module")
+def plugged(tmp_path_factory):
+    """Zach, 2026-12-11: "when I plug in a canfd ... it sees the USb plug in. then it can almost say like found it in the registery
+    and assigned this driver to it ... then I would expect it to come up in the tree ... and when I click on it then it gets its own
+    page". The owner is started HERE, as its systemd unit will be: RobotDx only attaches ("robot DX baseically should just attach")."""
+
+    if why := component_env_missing():
+        pytest.skip(f"the component's env: {why}")
+    import os
+    import subprocess
+
+    from test_host_support import usb_device
+
+    runtime = tmp_path_factory.mktemp("run")
+    (runtime / "like_keras").mkdir()
+    env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "PYTHONPATH": str(FAKE_OWNER_DIR)}
+    env.pop("VIRTUAL_ENV", None)
+    owner = subprocess.Popen(["uv", "run", "--quiet", "--project", "/home/bam/robot_components", "python", "-u",
+                              str(FAKE_OWNER_DIR / "fake_owner.py"), "272813EF", KEY],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env, cwd="/home/bam/robot_components")
+    try:
+        assert owner.stdout.readline().strip() == "ready", "the stand-in owner did not start"
+        directory = tmp_path_factory.mktemp("plugins.d")
+        owner_declaration(directory)
+        adapter = usb_device("1-3", "1209", "2323", "272813EF", label="fdcanusb")
+        saved = os.environ.get("XDG_RUNTIME_DIR")
+        os.environ["XDG_RUNTIME_DIR"] = str(runtime)  # the subscriber the host runs looks for the owner socket here
+        try:
+            running = Host(plugins_dir=directory, clock=SetClock(1000.0), os_source=FakeOs(standard_skeleton(adapter)))
+            running.run_all_once()
+        finally:
+            if saved is None:
+                os.environ.pop("XDG_RUNTIME_DIR", None)
+            else:
+                os.environ["XDG_RUNTIME_DIR"] = saved
+        yield running
+    finally:
+        owner.stdin.close()
+        owner.wait(timeout=30)
+
+
+def adapter_path(host) -> str:
+    return next(path for path, entity in host.view().merged.entities.items() if entity.hardware_id == "usb:1209:2323:272813EF")
+
+
+def test_the_shipped_declaration_matches_every_fdcanusb_and_names_the_drivers_owner():
+    spec, notes = load_plugin(ROOT / "plugins.d" / "moteus_servo.toml")
+    assert notes == [] and spec.enabled and spec.via == "like_keras"
+    table = json.loads(spec.command[spec.command.index(str(SUBSCRIBER)) + 2])
+    assert table["owner"] == "driver_moteus_owner:adapter_deployment" and table.get("parts", []) == []
+    assert spec.accepts({"bus": "usb", "attrs": {"vid": "1209", "pid": "2323", "port": "1-3"}})
+    assert spec.accepts({"bus": "usb", "attrs": {"vid": "0483", "pid": "5740", "port": "1-7"}})
+    assert not any(match.kind == "host" for match in spec.matches), "the adapter, never the computer, is the device"
+
+
+def test_plugging_in_says_which_driver_the_registry_gave_it(plugged):
+    path = adapter_path(plugged)
+    matched = [event for event in plugged.plugin_events if event.code == "DriverMatched" and event.path == path]
+    assert len(matched) == 1, plugged.plugin_events
+    assert "driver moteus_servo" in matched[0].message and "usb:1209:2323" in matched[0].message
+
+
+def test_each_board_hangs_directly_under_the_adapter(plugged):
+    """Zach, 2026-12-11: "the bus doesn't really exist as a device. the only devices are the canfdadpater and the FOC things"."""
+
+    merged, path = plugged.view().merged, adapter_path(plugged)
+    boards = sorted(child for child in merged.children[path] if child.startswith(f"{path}/can"))
+    assert boards == [f"{path}/can11", f"{path}/can12"], merged.children[path]
+    for board in boards:
+        assert merged.parent[board] == path and merged.edge[board] == "via"
+    assert [merged.entities[board].name for board in boards] == ["CAN 11", "CAN 12"]
+    assert not [p for p, entity in merged.entities.items() if p.startswith(path + "/") and entity.kind == "bus"], \
+        "a bus is not a device: no row of its own"
+    assert merged.entities[path].name != "CAN-FD bus" and merged.entities[path].hardware_id == "usb:1209:2323:272813EF"
+
+
+def test_each_row_opens_its_own_page_filled_from_the_owners_ports(plugged):
+    path = adapter_path(plugged)
+    board = plugged.node(f"{path}/can11")
+    assert board["contract_page"]["id"] == "servo" and board["contract_page"]["problem"] == ""
+    assert board["contract_page"]["value"]["name"] == ["CAN 11"]
+    adapter = plugged.node(path)
+    assert adapter["contract_page"]["id"] == "can_bus" and adapter["contract_page"]["value"]["state"] == "active"
+    for node in (board, adapter):
+        assert not [check for check in node["checks"] if check["level"] == "error"], node["checks"]
+    owner = {check["name"]: check for check in adapter["checks"]}["moteus_servo: owner"]
+    assert owner["level"] == "ok" and "3 components" in owner["message"], owner
+
+
+def test_without_an_owner_the_adapter_says_claimed_and_robotdx_starts_nothing(tmp_path, monkeypatch):
+    if why := component_env_missing():
+        pytest.skip(f"the component's env: {why}")
+    from test_host_support import usb_device
+
+    (tmp_path / "run" / "like_keras").mkdir(parents=True)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    directory = tmp_path / "plugins.d"
+    directory.mkdir()
+    owner_declaration(directory)
+    adapter = usb_device("1-3", "1209", "2323", "272813EF", label="fdcanusb")
+    host = Host(plugins_dir=directory, clock=SetClock(1000.0), os_source=FakeOs(standard_skeleton(adapter)))
+    host.run_all_once()
+    path = adapter_path(host)
+    owner = {check["name"]: check for check in host.node(path)["checks"]}["moteus_servo: owner"]
+    assert owner["level"] == "unknown" and owner["code"] == "NoOwner" and "claimed by moteus_servo" in owner["message"], owner
+    assert list((tmp_path / "run" / "like_keras").iterdir()) == [], "RobotDx started an owner"
+    assert not [child for child in host.view().merged.children[path] if "/can" in child]
+
+
+def test_no_contract_problems_anywhere(plugged):
+    assert "contract problem" not in json.dumps(plugged.node("host")["node"]["own"])

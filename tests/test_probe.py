@@ -141,7 +141,9 @@ def test_plug_probes_once_and_the_drivers_own_events_reach_the_log_as_they_are(r
     took = time.time() - plugged
     print(f"\nMEASURED host start (plug) -> Found/Probed in the Activity log: {took:.2f} s")
     assert rig_.verbs() == ["probe"], "the connection's first run is its probe, in place of a diagnose"
-    assert [(e["code"], e["message"]) for e in rig_.events()] == [("Found", FOUND_12), ("Probed", PROBED)]
+    assert [(e["code"], e["message"]) for e in rig_.events() if e["code"] != "DriverMatched"] == [("Found", FOUND_12), ("Probed", PROBED)]
+    # PEP 0015: the plug-in story's middle line comes first, once: the registry gave the adapter its driver
+    assert [e["message"] for e in rig_.events("DriverMatched")] == ["fdcanusb 0607623A: found in the driver registry (usb:5678:0001) → driver rack"]
     found = rig_.events("Found")[0]
     assert found["source"] == "rack" and found["path"].endswith("/can/12") and found["name"] == "CAN 12"
     assert rig_.events("Probed")[0]["severity"] == "warn"
@@ -209,7 +211,7 @@ def test_plugged_while_tview_holds_it_then_probed_again_within_two_seconds_of_it
         assert check.level == "unknown" and check.code == "PortBusy", "nothing was checked: unknown, with the holder's code"
         assert check.message == f"python3 has the port (pid {holder.pid}) \u00b7 RobotDx probes again when it closes", \
             "the driver's own ProbeBlocked sentence is the row's message"
-        assert [event["code"] for event in rig_.events()] == ["ProbeBlocked"]
+        assert [event["code"] for event in rig_.events()] == ["DriverMatched", "ProbeBlocked"]  # PEP 0015: the driver first
         assert not rig_.job().probed
         runs = len(rig_.runs())
         time.sleep(2.2)  # watcher polls pass; the holder lives; nothing runs, least of all on the 30 s period
@@ -226,7 +228,7 @@ def test_plugged_while_tview_holds_it_then_probed_again_within_two_seconds_of_it
         print(f"\nMEASURED holder exit -> probe started again: {again:.2f} s; -> Found/Probed in the Activity log: {listed:.2f} s")
         assert 0 <= again <= 2.5 and listed < 3.5
         assert rig_.verbs() == ["probe", "probe"], "both runs are probes; no diagnose ran in between"
-        assert [event["code"] for event in rig_.events()] == ["ProbeBlocked", "Found", "Probed"]
+        assert [event["code"] for event in rig_.events()] == ["DriverMatched", "ProbeBlocked", "Found", "Probed"]
         assert rig_.job().probed and rig_.job().blocked is None
         assert re.match(r"probed \d\d:\d\d:\d\d", rig_.run_check().message) and rig_.run_check().level == "ok"
     finally:
