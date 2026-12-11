@@ -283,3 +283,30 @@ def test_a_remembered_device_row_naming_another_device_is_not_restored(tmp_path)
     job = SimpleNamespace(spec=SimpleNamespace(name="moteus_servo"), cache=JobCache())
     roster_module.Roster(ledger).restore(job, "usb:0483:5740:0607623A")
     assert job.cache.entities == {}  # a different key: nothing
+
+
+def test_an_owner_layout_plugin_brings_back_only_its_device_row_never_an_older_layouts_children(tmp_path):
+    """2026-12-11, live on fdcanusb 272813EF: beside the owner's can1..can15 the retired moteus driver's remembered "CAN bus" and
+    can/1..can/15 came back from the ledger, last heard 3 h ago. An owner's description is the whole layout every run (PEP 0016)."""
+
+    from types import SimpleNamespace
+
+    from contract.record import Entity, to_dict
+
+    from io_diagnostics.runner import JobCache
+
+    ledger = ledger_in(tmp_path)
+    ledger.parent.mkdir(parents=True)
+    rows = {"": Entity("", "fdcanusb 272813EF", "device"), "can": Entity("can", "CAN bus", "bus"),
+            "can/11": Entity("can/11", "CAN 11", "node", via="can")}
+    ledger.write_text(json.dumps({"devices": {"moteus_servo|usb:1209:2323:272813EF": {
+        "plugin": "moteus_servo", "device": "usb:1209:2323:272813EF", "order": list(rows),
+        "entities": {rel: {"entity": to_dict(entity), "last_heard": 1.0} for rel, entity in rows.items()}}}}))
+
+    owner = SimpleNamespace(spec=SimpleNamespace(name="moteus_servo", owner_layout=True), cache=JobCache())
+    roster_module.Roster(ledger).restore(owner, "usb:1209:2323:272813EF")
+    assert list(owner.cache.entities) == [""], "only the device row's remembered name comes back"
+
+    plain = SimpleNamespace(spec=SimpleNamespace(name="moteus_servo"), cache=JobCache())
+    roster_module.Roster(ledger).restore(plain, "usb:1209:2323:272813EF")
+    assert list(plain.cache.entities) == ["", "can", "can/11"], "a plugin without an owner keeps its hollow rows (2026-10-24)"

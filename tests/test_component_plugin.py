@@ -310,3 +310,9 @@ def test_without_an_owner_the_adapter_says_claimed_and_robotdx_starts_nothing(tm
 
 def test_no_contract_problems_anywhere(plugged):
     assert "contract problem" not in json.dumps(plugged.node("host")["node"]["own"])
+
+
+def test_the_shipped_owner_declaration_says_its_layout_is_complete():
+    spec, _ = load_plugin(ROOT / "plugins.d" / "moteus_servo.toml")
+    twin, _ = load_plugin(SHIPPED)
+    assert spec.owner_layout and not twin.owner_layout

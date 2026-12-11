@@ -319,6 +319,9 @@ class PluginSpec:
     cwd: Path
     file: Path
     timeout_s: float = DEFAULT_TIMEOUT_S
+    # PEP 0016: the plugin reads a device's like_keras owner, whose own description is the device's COMPLETE layout every run,
+    # so rows remembered from before (another layout, a retired driver) are never brought back (roster.restore)
+    owner_layout: bool = False
     period_s: float = DEFAULT_PERIOD_S
     act_timeout_s: float = DEFAULT_ACT_TIMEOUT_S  # act only (firmware updates, calibration); diagnose uses timeout_s
     matches: tuple[Match, ...] = ()
@@ -496,6 +499,7 @@ def load_plugin(path: Path) -> tuple[PluginSpec, list[str]]:
         json_rules.append(JsonPause(glob_text, tuple(rule["match"].items()), rule.get("reason", "")))
     console = _console(path, data.get("console"), here, cwd)
     spec = PluginSpec(name=name, command=tuple(argv), cwd=cwd, file=path.resolve(), matches=matches,
+                      owner_layout=data.get("kind") == "component" and bool((data.get("component") or {}).get("owner")),
                       enabled=data.get("enabled", True), replay=data.get("replay", False),
                       env={key: _expand(value, here) for key, value in env.items()},
                       description=str(data.get("description", "")),

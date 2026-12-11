@@ -105,11 +105,14 @@ class Roster:
         if not entry:
             return 0
         skip = self.forgotten.get(key, {})
+        # WHY (2026-12-11): an owner's description is the whole layout, every run; a remembered child is a ghost of an older
+        # layout (the retired moteus driver's "CAN bus" + can/N rows came back under the fdcanusb beside the owner's can11...)
+        complete = bool(getattr(job.spec, "owner_layout", False))
         count = 0
         pending = self.restored.setdefault(key, {})
         for rel in entry.get("order") or list(entry.get("entities") or {}):
             item = (entry.get("entities") or {}).get(rel)
-            if not item or rel in job.cache.entities:
+            if not item or rel in job.cache.entities or (complete and rel):
                 continue
             try:
                 entity = from_dict(item["entity"])
