@@ -34,6 +34,7 @@
   // ======================================================================================================= the OBSBOT =========
   const PICTURE = [1920, 1080];
   const VIEWS_KEY = 'io-diagnostics.command.views.'; // + entity path: a saved view is just its goto line (proposal C)
+  // WHY data-g-* / data-p-* names throughout: app.js reads a clicked [data-go] or [data-view] as page navigation
   const gimbal = {
     stopLine: 'stop',
     lostNote: 'The camera was told nothing more.',
@@ -110,7 +111,7 @@
     views(m) { return read(VIEWS_KEY + m.path, [{ name: 'Home', pan: 0, tilt: 0, zoom: 0 }]); },
     renderViews(m) {
       const views = gimbal.views(m);
-      m.viewsEl.innerHTML = views.map((v, i) => `<li><button class="cmd-btn" data-go="${i}">${esc(v.name)}</button><code>goto --pan ${v.pan} --tilt ${v.tilt} --zoom ${v.zoom}</code><button class="cmd-x" data-x="${i}" aria-label="forget ${esc(v.name)}" title="forget this view">×</button></li>`).join('')
+      m.viewsEl.innerHTML = views.map((v, i) => `<li><button class="cmd-btn" data-g-go="${i}">${esc(v.name)}</button><code>goto --pan ${v.pan} --tilt ${v.tilt} --zoom ${v.zoom}</code><button class="cmd-x" data-g-x="${i}" aria-label="forget ${esc(v.name)}" title="forget this view">×</button></li>`).join('')
         || '<li class="empty">none yet</li>';
     },
     wire(m) {
@@ -149,8 +150,8 @@
           t.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === t)));
           return;
         }
-        if (t.dataset.go !== undefined) { const v = gimbal.views(m)[Number(t.dataset.go)]; if (v) gimbal.send(m, `goto --pan ${v.pan} --tilt ${v.tilt} --zoom ${v.zoom}`, `saved view ${v.name}`); return; }
-        if (t.dataset.x !== undefined) { const views = gimbal.views(m); views.splice(Number(t.dataset.x), 1); write(VIEWS_KEY + m.path, views); gimbal.renderViews(m); return; }
+        if (t.dataset.gGo !== undefined) { const v = gimbal.views(m)[Number(t.dataset.gGo)]; if (v) gimbal.send(m, `goto --pan ${v.pan} --tilt ${v.tilt} --zoom ${v.zoom}`, `saved view ${v.name}`); return; }
+        if (t.dataset.gX !== undefined) { const views = gimbal.views(m); views.splice(Number(t.dataset.gX), 1); write(VIEWS_KEY + m.path, views); gimbal.renderViews(m); return; }
         if (t.matches('[data-g-save]')) {
           const s = m.latest; if (!s) return;
           const input = q('[data-g-vname]'), views = gimbal.views(m);
@@ -192,7 +193,11 @@
       const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
       const X = (t) => 40 + (t - t0) / PLOT_S * (w - 48), Y = (v) => 6 + (hi - v) / (hi - lo) * (h - 18);
       x.strokeStyle = col('--io-border', '#ccc'); x.lineWidth = 1; x.font = '10.5px system-ui'; x.fillStyle = col('--io-muted', '#888');
-      for (const v of [lo + pad, 0, hi - pad]) { x.beginPath(); x.moveTo(40, Y(v)); x.lineTo(w - 8, Y(v)); x.stroke(); x.fillText(`${v.toFixed(0)}°`, 4, Y(v) + 3); }
+      const labelled = [];
+      for (const v of [0, lo + pad, hi - pad]) {
+        if (labelled.some((y) => Math.abs(y - Y(v)) < 12)) continue; // WHY: two labels closer than a line of text read as one ("0° -10°")
+        labelled.push(Y(v)); x.beginPath(); x.moveTo(40, Y(v)); x.lineTo(w - 8, Y(v)); x.stroke(); x.fillText(`${v.toFixed(0)}°`, 4, Y(v) + 3);
+      }
       const line = (key, color, dash) => {
         x.strokeStyle = color; x.lineWidth = dash ? 1.5 : 2; x.setLineDash(dash ? [5, 4] : []); x.beginPath(); let on = false;
         for (const s of S) { if (s.t < t0 || !Number.isFinite(s[key])) { on = false; continue; } if (on) x.lineTo(X(s.t), Y(s[key])); else { x.moveTo(X(s.t), Y(s[key])); on = true; } }
