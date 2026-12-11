@@ -42,6 +42,8 @@ command = [
   "pendulum_can11",
   "--hardware-folder",
   "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2",
+  "--hardware-folder",
+  "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@95744841c/one_dof_test_rack",
 ]
 diagnose_args = ["--passive"]
 cwd = "/home/bam/driver_moteus"
