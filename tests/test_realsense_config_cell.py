@@ -103,14 +103,10 @@ class Cell:
         self.host = Host(plugins_dir=self.world / "plugins.d", clock=Clock(), os_source=MachineOs(fake_cell.MACHINE),
                          frames_dir=tmp / "frames")
         self.overhead, self.side = None, None
-        # WHY up to three polls: driver_realsense d4d98f4's diagnose takes the rack bus lock EXCLUSIVE (rack_bus_lock), so the two
-        # cameras' diagnoses, run at once, sometimes refuse each other ("the rack bus lock is held"). The next poll recovers, as
-        # on the rig; the gap itself is pinned by test_two_cameras_diagnosed_at_once_both_read_the_sdk (xfail, a driver fix).
-        for _ in range(3):
-            self.host.run_all_once()
-            self.overhead, self.side = self.host.layer.device_paths["usb:6-1"], self.host.layer.device_paths["usb:6-2"]
-            if all(self.host.node(path)["config"] for path in (self.overhead, self.side)):
-                break
+        # WHY one poll (driver_realsense f98e3f5): diagnose takes the rack bus lock SHARED, so the two cameras' diagnoses, run at
+        # once, no longer refuse each other; one poll must fill both rows.
+        self.host.run_all_once()
+        self.overhead, self.side = self.host.layer.device_paths["usb:6-1"], self.host.layer.device_paths["usb:6-2"]
         self.editor, self.commands = self.host.config_editor, self.host.commands
 
     def config(self, path: str) -> dict:
@@ -248,11 +244,11 @@ def test_a_streaming_camera_refuses_a_write_until_its_stream_stops(cell):
     refused = cell.editor.set(cell.overhead, token, "color.gain", 30)
     assert refused["state"] == "rejected" and "a RealSense is held (6-1: pid" in refused["message"], refused
     assert cell.held()[OVERHEAD]["color.gain"] == 64.0
-    # the driver's camera_free is "no other process holds A RealSense" (diagnostics.passive_preconditions scans every camera): the
-    # side camera is refused too, naming the overhead's holder. Pinned as it is today; per-camera is a driver question (lane report)
+    # WHY the side camera stays configurable (driver_realsense f98e3f5, the Milestone 1 dispatcher's call): camera_free is per
+    # camera, and the cell streams the overhead constantly, so the side's settings must still take while it does.
     side = cell.editor.set(cell.side, cell.edit(cell.side), "color.gain", 50)
-    assert side["state"] == "rejected" and "6-1: pid" in side["message"], side["message"]
-    assert cell.held()[SIDE]["color.gain"] == 64.0
+    assert side["state"] == "accepted", side
+    assert cell.held()[SIDE]["color.gain"] == 50.0 and cell.held()[OVERHEAD]["color.gain"] == 64.0
     beating.set()
     beat.join()
     assert cell.commands.stop(cell.overhead, command)["ok"]
@@ -264,13 +260,11 @@ def test_a_streaming_camera_refuses_a_write_until_its_stream_stops(cell):
 
 
 @needs_realsense
-@pytest.mark.xfail(strict=True, reason="driver gap: driver_realsense/src/driver_realsense/diagnostics.py rack_bus_lock takes "
-                   "LOCK_EX | LOCK_NB, while plugins.d/intel_rgbd.toml (2026-10-29) relies on diagnose taking it SHARED")
 def test_a_diagnose_reads_the_sdk_while_the_other_camera_s_diagnose_holds_the_lock_shared(tmp_path):
     """The pilot cell polls both D435s on the same 60 s period. While one camera's diagnose holds the rack bus lock SHARED (the rule
     plugins.d/intel_rgbd.toml states, 2026-10-29: "two cameras ... never fail each other with BusLockHeld"), the other's must still
-    ask the SDK. Fails today: the driver locks EXCLUSIVE, so a pair polled together intermittently reads "the rack bus lock is held
-    by another process (an experiment runs)" (seen in this file's cell, 1 run in ~3, before Cell retried its first poll)."""
+    ask the SDK. Failed on driver_realsense d4d98f4 (diagnose locked EXCLUSIVE: a pair polled together read "the rack bus lock is
+    held" about 1 run in 3); passes since f98e3f5 (diagnose SHARED, act EXCLUSIVE)."""
 
     import fcntl
     import subprocess
