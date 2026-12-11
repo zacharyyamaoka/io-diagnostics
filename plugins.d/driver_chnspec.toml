@@ -1,0 +1,33 @@
+# RobotDx declaration for driver_chnspec, the hyper box's hyperspectral camera (FS-19S (CameraLink, Xtium-CL MX4)), ON ITS FIRMWARE TWIN.
+# A copy of /home/bam/driver_chnspec/robotdx/driver_chnspec.toml (the driver's own declaration, 069b990) with three lines changed,
+# each marked TWIN below: enabled, matches and diagnose_args. Boundary: plugins.d/README.md. The host appends one verb to `command`:
+#   describe | diagnose --device <host id> --backend firmware_twin
+# and reads diagnostics-record/0 JSON lines from stdout. Run by hand (opens nothing: the twin is the camera's firmware in Python):
+#   uv run --project /home/bam/driver_chnspec python -m driver_chnspec.diagnostics diagnose --backend firmware_twin
+#
+# WHY a twin under THIS Computer (lane three-parts, 2026-12-10, hardware off): the camera hangs off the Windows hyper box
+# (DESKTOP-E5OEN5S, 192.168.1.66), which runs no RobotDx host, so the driver's own match (host:DESKTOP-E5OEN5S) never matches
+# here and the row would never show. Seeing the REAL camera from Linux is one step later, the remote route
+# (docs/remote-parts.md): the same command behind `ssh win-b`, so the box runs the driver and this host only reads its lines.
+# Until then this row is the twin: its "open" check says "open (firmware twin)".
+
+name = "driver_chnspec"
+description = "TWIN: CHNSpec hyperspectral camera on its firmware twin (the real one is on the hyper box, no remote route yet)"
+
+# TWIN: the driver ships enabled = false. On: the twin opens no device, no port, no network.
+enabled = true
+
+# WHY uv run in the driver's own project: the vendor SDK lives in the driver's environment, never in io-diagnostics'.
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_chnspec", "python", "-m", "driver_chnspec.diagnostics"]
+cwd = "/home/bam/driver_chnspec"
+
+# TWIN: the firmware twin, never the real backend (the driver's hand-run default is real).
+diagnose_args = ["--backend", "firmware_twin"]
+
+timeout_s = 30
+act_timeout_s = 120
+# Must equal driver_chnspec.diagnostics.DIAGNOSE_PERIOD_S: every status promises it as expected_period_s.
+period_s = 60
+
+# TWIN: THIS host's row. The driver's describe claims host:DESKTOP-E5OEN5S (the hyper box); a match here overrides it.
+matches = ["host"]

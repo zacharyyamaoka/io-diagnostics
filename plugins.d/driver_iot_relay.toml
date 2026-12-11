@@ -1,0 +1,36 @@
+# RobotDx declaration for driver_iot_relay: the workcell lamps (the hyper box's eight halogens behind bam_relay's relay board) as a
+# LightPart, ON ITS FIRMWARE TWIN. A copy of /home/bam/driver_iot_relay/robotdx/driver_iot_relay.toml (the driver's own
+# declaration, 3aba2a2) with enabled and command changed and matches added, each marked TWIN below. Boundary: plugins.d/README.md.
+# The host appends one verb to `command`; plugins/verb_args.py puts `--relay firmware_twin` after diagnose and act:
+#   describe | diagnose --relay firmware_twin --device <host id> | act --relay firmware_twin --device <host id> --action <n> ...
+# Run by hand (the relay board's sketch in Python; opens nothing):
+#   uv run --project /home/bam/driver_iot_relay python -m driver_iot_relay.diagnostics diagnose --relay firmware_twin
+#
+# WHY twin only (lane three-parts, 2026-12-10, Zach: hardware is off tonight): the real route exists (HTTP to bam_relay's server on
+# the hyper box, http://192.168.1.66:8765, the driver's default), but nothing here calls it. Going real is one change, after the
+# driver's parked real run: drop the two `--relay firmware_twin` words from `command` (docs/remote-parts.md).
+# The twin keeps no state between processes: each diagnose and each act starts a fresh board (lamps OFF), so "Switch on" answers
+# "the lamps are ON" and the next diagnose reads OFF again.
+
+name = "driver_iot_relay"
+description = "TWIN: the workcell lamps (relay-switched halogens) on the relay board's firmware twin; the real route is HTTP to the hyper box's relay server"
+
+# TWIN: the driver ships enabled = false. On: the twin opens no port and no socket. Switching stays a person's act (confirm).
+enabled = true
+
+# TWIN: through plugins/verb_args.py, so `act` gets the twin too: diagnose_args reach only diagnose, and the driver's act would
+# otherwise default to the real relay server. WHY no extra: the relay server is plain HTTP (standard library).
+command = [
+  "uv", "run", "--quiet",
+  "--project", "/home/bam/driver_iot_relay",
+  "python", "{root}/plugins/verb_args.py", "driver_iot_relay.diagnostics", "diagnose,act", "--relay", "firmware_twin", "--",
+]
+cwd = "/home/bam/driver_iot_relay"
+
+timeout_s = 20
+act_timeout_s = 60
+# Must equal driver_iot_relay.diagnostics.DIAGNOSE_PERIOD_S: every status promises it as expected_period_s.
+period_s = 10
+
+# TWIN: written out (the driver's describe also says ["host"]), so the declaration reads alone.
+matches = ["host"]

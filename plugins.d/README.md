@@ -36,6 +36,10 @@ the same two drivers with `diagnose_args = ["--passive"]` behind `passive_guard.
 `--passive`, and any `act`): the real driver code on the real skeleton, with no adapter or camera opened. Tests
 never load `plugins.d` into a running host.
 
+`driver_hikrobot.toml`, `driver_chnspec.toml` and `driver_iot_relay.toml` (2026-12-10) run the hyper box's line-scan camera,
+hyperspectral camera and workcell lamps on their drivers' FIRMWARE TWINS under this Computer: the cameras have no route from
+Linux yet, and the lamps' real route (HTTP to the box) is not called. Going real, one step each: `docs/remote-parts.md`.
+
 **`exclusive`**: plugins that share a resource the OS cannot arbitrate for them declare one group name. The host
 then runs at most one job of that group at a time, across plugins and across one plugin's devices, in `once`, in the
 periodic scheduler and for `act`. A due job whose group is busy waits its turn (oldest due first); it is never failed

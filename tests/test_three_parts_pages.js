@@ -1,0 +1,122 @@
+// Three new parts in the real page (lane three-parts, 2026-12-10, hardware off), on fixture F1's Computer:
+//   - the Hikrobot line-scan camera, the CHNSpec hyperspectral camera and the workcell lamps are each their own row under the Computer;
+//   - each row's tabs are its contract page's sections (cameras: Stream, Frame, Settings; lamps: State, Command, Settings);
+//   - every tab draws its panels, key elements MEASURED (visible, non-zero, inside the viewport, not covered), not just present;
+//   - the lamps' three acts are on their Utilities, and each camera's "open" check says it is the firmware twin.
+//
+//   node tests/test_three_parts_pages.js                     replays tests/fixtures/plugins-three-parts (no driver installed)
+// IO_DIAG_THREE_PARTS_PLUGINS=<dir> runs another plugin directory instead (a copy of the shipped plugins.d/driver_*.toml: the real
+// drivers on their twins; run it behind the device-free sandbox). IO_DIAG_PORT=<port> serves on that port; IO_DIAG_SHOTS=<dir> saves
+// the screenshots and measured.json there. Nothing here opens a port: the plugins are a replay or the drivers' firmware twins.
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const H = require('./entity_harness');
+const { chromium } = require(H.PLAYWRIGHT);
+const { check } = H;
+
+const PLUGINS = process.env.IO_DIAG_THREE_PARTS_PLUGINS || path.join(H.ROOT, 'tests', 'fixtures', 'plugins-three-parts');
+const SHOTS = process.env.IO_DIAG_SHOTS || '';
+const MEASURED = [];
+const PARTS = [
+  { name: 'hikrobot', row: 'host/hikrobot-DA8996127', tabs: ['Stream', 'Frame', 'Settings'], label: /MV-CL043-A1GC/,
+    settings: ['exposure time', 'gain'], panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
+  { name: 'chnspec', row: 'host/chnspec-FSP261001', tabs: ['Stream', 'Frame', 'Settings'], label: /FS-19S/,
+    settings: ['exposure time', 'gain'], panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
+  { name: 'lamps', row: 'host/lamps', tabs: ['State', 'Command', 'Settings'], label: /lamps/i,
+    settings: ['watchdog timeout'], panels: { State: 'values', Command: 'command_form', Settings: 'settings_form' } },
+];
+
+// visible, non-zero size, inside the viewport, and the element itself (or a child) is what is on top at its centre
+async function measure(page, selector, what) {
+  const box = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    el.scrollIntoView({ block: 'nearest' });
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const top = document.elementFromPoint(cx, cy);
+    const style = getComputedStyle(el);
+    return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight,
+      visible: style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0, onTop: Boolean(top && (top === el || el.contains(top))) };
+  }, selector);
+  const ok = Boolean(box && box.visible && box.w > 0 && box.h > 0 && box.x >= 0 && box.y >= 0 && box.x + box.w <= box.vw && box.y + box.h <= box.vh && box.onTop);
+  MEASURED.push({ what, selector, ...(box || {}), ok });
+  check(`measured: ${what}`, ok, JSON.stringify(box));
+  return box;
+}
+
+(async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'three-parts-'));
+  const server = await H.startServer(root, 'F1', {}, { plugins: PLUGINS, args: process.env.IO_DIAG_PORT ? ['--port', process.env.IO_DIAG_PORT] : [] });
+  const browser = await chromium.launch({ executablePath: H.CHROME, headless: true });
+  const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name), fullPage: false }); } };
+  try {
+    const { base } = server;
+    console.log(`serving ${base} with ${PLUGINS}`);
+    const node = (p) => H.getJson(base, `/api/v1/node?path=${encodeURIComponent(p)}`).catch(() => ({}));
+    const ready = await H.waitFor(async () => {
+      for (const part of PARTS) if (!(await node(part.row)).contract_page) return false;
+      return true;
+    }, 120000, 500);
+    check('the three plugins report their parts, each with its contract page', Boolean(ready));
+
+    const context = await H.newContext(browser, 'light');
+    const page = await context.newPage();
+    const watch = H.watchErrors(page, base);
+
+    for (const part of PARTS) {
+      const api = await node(part.row);
+      check(`${part.name}: its own row via the Computer`, (api.entity || {}).via === 'host', JSON.stringify(api.entity || {}).slice(0, 200));
+      await H.open(page, base, part.row);
+      await page.waitForTimeout(600);
+      // the row, in the tree under the Computer
+      const label = await page.$eval(`[data-t6-path="${part.row}"]`, (el) => el.innerText.trim().split('\n')[0]).catch(() => '');
+      check(`${part.name}: the tree draws its row`, part.label.test(label), label);
+      await measure(page, `[data-t6-path="${part.row}"]`, `${part.name}: tree row`);
+      const tabs = await page.$$eval('[data-d6-tab]', (els) => els.map((el) => [el.dataset.d6Tab, el.innerText.trim()]));
+      const tabId = (title) => (tabs.find(([, t]) => t === title) || [])[0];
+      check(`${part.name}: tabs ${part.tabs.join(', ')}`, part.tabs.every((t) => tabId(t)), JSON.stringify(tabs));
+      for (const title of part.tabs) {
+        if (!tabId(title)) continue;
+        await H.goTab(page, tabId(title));
+        await page.waitForTimeout(700);
+        const kind = part.panels[title];
+        const selector = `.d6-panel [data-cp-kind="${kind}"]`;
+        check(`${part.name} ${title}: draws its ${kind} panel`, Boolean(await page.$(selector)));
+        await measure(page, selector, `${part.name} ${title}: ${kind} panel`);
+        if (kind === 'settings_form') {
+          const fields = await page.$$eval(`${selector} .cp-frow span:first-child`, (els) => els.map((el) => el.innerText.trim()));
+          check(`${part.name} ${title}: the form lists ${part.settings.join(', ')}`, part.settings.every((f) => fields.includes(f)), JSON.stringify(fields));
+        }
+        if (kind === 'values') {
+          const text = await page.textContent(selector);
+          check(`${part.name} ${title}: values drawn`, text.trim().length > 20, text.trim().slice(0, 160));
+        }
+        await shot(page, `${part.name}-${title.toLowerCase()}.png`);
+      }
+      await H.goTab(page, 'diagnostics').catch(() => {});
+      await page.waitForTimeout(400);
+      const diag = await page.textContent('.d6-panel').catch(() => '');
+      if (part.name !== 'lamps') check(`${part.name}: Diagnostics says the firmware twin`, /open \(firmware twin\)/.test(diag), diag.slice(0, 200));
+      else check('lamps: Diagnostics shows the relay check', /lamps are OFF/.test(diag), diag.slice(0, 200));
+      await shot(page, `${part.name}-diagnostics.png`);
+    }
+
+    // the lamps' acts: on the entity, so a person runs them from Utilities with a confirm (never from the page's forms)
+    const lamps = await node('host/lamps');
+    check('lamps: switch_on, switch_off and identify are offered', JSON.stringify(((lamps.entity || {}).actions || []).map((a) => a.name)) === '["switch_on","switch_off","identify"]');
+
+    check('no console errors or failed requests', watch.errors.length === 0, watch.errors.join(' | '));
+    if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'measured.json'), JSON.stringify(MEASURED, null, 1));
+    await context.close();
+  } catch (error) {
+    check('the run finished without throwing', false, error.stack || String(error));
+  } finally {
+    await browser.close();
+    H.stopServer(server.child);
+  }
+  process.exitCode = H.summary();
+})();

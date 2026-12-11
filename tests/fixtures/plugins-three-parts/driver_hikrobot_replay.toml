@@ -1,0 +1,8 @@
+# Fixture plugin: plugins.d/driver_hikrobot.toml replayed (three_parts_replay.py, three_parts_recording.json): the driver on its firmware twin,
+# as the shipped declaration runs it. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-three-parts --port 0 --no-udev
+name = "driver_hikrobot"
+command = ["{python}", "{here}/three_parts_replay.py", "--plugin", "driver_hikrobot"]
+timeout_s = 10
+period_s = 60
+matches = ["host"]

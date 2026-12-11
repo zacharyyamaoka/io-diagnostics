@@ -1,0 +1,1265 @@
+{
+ "driver_hikrobot": {
+  "driver_commit": "befc552",
+  "command": [
+   "uv",
+   "run",
+   "--quiet",
+   "--project",
+   "/home/bam/driver_hikrobot",
+   "python",
+   "-m",
+   "driver_hikrobot.diagnostics"
+  ],
+  "diagnose_args": [
+   "--backend",
+   "firmware_twin"
+  ],
+  "describe": {
+   "actions": [],
+   "contract": "camera/rgb",
+   "device_ids": "the RobotDx host id of the hyper box (DESKTOP-E5OEN5S); the camera is found by its serial",
+   "matches": [
+    "host:DESKTOP-E5OEN5S"
+   ],
+   "name": "driver_hikrobot",
+   "pages": {
+    "camera/rgb": {
+     "schema": "contract-page/0",
+     "sections": [
+      {
+       "panels": [
+        {
+         "field": "",
+         "kind": "stream",
+         "show": "image",
+         "side_effect": "query",
+         "source": "state",
+         "title": "Image"
+        },
+        {
+         "fields": [
+          {
+           "label": "encoding",
+           "path": "encoding",
+           "unit": ""
+          }
+         ],
+         "kind": "values",
+         "side_effect": "query",
+         "source": "state",
+         "title": "Encoding"
+        }
+       ],
+       "title": "Stream"
+      },
+      {
+       "panels": [
+        {
+         "fields": [
+          {
+           "label": "stamp",
+           "path": "header.stamp",
+           "unit": "s"
+          },
+          {
+           "label": "frame",
+           "path": "header.frame_id",
+           "unit": ""
+          }
+         ],
+         "kind": "values",
+         "side_effect": "query",
+         "source": "state",
+         "title": "Frame"
+        }
+       ],
+       "title": "Frame"
+      },
+      {
+       "panels": [
+        {
+         "fields": [
+          {
+           "label": "exposure time",
+           "path": "exposure_time",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "gain",
+           "path": "gain",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "white balance",
+           "path": "white_balance",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "gamma",
+           "path": "gamma",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "auto exposure",
+           "path": "auto_exposure",
+           "type": "bool",
+           "unit": ""
+          },
+          {
+           "label": "auto white balance",
+           "path": "auto_white_balance",
+           "type": "bool",
+           "unit": ""
+          },
+          {
+           "label": "focus",
+           "path": "focus",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "frame rate",
+           "path": "frame_rate",
+           "type": "float",
+           "unit": ""
+          }
+         ],
+         "generated": true,
+         "kind": "settings_form",
+         "side_effect": "changes",
+         "source": "settings",
+         "title": "Settings"
+        }
+       ],
+       "title": "Settings"
+      }
+     ],
+     "title": "Camera"
+    }
+   },
+   "period_s": 60.0,
+   "schema": "diagnostics-record/0",
+   "title": "Hikrobot line-scan camera"
+  },
+  "diagnose": [
+   {
+    "hardware_id": "gige:DA8996127",
+    "identity": {
+     "manufacturer": "Hikrobot",
+     "model": "MV-CL043-A1GC",
+     "serial_number": "DA8996127"
+    },
+    "kind": "device",
+    "name": "Hikrobot MV-CL043-A1GC DA8996127",
+    "owner": "driver_hikrobot",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "entity",
+    "schema": "diagnostics-record/0",
+    "via": "@DEVICE@"
+   },
+   {
+    "expected_period_s": 60.0,
+    "hardware_id": "gige:DA8996127",
+    "level": "ok",
+    "message": "open (firmware twin)",
+    "name": "open",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265
+   },
+   {
+    "expected_period_s": 60.0,
+    "hardware_id": "gige:DA8996127",
+    "level": "ok",
+    "measurements": [
+     {
+      "key": "lines",
+      "unit": "1",
+      "value": 480
+     },
+     {
+      "key": "width",
+      "unit": "1",
+      "value": 4096
+     },
+     {
+      "key": "mean_level",
+      "unit": "1",
+      "value": 127.5
+     }
+    ],
+    "message": "one block read: 480 lines x 4096 px, rgb8",
+    "name": "stream",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265
+   },
+   {
+    "expected_period_s": 60.0,
+    "hardware_id": "gige:DA8996127",
+    "level": "ok",
+    "measurements": [
+     {
+      "key": "exposure_time",
+      "unit": "s",
+      "value": 4.9999999999999996e-05
+     },
+     {
+      "key": "gain",
+      "unit": "dB",
+      "value": 0.0
+     }
+    ],
+    "message": "exposure 50 us, gain 0 dB",
+    "name": "settings",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265
+   },
+   {
+    "group": "image",
+    "key": "Width",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "int",
+    "unit": "px",
+    "value": 4096
+   },
+   {
+    "group": "image",
+    "key": "Height",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "int",
+    "unit": "lines",
+    "value": 480
+   },
+   {
+    "group": "image",
+    "key": "OffsetX",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "int",
+    "unit": "px",
+    "value": 0
+   },
+   {
+    "group": "image",
+    "key": "PixelFormat",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "string",
+    "value": "RGB8Packed"
+   },
+   {
+    "group": "exposure",
+    "key": "ExposureTime",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "float",
+    "unit": "us",
+    "value": 50.0
+   },
+   {
+    "group": "exposure",
+    "key": "Gain",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "float",
+    "unit": "dB",
+    "value": 0.0
+   },
+   {
+    "group": "line rate",
+    "key": "AcquisitionLineRate",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "int",
+    "unit": "Hz",
+    "value": 5000
+   },
+   {
+    "group": "line rate",
+    "key": "ResultingLineRate",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "int",
+    "unit": "Hz",
+    "value": 5000
+   },
+   {
+    "group": "line rate",
+    "key": "AcquisitionLineRateEnable",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "type": "bool",
+    "value": true
+   },
+   {
+    "expected_period_s": 60.0,
+    "page": "camera/rgb",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "reading",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796961100.44265,
+    "value": {
+     "data": {
+      "dtype": "|u1",
+      "shape": [
+       480,
+       4096,
+       3
+      ]
+     },
+     "encoding": "rgb8",
+     "header": {
+      "frame_id": "hikrobot_DA8996127_optical",
+      "meta": {
+       "dev_timestamp": "100000009585000",
+       "frame_num": "1",
+       "lost_packets": "0",
+       "pixel_format": "0x2180014"
+      },
+      "stamp": 1000000.1658500045
+     }
+    }
+   }
+  ],
+  "act": {}
+ },
+ "driver_chnspec": {
+  "driver_commit": "069b990",
+  "command": [
+   "uv",
+   "run",
+   "--quiet",
+   "--project",
+   "/home/bam/driver_chnspec",
+   "python",
+   "-m",
+   "driver_chnspec.diagnostics"
+  ],
+  "diagnose_args": [
+   "--backend",
+   "firmware_twin"
+  ],
+  "describe": {
+   "actions": [],
+   "contract": "camera/hyperspectral",
+   "device_ids": "the RobotDx host id of the hyper box (DESKTOP-E5OEN5S); the camera is found on COM11 (Xtium serial)",
+   "matches": [
+    "host:DESKTOP-E5OEN5S"
+   ],
+   "name": "driver_chnspec",
+   "pages": {
+    "camera/hyperspectral": {
+     "schema": "contract-page/0",
+     "sections": [
+      {
+       "panels": [
+        {
+         "field": "",
+         "kind": "stream",
+         "show": "spectral",
+         "side_effect": "query",
+         "source": "state",
+         "title": "Cube"
+        },
+        {
+         "fields": [
+          {
+           "label": "wavelengths",
+           "path": "wavelengths",
+           "unit": "m"
+          }
+         ],
+         "kind": "values",
+         "side_effect": "query",
+         "source": "state",
+         "title": "Bands"
+        }
+       ],
+       "title": "Stream"
+      },
+      {
+       "panels": [
+        {
+         "fields": [
+          {
+           "label": "stamp",
+           "path": "header.stamp",
+           "unit": "s"
+          },
+          {
+           "label": "frame",
+           "path": "header.frame_id",
+           "unit": ""
+          }
+         ],
+         "kind": "values",
+         "side_effect": "query",
+         "source": "state",
+         "title": "Frame"
+        }
+       ],
+       "title": "Frame"
+      },
+      {
+       "panels": [
+        {
+         "fields": [
+          {
+           "label": "exposure time",
+           "path": "exposure_time",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "gain",
+           "path": "gain",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "white balance",
+           "path": "white_balance",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "gamma",
+           "path": "gamma",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "auto exposure",
+           "path": "auto_exposure",
+           "type": "bool",
+           "unit": ""
+          },
+          {
+           "label": "auto white balance",
+           "path": "auto_white_balance",
+           "type": "bool",
+           "unit": ""
+          },
+          {
+           "label": "focus",
+           "path": "focus",
+           "type": "float",
+           "unit": ""
+          },
+          {
+           "label": "frame rate",
+           "path": "frame_rate",
+           "type": "float",
+           "unit": ""
+          }
+         ],
+         "generated": true,
+         "kind": "settings_form",
+         "side_effect": "changes",
+         "source": "settings",
+         "title": "Settings"
+        }
+       ],
+       "title": "Settings"
+      }
+     ],
+     "title": "Camera"
+    }
+   },
+   "period_s": 60.0,
+   "schema": "diagnostics-record/0",
+   "title": "CHNSpec hyperspectral camera"
+  },
+  "diagnose": [
+   {
+    "hardware_id": "cameralink:FSP261001",
+    "identity": {
+     "manufacturer": "CHNSpec",
+     "model": "FS-19S",
+     "serial_number": "FSP261001"
+    },
+    "kind": "device",
+    "name": "CHNSpec FS-19S FSP261001",
+    "owner": "driver_chnspec",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "entity",
+    "schema": "diagnostics-record/0",
+    "via": "@DEVICE@"
+   },
+   {
+    "expected_period_s": 60.0,
+    "hardware_id": "cameralink:FSP261001",
+    "level": "ok",
+    "message": "open (firmware twin)",
+    "name": "open",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911
+   },
+   {
+    "expected_period_s": 60.0,
+    "hardware_id": "cameralink:FSP261001",
+    "level": "ok",
+    "measurements": [
+     {
+      "key": "lines",
+      "unit": "1",
+      "value": 64
+     },
+     {
+      "key": "samples",
+      "unit": "1",
+      "value": 640
+     },
+     {
+      "key": "bands",
+      "unit": "1",
+      "value": 202
+     },
+     {
+      "key": "mean_level",
+      "unit": "1",
+      "value": 762.249
+     }
+    ],
+    "message": "one cube read: 64 lines x 640 positions x 202 bands, 900-1700 nm",
+    "name": "stream",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911
+   },
+   {
+    "expected_period_s": 60.0,
+    "hardware_id": "cameralink:FSP261001",
+    "level": "ok",
+    "measurements": [
+     {
+      "key": "exposure_time",
+      "unit": "s",
+      "value": 9.999999999999999e-05
+     },
+     {
+      "key": "gain",
+      "unit": "dB",
+      "value": 6.020599913279624
+     }
+    ],
+    "message": "exposure 100 us, gain 6.0206 dB",
+    "name": "settings",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911
+   },
+   {
+    "expected_period_s": 60.0,
+    "hardware_id": "cameralink:FSP261001",
+    "level": "ok",
+    "measurements": [
+     {
+      "key": "temperature",
+      "unit": "Cel",
+      "value": 0.1
+     },
+     {
+      "key": "tec_enabled",
+      "value": true
+     }
+    ],
+    "message": "sensor 0.1 degC, TEC on",
+    "name": "sensor",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911
+   },
+   {
+    "group": "exposure",
+    "key": "exposure_us",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911,
+    "type": "float",
+    "unit": "us",
+    "value": 100.0
+   },
+   {
+    "group": "exposure",
+    "key": "gain",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911,
+    "type": "float",
+    "unit": "1",
+    "value": 2.0
+   },
+   {
+    "group": "line rate",
+    "key": "line_rate_hz",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911,
+    "type": "float",
+    "unit": "Hz",
+    "value": 960.0
+   },
+   {
+    "group": "sensor",
+    "key": "tec_enabled",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911,
+    "type": "bool",
+    "value": true
+   },
+   {
+    "group": "sensor",
+    "key": "shutter",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911,
+    "type": "int",
+    "value": 1
+   },
+   {
+    "expected_period_s": 60.0,
+    "page": "camera/hyperspectral",
+    "path": "@DEVICE@/chnspec-FSP261001",
+    "record": "reading",
+    "schema": "diagnostics-record/0",
+    "source": "driver_chnspec",
+    "stamp": 1796961102.6168911,
+    "value": {
+     "data": {
+      "dtype": "<u2",
+      "shape": [
+       64,
+       640,
+       202
+      ]
+     },
+     "header": {
+      "frame_id": "chnspec_FSP261001_optical",
+      "meta": {
+       "first_line": "1",
+       "last_line": "64",
+       "pixel_format": "Mono16"
+      },
+      "stamp": 1000000.0676250034
+     },
+     "wavelengths": [
+      9e-07,
+      9.039800995024875e-07,
+      9.079601990049751e-07,
+      9.119402985074626e-07,
+      9.159203980099502e-07,
+      9.199004975124378e-07,
+      9.238805970149253e-07,
+      9.278606965174129e-07,
+      9.318407960199005e-07,
+      9.35820895522388e-07,
+      9.398009950248756e-07,
+      9.437810945273631e-07,
+      9.477611940298507e-07,
+      9.517412935323383e-07,
+      9.557213930348258e-07,
+      9.597014925373135e-07,
+      9.63681592039801e-07,
+      9.676616915422886e-07,
+      9.71641791044776e-07,
+      9.756218905472636e-07,
+      9.796019900497513e-07,
+      9.835820895522387e-07,
+      9.875621890547264e-07,
+      9.915422885572139e-07,
+      9.955223880597014e-07,
+      9.99502487562189e-07,
+      1.0034825870646765e-06,
+      1.0074626865671642e-06,
+      1.0114427860696517e-06,
+      1.0154228855721394e-06,
+      1.0194029850746268e-06,
+      1.0233830845771143e-06,
+      1.027363184079602e-06,
+      1.0313432835820895e-06,
+      1.0353233830845772e-06,
+      1.0393034825870646e-06,
+      1.0432835820895521e-06,
+      1.0472636815920398e-06,
+      1.0512437810945273e-06,
+      1.055223880597015e-06,
+      1.0592039800995024e-06,
+      1.06318407960199e-06,
+      1.0671641791044776e-06,
+      1.071144278606965e-06,
+      1.0751243781094528e-06,
+      1.0791044776119402e-06,
+      1.083084577114428e-06,
+      1.0870646766169154e-06,
+      1.0910447761194029e-06,
+      1.0950248756218906e-06,
+      1.099004975124378e-06,
+      1.1029850746268657e-06,
+      1.1069651741293532e-06,
+      1.1109452736318409e-06,
+      1.1149253731343284e-06,
+      1.1189054726368158e-06,
+      1.1228855721393035e-06,
+      1.126865671641791e-06,
+      1.1308457711442785e-06,
+      1.1348258706467661e-06,
+      1.1388059701492536e-06,
+      1.1427860696517413e-06,
+      1.1467661691542288e-06,
+      1.1507462686567165e-06,
+      1.154726368159204e-06,
+      1.1587064676616914e-06,
+      1.162686567164179e-06,
+      1.1666666666666666e-06,
+      1.1706467661691543e-06,
+      1.1746268656716417e-06,
+      1.1786069651741294e-06,
+      1.182587064676617e-06,
+      1.1865671641791044e-06,
+      1.190547263681592e-06,
+      1.1945273631840795e-06,
+      1.198507462686567e-06,
+      1.2024875621890547e-06,
+      1.2064676616915424e-06,
+      1.2104477611940299e-06,
+      1.2144278606965173e-06,
+      1.218407960199005e-06,
+      1.2223880597014925e-06,
+      1.22636815920398e-06,
+      1.2303482587064677e-06,
+      1.2343283582089551e-06,
+      1.2383084577114428e-06,
+      1.2422885572139303e-06,
+      1.246268656716418e-06,
+      1.2502487562189055e-06,
+      1.254228855721393e-06,
+      1.2582089552238806e-06,
+      1.262189054726368e-06,
+      1.2661691542288556e-06,
+      1.2701492537313432e-06,
+      1.274129353233831e-06,
+      1.2781094527363184e-06,
+      1.2820895522388059e-06,
+      1.2860696517412936e-06,
+      1.290049751243781e-06,
+      1.2940298507462685e-06,
+      1.2980099502487562e-06,
+      1.3019900497512437e-06,
+      1.3059701492537314e-06,
+      1.3099502487562188e-06,
+      1.3139303482587065e-06,
+      1.317910447761194e-06,
+      1.3218905472636815e-06,
+      1.3258706467661692e-06,
+      1.3298507462686566e-06,
+      1.3338308457711443e-06,
+      1.3378109452736318e-06,
+      1.3417910447761195e-06,
+      1.345771144278607e-06,
+      1.3497512437810944e-06,
+      1.3537313432835821e-06,
+      1.3577114427860696e-06,
+      1.361691542288557e-06,
+      1.3656716417910448e-06,
+      1.3696517412935322e-06,
+      1.37363184079602e-06,
+      1.3776119402985074e-06,
+      1.381592039800995e-06,
+      1.3855721393034826e-06,
+      1.38955223880597e-06,
+      1.3935323383084577e-06,
+      1.3975124378109454e-06,
+      1.4014925373134327e-06,
+      1.4054726368159203e-06,
+      1.409452736318408e-06,
+      1.4134328358208955e-06,
+      1.417412935323383e-06,
+      1.4213930348258707e-06,
+      1.4253731343283581e-06,
+      1.4293532338308456e-06,
+      1.4333333333333333e-06,
+      1.437313432835821e-06,
+      1.4412935323383085e-06,
+      1.445273631840796e-06,
+      1.4492537313432836e-06,
+      1.453233830845771e-06,
+      1.4572139303482586e-06,
+      1.4611940298507463e-06,
+      1.465174129353234e-06,
+      1.4691542288557212e-06,
+      1.473134328358209e-06,
+      1.4771144278606966e-06,
+      1.481094527363184e-06,
+      1.4850746268656715e-06,
+      1.4890547263681592e-06,
+      1.4930348258706467e-06,
+      1.4970149253731342e-06,
+      1.5009950248756219e-06,
+      1.5049751243781095e-06,
+      1.508955223880597e-06,
+      1.5129353233830845e-06,
+      1.5169154228855722e-06,
+      1.5208955223880597e-06,
+      1.5248756218905471e-06,
+      1.5288557213930348e-06,
+      1.5328358208955225e-06,
+      1.5368159203980098e-06,
+      1.5407960199004974e-06,
+      1.5447761194029851e-06,
+      1.5487562189054726e-06,
+      1.55273631840796e-06,
+      1.5567164179104478e-06,
+      1.5606965174129352e-06,
+      1.5646766169154227e-06,
+      1.5686567164179104e-06,
+      1.572636815920398e-06,
+      1.5766169154228856e-06,
+      1.580597014925373e-06,
+      1.5845771144278607e-06,
+      1.5885572139303482e-06,
+      1.5925373134328357e-06,
+      1.5965174129353234e-06,
+      1.600497512437811e-06,
+      1.6044776119402985e-06,
+      1.608457711442786e-06,
+      1.6124378109452737e-06,
+      1.6164179104477612e-06,
+      1.6203980099502486e-06,
+      1.6243781094527363e-06,
+      1.628358208955224e-06,
+      1.6323383084577113e-06,
+      1.636318407960199e-06,
+      1.6402985074626866e-06,
+      1.6442786069651741e-06,
+      1.6482587064676616e-06,
+      1.6522388059701493e-06,
+      1.6562189054726367e-06,
+      1.6601990049751242e-06,
+      1.664179104477612e-06,
+      1.6681592039800996e-06,
+      1.672139303482587e-06,
+      1.6761194029850745e-06,
+      1.6800995024875622e-06,
+      1.6840796019900497e-06,
+      1.6880597014925372e-06,
+      1.6920398009950249e-06,
+      1.6960199004975126e-06,
+      1.7e-06
+     ]
+    }
+   }
+  ],
+  "act": {}
+ },
+ "driver_iot_relay": {
+  "driver_commit": "3aba2a2",
+  "command": [
+   "uv",
+   "run",
+   "--quiet",
+   "--project",
+   "/home/bam/driver_iot_relay",
+   "python",
+   "{root}/plugins/verb_args.py",
+   "driver_iot_relay.diagnostics",
+   "diagnose,act",
+   "--relay",
+   "firmware_twin",
+   "--"
+  ],
+  "diagnose_args": [],
+  "describe": {
+   "actions": [
+    {
+     "confirm": "Switch {name} on? The halogens heat a still belt fast.",
+     "danger": "changes",
+     "description": "Switch the halogen lamps on. They heat a still belt fast: run the belt or switch them off within a minute.",
+     "name": "switch_on",
+     "preconditions": [
+      [
+       "board_answers",
+       "The relay board answers through its transport"
+      ]
+     ],
+     "scope": "device",
+     "title": "Switch on\u2026"
+    },
+    {
+     "confirm": "Switch {name} off?",
+     "danger": "changes",
+     "description": "Switch the halogen lamps off.",
+     "name": "switch_off",
+     "preconditions": [
+      [
+       "board_answers",
+       "The relay board answers through its transport"
+      ]
+     ],
+     "scope": "device",
+     "title": "Switch off"
+    },
+    {
+     "confirm": "Flash {name} for one second?",
+     "danger": "changes",
+     "description": "Flip the lamps for one second, then put them back as they were.",
+     "name": "identify",
+     "preconditions": [
+      [
+       "board_answers",
+       "The relay board answers through its transport"
+      ]
+     ],
+     "scope": "device",
+     "title": "Identify (flash)"
+    }
+   ],
+   "contract": "light",
+   "device_ids": "the RobotDx host id; the lamps are reached through --relay (default the hyper box's relay server)",
+   "matches": [
+    "host"
+   ],
+   "name": "driver_iot_relay",
+   "pages": {
+    "light": {
+     "schema": "contract-page/0",
+     "sections": [
+      {
+       "panels": [
+        {
+         "fields": [
+          {
+           "label": "on",
+           "path": "on",
+           "unit": ""
+          },
+          {
+           "label": "name",
+           "path": "name",
+           "unit": ""
+          },
+          {
+           "label": "stamp",
+           "path": "header.stamp",
+           "unit": "s"
+          }
+         ],
+         "kind": "values",
+         "side_effect": "query",
+         "source": "state",
+         "title": "Now"
+        }
+       ],
+       "title": "State"
+      },
+      {
+       "panels": [
+        {
+         "fields": [
+          {
+           "label": "name",
+           "path": "name",
+           "type": "tuple[str]",
+           "unit": ""
+          },
+          {
+           "label": "on",
+           "path": "on",
+           "type": "bool",
+           "unit": ""
+          }
+         ],
+         "generated": true,
+         "kind": "command_form",
+         "side_effect": "moves",
+         "source": "command",
+         "title": "Switch"
+        }
+       ],
+       "title": "Command"
+      },
+      {
+       "panels": [
+        {
+         "fields": [
+          {
+           "label": "watchdog timeout",
+           "path": "watchdog_timeout",
+           "type": "float",
+           "unit": ""
+          }
+         ],
+         "generated": true,
+         "kind": "settings_form",
+         "side_effect": "changes",
+         "source": "settings",
+         "title": "Settings"
+        }
+       ],
+       "title": "Settings"
+      }
+     ],
+     "title": "Light"
+    }
+   },
+   "period_s": 10.0,
+   "schema": "diagnostics-record/0",
+   "title": "Relay-switched lights"
+  },
+  "diagnose": [
+   {
+    "actions": [
+     {
+      "confirm": "Switch {name} on? The halogens heat a still belt fast.",
+      "danger": "changes",
+      "description": "Switch the halogen lamps on. They heat a still belt fast: run the belt or switch them off within a minute.",
+      "name": "switch_on",
+      "preconditions": [
+       [
+        "board_answers",
+        "The relay board answers through its transport"
+       ]
+      ],
+      "scope": "device",
+      "title": "Switch on\u2026"
+     },
+     {
+      "confirm": "Switch {name} off?",
+      "danger": "changes",
+      "description": "Switch the halogen lamps off.",
+      "name": "switch_off",
+      "preconditions": [
+       [
+        "board_answers",
+        "The relay board answers through its transport"
+       ]
+      ],
+      "scope": "device",
+      "title": "Switch off"
+     },
+     {
+      "confirm": "Flash {name} for one second?",
+      "danger": "changes",
+      "description": "Flip the lamps for one second, then put them back as they were.",
+      "name": "identify",
+      "preconditions": [
+       [
+        "board_answers",
+        "The relay board answers through its transport"
+       ]
+      ],
+      "scope": "device",
+      "title": "Identify (flash)"
+     }
+    ],
+    "hardware_id": "firmware_twin",
+    "identity": {
+     "manufacturer": "Digital Loggers",
+     "model": "IoT Power Relay v2"
+    },
+    "kind": "device",
+    "name": "Halogen lamps (IoT Power Relay v2)",
+    "owner": "driver_iot_relay",
+    "path": "@DEVICE@/lamps",
+    "record": "entity",
+    "schema": "diagnostics-record/0",
+    "via": "@DEVICE@"
+   },
+   {
+    "expected_period_s": 10.0,
+    "hardware_id": "firmware_twin",
+    "level": "ok",
+    "measurements": [
+     {
+      "key": "on",
+      "value": false
+     }
+    ],
+    "message": "answers; the lamps are OFF",
+    "name": "relay",
+    "path": "@DEVICE@/lamps",
+    "record": "status",
+    "schema": "diagnostics-record/0",
+    "source": "driver_iot_relay",
+    "stamp": 1796961104.825872
+   },
+   {
+    "default": 0.0,
+    "group": "relay",
+    "key": "watchdog_timeout",
+    "path": "@DEVICE@/lamps",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_iot_relay",
+    "stamp": 1796961104.825872,
+    "type": "float",
+    "unit": "s",
+    "value": 0.0,
+    "writable": true
+   },
+   {
+    "expected_period_s": 10.0,
+    "page": "light",
+    "path": "@DEVICE@/lamps",
+    "record": "reading",
+    "schema": "diagnostics-record/0",
+    "source": "driver_iot_relay",
+    "stamp": 1796961104.825872,
+    "value": {
+     "header": {
+      "frame_id": "lamps",
+      "meta": {},
+      "stamp": 1796961104.8282123
+     },
+     "name": [
+      "lamps"
+     ],
+     "on": false
+    }
+   }
+  ],
+  "act": {
+   "switch_on": {
+    "dry_run": [
+     {
+      "action": "switch_on",
+      "confirm_token": "firmware_twin",
+      "device": "@DEVICE@",
+      "dry_run": true,
+      "message": "would switch on the lamps behind firmware_twin",
+      "ok": true,
+      "record": "action-result",
+      "schema": "diagnostics-record/0"
+     }
+    ],
+    "run": [
+     {
+      "action": "switch_on",
+      "device": "@DEVICE@",
+      "message": "the lamps are ON",
+      "ok": true,
+      "record": "action-result",
+      "schema": "diagnostics-record/0",
+      "values": {
+       "on": true
+      }
+     }
+    ],
+    "exit": 0,
+    "stderr": "",
+    "confirm_token": "firmware_twin"
+   },
+   "switch_off": {
+    "dry_run": [
+     {
+      "action": "switch_off",
+      "confirm_token": "firmware_twin",
+      "device": "@DEVICE@",
+      "dry_run": true,
+      "message": "would switch off the lamps behind firmware_twin",
+      "ok": true,
+      "record": "action-result",
+      "schema": "diagnostics-record/0"
+     }
+    ],
+    "run": [
+     {
+      "action": "switch_off",
+      "device": "@DEVICE@",
+      "message": "the lamps are OFF",
+      "ok": true,
+      "record": "action-result",
+      "schema": "diagnostics-record/0",
+      "values": {
+       "on": false
+      }
+     }
+    ],
+    "exit": 0,
+    "stderr": "",
+    "confirm_token": "firmware_twin"
+   },
+   "identify": {
+    "dry_run": [
+     {
+      "action": "identify",
+      "confirm_token": "firmware_twin",
+      "device": "@DEVICE@",
+      "dry_run": true,
+      "message": "would identify the lamps behind firmware_twin",
+      "ok": true,
+      "record": "action-result",
+      "schema": "diagnostics-record/0"
+     }
+    ],
+    "run": [],
+    "exit": 1,
+    "stderr": "TypeError: Object of type mappingproxy is not JSON serializable",
+    "confirm_token": "firmware_twin"
+   }
+  }
+ }
+}
