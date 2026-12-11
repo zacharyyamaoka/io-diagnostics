@@ -74,3 +74,9 @@ panel = "probe"        # web/detail/command-cameras.js: the frame (click = f.poi
 verbs = "realsense"    # web/detail/verbs/realsense.js
 syntax = "rs_probe"
 serial_flag = "--serial"
+# WHY identity (lane camera-routes, 2026-12-10): the pilot cell has two D435s on one host (overhead 042222070792 + the side one). The
+# console opens a camera by its RealSense serial, and this driver's diagnose already pairs each row's USB device with its SDK
+# serial (match_sdk: physical port or an exact serial, never by elimination) and reports it as identity.serial_number; the host
+# hands the console THAT, so each row commands exactly its own camera, resolved by the driver's device.select_device (d4d98f4;
+# never by elimination). A row the driver has not paired gets an empty --serial, and the console selects by its USB port instead.
+serial_from = "identity"

@@ -1,0 +1,18 @@
+# Fixture plugin: two D435s on one host (tests/test_camera_routes.py). Each row's identity.serial_number is its RealSense serial,
+# as driver_realsense reports it; the console is the REAL realsense_console.py on driver_realsense's FIRMWARE TWIN, handed the row's
+# serial (serial_from = "identity"), so each tab opens its own camera. Nothing opens a device.
+#   serve --machine tests/fixtures/plugins-two-realsense/machine.json --plugins tests/fixtures/plugins-two-realsense --port 0 --no-udev
+name = "realsense_pair"
+command = ["{python}", "{here}/realsense_pair.py"]
+timeout_s = 10
+period_s = 30
+
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_realsense", "--with", "pillow", "python", "{root}/io_diagnostics/consoles/realsense_console.py"]
+entities = ["."]
+backend = "firmware_twin"
+panel = "probe"
+verbs = "realsense"
+syntax = "rs_probe"
+serial_flag = "--serial"
+serial_from = "identity"

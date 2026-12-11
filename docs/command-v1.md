@@ -21,7 +21,16 @@ verbs = "moteus"              # web/detail/verbs/moteus.js: the console's comple
 images = { "mjbots-moteus-c1" = "/path/to/a/board_dump.cfg" }  # optional, per board type: overrides the driver's own dump
 syntax = "tview"              # io_diagnostics/consoles/<syntax>.py: the host's parser (default tview)
 serial_flag = "--fdcanusb"    # the flag that names the device's serial to a real console (default --fdcanusb)
+serial_from = "device"        # which serial: "device" (the skeleton's USB serial, default) or "identity" (the row's identity.serial_number)
 ```
+
+`serial_from = "identity"` (the RealSense, lane camera-routes): the USB serial is not the RealSense serial, and with two D435s on one
+host only the RealSense serial opens the right one. The driver's diagnose pairs them (driver_realsense `match_sdk`: physical port or
+an exact serial, never by elimination) and reports the RealSense serial as the row's `identity.serial_number`; the host hands the
+console that, on a twin too (so two twins are two cameras). The real console resolves it with driver_realsense's own
+`device.select_device` (d4d98f4: RealSense serial, USB serial, port...; pairs only through the SDK's physical_port and sysfs, refuses
+none or two); an unpaired row falls back to its USB port. Before Start, `cam.conf_*` and the ready's option table go to the idle
+camera (`device.open_device`: its sensors, no pipeline). Proof: `tests/test_camera_routes.py` (twins, and the driver's fake SDK).
 
 `entities = ["."]` is the device row itself (a camera is its own entity). The host also puts the device's USB id in the console's
 environment (`IO_DIAGNOSTICS_USB_ID=8086:0b5b`): a RealSense's product id is its model.
@@ -109,6 +118,11 @@ the gimbal **is** beside what it was **told**. Click the picture = `center-on`, 
 `cam.conf_set`, `cam.conf_options()`, `cam.read_back()`, and this console's helpers `f.point(u, v)`, `f.roi(u0, v0, u1, v1)`,
 `f.depth_m[v, u]`. Nothing streams until Start; STOP, leaving the tab and 1 s without the host stop the stream. Click the frame =
 `f.point`, drag = `f.roi`, the depth knobs = `cam.conf_set`. The strip shows what the device used for the frame on screen.
+
+**An OBSBOT on another computer** (`plugins.d/obsbot_door.toml`, lane camera-routes): the same console and panel, its camera the
+other computer's obsbot-net LAN door (`obsbot_console.py --door`, `consoles/obsbot_door.py`), the address in the plugin's env
+(`OBSBOT_NET_TCP`). Same lines, same moves, pictures passed through as the box's JPEGs; the strip's pill says `real camera · LAN door`
+and the greeting names the computer. Details and the real check: `docs/remote-parts.md`.
 
 Both ship `backend = "real"` (Milestone 1, plug in and command), NOT RUN on hardware yet; proven on the firmware twins:
 

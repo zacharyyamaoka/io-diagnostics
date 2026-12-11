@@ -200,6 +200,13 @@ def model_id_of(entity) -> str:
     return str(identity.get("model_id") or "") if hasattr(identity, "get") else ""
 
 
+def serial_of(entity) -> str:
+    """The serial the driver reported for this entity (``identity.serial_number``; a RealSense's own, not its USB one), or ""."""
+
+    identity = getattr(entity, "identity", None) or {}
+    return str(identity.get("serial_number") or "") if hasattr(identity, "get") else ""
+
+
 class CommandConsoles:
     """Command sessions and console processes, one per entity path, and their Activity events. One per ``Host``."""
 
@@ -290,7 +297,13 @@ class CommandConsoles:
                 return console
             device = dict(job.device)
             argv = [*spec.command, "--entity", rel, "--device", str(device.get("id", "")), "--backend", spec.backend]
-            if spec.backend == "real":
+            if spec.serial_from == "identity":
+                # WHY on a twin too: the twin then carries this row's serial, so two twins on one host are two cameras, as on the rig
+                # (plugins.CONSOLE_SERIAL_FROM). An empty one says the driver has not paired this row yet; the console decides
+                serial = serial_of(job.cache.entities.get(rel))
+                if serial or spec.backend == "real":
+                    argv += [spec.serial_flag, serial]
+            elif spec.backend == "real":
                 argv += [spec.serial_flag, str(device.get("serial") or "")]
             # WHY the board type goes to the console (lane moteus-parts, 2026-12-10): a twin of a moteus c1 must answer with a c1's
             # config (current sense, voltage, its GIM4305's poles and Kv), not the r4.11 dump the driver ships as its default

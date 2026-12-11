@@ -86,9 +86,12 @@ def fmt(value) -> str:
 
 
 class RealsenseConsole(Loop):
-    def __init__(self, camera, backend: str, model: str, lease_s: float = 1.0, write=None):
+    def __init__(self, camera, backend: str, model: str, lease_s: float = 1.0, write=None, idle=None):
         super().__init__(lease_s, write)
         self.camera, self.backend, self.model = camera, backend, model
+        # a REAL camera's options while it does not stream: driver_realsense.device.open_device (its sensors, no pipeline). A
+        # callable, opened on first use; None on the twin (the twin answers its options itself)
+        self.idle_factory, self._idle = idle, None
         self.streaming = False
         self.latest = None
         self.frozen = None
@@ -130,12 +133,21 @@ class RealsenseConsole(Loop):
         return {"n": int(valid.size), "total": total, "fill": 100.0 * valid.size / max(1, total), "mean": float(valid.mean()),
                 "std": float(valid.std()), "min": float(valid.min()), "max": float(valid.max())}
 
+    def options(self):
+        """Where conf_* go: the streaming camera, else (real) the idle device, so options read and set before Start."""
+
+        if self.streaming or self.idle_factory is None:
+            return self.camera
+        if self._idle is None:
+            self._idle = self.idle_factory()
+        return self._idle
+
     def ready(self) -> dict:
         options = {}
         try:
-            for key, row in self.camera.conf_options().items():
+            for key, row in self.options().conf_options().items():
                 options[key] = {"min": row.minimum, "max": row.maximum, "step": row.step, "default": row.default, "ro": row.read_only}
-        except Exception:  # noqa: BLE001 - a real camera lists its options only while streaming
+        except Exception:  # noqa: BLE001 - a twin lists its options only once started; an idle real camera's refusal stays out
             options = {}
         return {"backend": self.backend, "model": self.model, "options": options,
                 "serial": getattr(self.camera, "serial", "") or "", "streaming": False}
@@ -155,6 +167,7 @@ class RealsenseConsole(Loop):
             return ["# stopped"]
         if line.verb == "hardware_reset":
             camera.hardware_reset()
+            self._idle = None  # the device re-enumerates: open it again on the next idle read
             self.streaming, self.frozen, self.latest = False, None, None
             return ["# stream dropped, options at their defaults; cam.start() again"]
         if line.verb == "capture":
@@ -166,6 +179,8 @@ class RealsenseConsole(Loop):
         if line.verb == "live":
             self.frozen = None
             return ["# f follows the stream again (nothing sent to the camera)"]
+        if line.verb in ("conf_get", "conf_set", "conf_options"):
+            camera = self.options()
         if line.verb == "conf_get":
             return [fmt(camera.conf_get(line.option))]
         if line.verb == "conf_set":
@@ -270,20 +285,36 @@ class RealsenseConsole(Loop):
                 pass
 
 
+def camera_id(serial: str, device: str) -> str:
+    """What names this row's camera to driver_realsense's ``select_device``: the RealSense serial the host handed over (the
+    row's identity.serial_number, plugins.ConsoleSpec.serial_from), else the row's USB port from the host's device id
+    (``usb:6-2`` -> ``6-2``). WHY the driver selects, not us: ``select_device`` pairs the USB device with its SDK device only
+    through the SDK's physical_port and sysfs, never by elimination, and refuses a name that matches none or two
+    (driver_realsense.device, d4d98f4)."""
+
+    return serial or device.removeprefix("usb:")
+
+
+def select_real(serial: str, device: str, **where):
+    """The connected camera this row names (driver_realsense.device.select_device; ``where``: its ``rs`` / ``sys_root``, for
+    tests on the driver's fake SDK). None or two match: ``SystemExit`` with the driver's reason; the wrong camera never opens."""
+
+    from driver_realsense.device import DeviceAmbiguousError, DeviceNotFoundError, select_device
+
+    try:
+        return select_device(camera_id(serial, device), **where)
+    except (DeviceNotFoundError, DeviceAmbiguousError) as error:
+        raise SystemExit(f"{type(error).__name__}: {error}") from error
+
+
 def build_camera(args):
     from driver_realsense import open_camera
 
     model = model_of(args.device, os.environ.get("IO_DIAGNOSTICS_USB_ID", ""), args.model_id)
     if args.backend == "real":
-        from driver_realsense import find_device_serials
-
-        serials = list(find_device_serials())
-        if len(serials) != 1:
-            # WHY refuse: the USB serial (the host's) is not the RealSense serial; with several cameras the pairing by physical
-            # port (driver_realsense.diagnostics) is not wired into this console yet, and the wrong camera must never open
-            raise SystemExit(f"--backend real needs exactly one RealSense attached; found {len(serials)}")
-        return open_camera("real", serial=serials[0], model=model), model
-    return open_camera("firmware_twin", model=model), model
+        return open_camera("real", serial=select_real(args.serial, args.device).serial, model=model), model
+    # the twin takes the row's serial when the host names one, so two rows are two cameras (and say which in their ready)
+    return open_camera("firmware_twin", model=model, **({"serial": args.serial} if args.serial else {})), model
 
 
 def main(argv=None) -> int:
@@ -291,7 +322,7 @@ def main(argv=None) -> int:
     parser.add_argument("--entity", default=".", help="the entity's path under its device (the camera itself)")
     parser.add_argument("--device", default="", help="the host's device id (usb:8086:<pid>:...; the pid names the model)")
     parser.add_argument("--backend", choices=("firmware_twin", "real"), required=True)
-    parser.add_argument("--serial", default="", help="real only: the camera's USB serial")
+    parser.add_argument("--serial", default="", help="the camera's RealSense serial (the row's identity.serial_number); empty: by its USB port")
     # WHY accepted: the host passes every console the entity's robotparts id (identity.model_id) and, on a twin with a declared
     # board image, --image (lane moteus-parts); a camera's twin takes no image
     parser.add_argument("--model-id", default="", help="the entity's robotparts id (identity.model_id), from the host")
@@ -299,7 +330,12 @@ def main(argv=None) -> int:
     parser.add_argument("--lease-s", type=float, default=1.0, help="stop the stream after this long without a host line")
     args = parser.parse_args(argv)
     camera, model = build_camera(args)
-    console = RealsenseConsole(camera, args.backend, model, args.lease_s)
+    idle = None
+    if args.backend == "real":
+        from driver_realsense.device import open_device
+
+        idle = lambda: open_device(camera.serial)  # noqa: E731 - the same camera, by its RealSense serial, with no pipeline
+    console = RealsenseConsole(camera, args.backend, model, args.lease_s, idle=idle)
     try:
         return console.serve()
     except KeyboardInterrupt:

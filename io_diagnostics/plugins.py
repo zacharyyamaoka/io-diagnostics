@@ -50,7 +50,12 @@ MATCH_KINDS = ("usb", "pci", "pci-class", "by-id", "tty", "v4l", "netdev", "host
 KNOWN_KEYS = {"name", "command", "cwd", "timeout_s", "period_s", "timeout", "period", "matches", "enabled", "replay", "env",
               "description", "diagnose_args", "exclusive", "act_timeout_s", "act_timeout", "kind", "attach", "pause_while",
               "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console"}
-CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs", "images", "syntax", "serial_flag"}
+CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs", "images", "syntax", "serial_flag", "serial_from"}
+# WHY serial_from (lane camera-routes, 2026-12-10): a RealSense's USB serial is not its RealSense serial, and with two D435s on one
+# host only the RealSense serial opens the right one. The driver already pairs the two (driver_realsense.diagnostics match_sdk:
+# by physical port or an exact serial, never by elimination) and reports the RealSense serial as the entity's
+# identity.serial_number; "identity" hands THAT to the console. "device" (the default) is the skeleton's USB serial, as before.
+CONSOLE_SERIAL_FROM = ("device", "identity")
 # WHY a syntax per console (2026-12-10, camera Command tabs): each device speaks its own line language (tview for moteus, the
 # obsbot-agent verbs for the OBSBOT, the driver's Python calls for RealSense); the host refuses a bad line with that language's
 # parser (io_diagnostics/consoles/<syntax>.py, stdlib) before it reaches the device. Default "tview" keeps moteus' files as they were.
@@ -92,6 +97,7 @@ class ConsoleSpec:
     # real console (moteus: its fdcanusb's; a camera: its own)
     syntax: str = "tview"
     serial_flag: str = "--fdcanusb"
+    serial_from: str = "device"
 
     def image_for(self, model_id: str) -> str:
         """The declared dump for this board type, or ""."""
@@ -470,7 +476,11 @@ def _console(path: Path, table: Any, here: Path, cwd: Path) -> ConsoleSpec | Non
         raise PluginConfigError(f"{path.name}: console.syntax must be one of {CONSOLE_SYNTAXES}, got {syntax!r}")
     if not isinstance(serial_flag, str) or not re.match(r"^--[a-z][a-z0-9-]*$", serial_flag):
         raise PluginConfigError(f"{path.name}: console.serial_flag is a long option (\"--serial\"), got {serial_flag!r}")
-    return ConsoleSpec(tuple(argv), tuple(entities), backend, panel, verbs, tuple(resolved), syntax=syntax, serial_flag=serial_flag)
+    serial_from = table.get("serial_from", "device")
+    if serial_from not in CONSOLE_SERIAL_FROM:
+        raise PluginConfigError(f"{path.name}: console.serial_from must be one of {CONSOLE_SERIAL_FROM}, got {serial_from!r}")
+    return ConsoleSpec(tuple(argv), tuple(entities), backend, panel, verbs, tuple(resolved), syntax=syntax, serial_flag=serial_flag,
+                       serial_from=serial_from)
 
 
 def shown_path(path: str) -> str:
