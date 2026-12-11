@@ -69,10 +69,10 @@ command = [
   "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2",
   # WHY (2026-12-10, Milestone 1): the one-DOF test rack's other slots on fdcanusb 272813EF (shoulder_free CAN 12,
   # shoulder_hardstop 13, wrist_free 14, wrist_hardstop 1, wrist_pendulum 15) gain motor rows and joint names; CAN 11 stays
-  # pendulum_can11 above. Signs are unmeasured (CAN 12/14 carry sources["sign_conflict"]). Pinned like bam_fb_v2 (bam_dev_pkgs
-  # 95744841c); re-make it / move the pin (then change the sha below):
-  #   python3 /home/bam/io-diagnostics/tools/export_description.py --hardware one_dof_test_rack --sha 95744841c
-  "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@95744841c/one_dof_test_rack",
+  # pendulum_can11 above. CAN 12/14 board signs corrected at 6b41bc35a. Pinned like bam_fb_v2 (bam_dev_pkgs
+  # 6b41bc35a); re-make it / move the pin (then change the sha below):
+  #   python3 /home/bam/io-diagnostics/tools/export_description.py --hardware one_dof_test_rack --sha 6b41bc35a
+  "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@6b41bc35a/one_dof_test_rack",
 ]
 cwd = "/home/bam/driver_moteus"
 # WHY --loaded-ids 1: CAN 1's joint has a hard stop and a gravity load, so its calibrate confirm says so.
