@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RobotDx Developer view</title>
+<style>
+  :root { --bg: #fafafa; --fg: #18181b; --muted: #52525b; --card: #fff; --line: #e4e4e7; --warn: #b45309; --code: #f4f4f5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111113; --fg: #ececef; --muted: #a1a1aa; --card: #1b1b1f; --line: #2e2e33; --warn: #f59e0b; --code: #26262b; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 32px 0 8px; }
+  .verdict { font-weight: 600; } .muted { color: var(--muted); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  pre { background: var(--code); padding: 10px 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+  figure { margin: 16px 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 6px; }
+  figcaption { color: var(--muted); font-size: 13px; padding: 6px 4px 0; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } @media (max-width: 760px) { .pair { grid-template-columns: 1fr; } }
+  ul { padding-left: 20px; } li { margin: 3px 0; } .warn { color: var(--warn); font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; } td, th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body><main>
+<h1>RobotDx Developer view</h1>
+<p class="verdict">RobotDx has a Developer page: the driver registry, which driver claims each device and how strongly, and who may open and who has open every /dev node and like_keras socket. Passive: it opens no device.</p>
+<p class="muted">2026-12-11 · io-diagnostics · decision <code>docs/peps/0013-a-developer-view-of-the-driver-registry-and.md</code> · opens from the classic page's Developer button (left ribbon, and Ctrl-K), or directly at <code>/dx/?go=developer</code></p>
+
+<h2>On this machine, live</h2>
+<p>Hardware is off, but the USB devices are plugged in. What the page found:</p>
+<ul>
+  <li><b>4 drivers registered</b> (computer, moteus, obsbot, realsense), each read in its own repo's <code>.venv</code>. driver_chnspec, driver_hikrobot and driver_iot_relay don't register under <code>robotparts.drivers</code>, so they aren't listed.</li>
+  <li><span class="warn">▲ Both fdcanusbs match on vid:pid only</span> (1209:2323 and 0483:5740, both generic ids). One has no owner. The other is held open by pid 3212 (python).</li>
+  <li>The 1209:2323 fdcanusb shows its kernel CAN netdev <code>can0</code> (down). driver_computer's <code>NetworkInterface()</code> claims the interface, but that doesn't make the computer driver the adapter's.</li>
+  <li>The webcam's video nodes open through the <b>ACL (udev uaccess)</b>, not through their mode bits. One like_keras socket, <code>grasp_scorer.sock</code>, answers but isn't named after any device.</li>
+</ul>
+<figure><img src="media/developer-view/live-light.png" alt="The Developer page on the live machine, light"><figcaption>Live, light. Problems sort first, and the health column holds a shape and a word, never colour alone.</figcaption></figure>
+<figure><img src="media/developer-view/live-dark.png" alt="The Developer page on the live machine, dark"><figcaption>Live, dark.</figcaption></figure>
+
+<h2>The fake machine: every problem it flags</h2>
+<p><code>tests/data/developer-fixture.json</code> is the rack fixture plus three invented problems. tview and a python3 both hold the fdcanusb. The user isn't in dialout. The user was added to netdev after logging in.</p>
+<div class="pair">
+  <figure><img src="media/developer-view/developer-light.png" alt="Fake machine, light"><figcaption>Fake machine, light</figcaption></figure>
+  <figure><img src="media/developer-view/developer-dark.png" alt="Fake machine, dark"><figcaption>Fake machine, dark</figcaption></figure>
+</div>
+<div class="pair">
+  <figure><img src="media/developer-view/developer-open-row-light.png" alt="A row opened"><figcaption>Click a row and the rest opens beside the tables: the reason in full, how the claim matched, its owner, keys and links.</figcaption></figure>
+  <figure><img src="media/developer-view/developer-open-row-dark.png" alt="A row opened, dark"><figcaption>The same, dark</figcaption></figure>
+</div>
+
+<h2>What turns a row amber</h2>
+<table>
+<tr><th>Table</th><th>Problem</th></tr>
+<tr><td>Devices</td><td>A claim that matches on vid:pid only, or on the vendor id only. Two drivers claiming the same device. A claimed device that has a /dev node, where no process holds the node and no attach socket is named after the device.</td></tr>
+<tr><td>Ports</td><td>A node held open by two processes (pyserial takes no lock, so the second reader silently steals bytes). A node you can't open, with the fix: <code>usermod -aG</code>, or log out and back in.</td></tr>
+<tr><td>Ports</td><td>An attach socket nobody answers on (stale).</td></tr>
+<tr><td>Drivers</td><td>No <code>.venv</code>, no <code>MATCHES</code>, an import that fails, or one name registered by two projects.</td></tr>
+</table>
+
+<h2>Proof</h2>
+<pre>uv run --project /home/bam/io-diagnostics pytest /home/bam/io-diagnostics/tests/test_developer_view.py -q   → 43 passed
+node /home/bam/io-diagnostics/tests/test_developer_page.js                                                → 36/36 checks passed</pre>
+<ul>
+  <li>The matcher is checked against <b>robot_msgs' own <code>matches</code></b>, run in driver_moteus' env (15 cases). The real driver_moteus probe returns its fdcanusb ids.</li>
+  <li>A guard fails any test that opens a <code>/dev</code> path. The page sends GETs only, and passes in light and dark (contrast 16.1 and 14.2).</li>
+  <li>Layout, measured with getBoundingClientRect: the three panels stack at 1344 px wide inside a 1440 px window, with no sideways page scroll.</li>
+  <li>Unchanged suites still pass: <code>test_dx_page.js</code> 101/101, <code>test_layouts.js</code> 200/200, <code>test_layer_placeholders.js</code> 67/67.</li>
+  <li>Three checks fail on main as well. They assume rack hardware that is off today: the live D405s, a mouse icon type, and a 500 from a live endpoint.</li>
+</ul>
+
+<h2>Not done</h2>
+<ul>
+  <li>No driver has <code>MATCH_STRINGS</code> yet, so every USB claim on this machine reads as weak. The fix goes in driver_moteus (a separate change). The probe already reads them.</li>
+  <li>The owner process per device and its socket naming are still open. The page only assumes "the socket's file name is the device key".</li>
+  <li>The page is a snapshot: <b>Read again</b> re-reads it. The registry cache refreshes when a driver's <code>pyproject.toml</code>, <code>uv.lock</code> or <code>.venv</code> changes.</li>
+</ul>
+</main></body>
+</html>

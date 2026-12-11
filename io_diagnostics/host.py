@@ -4747,6 +4747,35 @@ class Host:
         # WHY 200 for a rejection: the host answered the question ("not a number", "warn_high above error_high"), as the config writes do
         return {**answer, "ok": answer["state"] == "accepted", "path": path}, 200
 
+    # --- the Developer view (developer.py, docs/peps/0013): the driver registry, devices and their claims, ports ----------------
+    REGISTRY_WAIT_S = 20.0  # the first read of every driver's env (about 1 s each); later reads answer at once from the last one
+
+    def developer_json(self, table: str) -> dict:
+        """One Developer table as a data-ui dataset. Passive: sysfs, /proc, stat, and a connect to each like_keras attach socket."""
+
+        from io_diagnostics import developer
+        from io_facts import registry
+
+        if table not in developer.PROPERTIES:
+            raise KeyError(table)
+        if getattr(self, "driver_registry", None) is None:
+            self.driver_registry = registry.Registry()
+        found = self.driver_registry.latest(wait_s=self.REGISTRY_WAIT_S)
+        devices, _sources = self.os.skeleton()
+        mode = getattr(self.os, "mode", "live")
+        root = Path("/") if mode == "live" else getattr(self.os, "root", None)
+        holders, sockets = None, []
+        if mode == "live":
+            files = self.os._open_files()
+            files.ask()
+            latest = files.latest() or files.fresh(open_files.SCAN_TIMEOUT_S)
+            holders = (latest or {}).get("dev")
+            sockets = developer.attach_sockets()
+        elif root is not None:
+            holders = developer.holders_under(root)
+        view = developer.build(devices, found, root=root, holders=holders, sockets=sockets)
+        return developer.dataset(view, table)
+
     def settings_json(self) -> dict:
         return self.settings.json()
 

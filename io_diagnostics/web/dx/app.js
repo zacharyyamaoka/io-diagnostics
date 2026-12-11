@@ -29,7 +29,7 @@ const main = document.getElementById('dx-main');
 const rail = document.getElementById('dx-rail');
 const timeBar = document.getElementById('dx-time');
 const BOARDS = new URL('dashboards/', import.meta.url).href;
-const DESTS = ['explore', 'activity', 'dashboards', 'runs', 'settings'];
+const DESTS = ['explore', 'activity', 'dashboards', 'runs', 'developer', 'settings'];
 // this browser's choices (a private window: this visit only)
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
@@ -792,6 +792,41 @@ function mountFile(file, title) {
   };
 }
 
+// ---- Developer: the driver registry, devices and their claims, permissions and ports (io_diagnostics/developer.py) --------------
+// WHY data-ui's own tables from one .base (Zach's data-ui rule: tables start from its stock rows): each row is one calm answer with a
+// shape-and-word health only for a problem, problems sorted first, the rest of a row one click away (the table opens a row)
+
+async function mountDeveloper(root) {
+  root.innerHTML = `<div class="dx-board-view dx-developer"><div class="dx-bar"><h1>Developer</h1>
+      <span class="dx-dev-summary" role="status">Reading each driver's environment…</span><span class="dx-grow"></span>
+      <button type="button" class="dx-link dx-dev-again" title="Read the registry, the devices and the ports again">Read again</button>
+      <a class="dx-link" href="${esc(new URL('developer.base', BOARDS).pathname)}" target="_blank" rel="noopener" title="The .base file this page draws">developer.base</a></div>
+      <p class="dx-dev-you" hidden></p>
+      <data-dashboard id="dx-developer"></data-dashboard></div>`;
+  const el = root.querySelector('data-dashboard');
+  const line = root.querySelector('.dx-dev-summary');
+  const you = root.querySelector('.dx-dev-you');
+  let opened = null;
+  async function read() {
+    line.textContent = "Reading each driver's environment…";
+    // WHY this first: it waits for the registry's first read (each driver's own env, about a second each); the three tables then answer at once
+    let head = null;
+    try { head = await (await fetch('/api/v1/developer/drivers', { cache: 'no-store' })).json(); } catch (err) { line.textContent = `Not read: ${err.message}`; }
+    if (head && head.summary) line.textContent = head.registry_state === 'reading' ? `${head.summary} · still reading the registry` : head.summary;
+    if (head && head.user) {
+      const u = head.user;
+      you.hidden = false;
+      you.textContent = `You: ${u.name} (uid ${u.uid}) · groups ${u.groups.join(', ')}` + (u.pending.length ? ` · added since you logged in (log out and back in): ${u.pending.join(', ')}` : '');
+    }
+    if (opened) opened.release();
+    opened = await openBase(el, await template('developer.base'), BOARDS);
+    showTimeBar(false);
+  }
+  root.querySelector('.dx-dev-again').addEventListener('click', () => { read(); });
+  await read();
+  return { unmount() { if (opened) opened.release(); } };
+}
+
 // ---- Settings ---------------------------------------------------------------------------------------------------------------------
 
 const THEME = 'robotdx.dx.theme';
@@ -840,6 +875,7 @@ const MOUNT = {
   activity: mountFile('activity.base', 'Activity'),
   dashboards: (root, params) => mountDashboards(root, params, { openBase, go, showTimeBar, BOARDS, feed }),
   runs: mountFile('runs.base', 'Runs'),
+  developer: mountDeveloper,
   settings: mountSettings,
 };
 let shown = { dest: null, params: null, handle: null };

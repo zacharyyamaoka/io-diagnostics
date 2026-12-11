@@ -563,7 +563,7 @@ def fake_root(spec: Mapping | Path | str, root: Path | str) -> Path:
     """
 
     if not isinstance(spec, Mapping):
-        spec = json.loads(Path(spec).read_text())
+        spec = _load_spec(Path(spec))
     root = Path(root)
     for relative, attrs in spec.get("devices", {}).items():
         directory = root / "sys/devices" / relative
@@ -586,7 +586,30 @@ def fake_root(spec: Mapping | Path | str, root: Path | str) -> Path:
         link = root / relative
         link.parent.mkdir(parents=True, exist_ok=True)
         os.symlink(target, link)
+    # WHY beside the tree: a test cannot chown a file to root:dialout or log in as another user, so a fake machine says who
+    # owns each node and who "you" are here; io_facts.dev_access reads these only under a fake root (FAKE_FACTS)
+    for key in ("stat", "user"):
+        if key in spec:
+            facts = root / FAKE_FACTS / f"{key}.json"
+            facts.parent.mkdir(parents=True, exist_ok=True)
+            facts.write_text(json.dumps(spec[key]))
     return root
+
+
+FAKE_FACTS = Path("run/io-facts-fake")
+
+
+def _load_spec(path: Path) -> dict:
+    """A spec file; ``"extends": "<file beside it>"`` starts from that spec and lays this one's keys over it, map by map."""
+
+    spec = json.loads(path.read_text())
+    base = spec.pop("extends", None)
+    if not base:
+        return spec
+    merged = _load_spec(path.parent / base)
+    for key, value in spec.items():
+        merged[key] = {**merged[key], **value} if isinstance(value, Mapping) and isinstance(merged.get(key), Mapping) else value
+    return merged
 
 
 def main(argv: list[str] | None = None) -> int:

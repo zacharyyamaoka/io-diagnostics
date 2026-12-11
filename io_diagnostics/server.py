@@ -59,6 +59,7 @@ SETUP_EDITS = {"/api/v1/expect": "expect", "/api/v1/forget": "forget", "/api/v1/
 DESCRIPTION_WRITES = {f"{robot_description.API}/{op}": op for op in ("upload", "assign", "activate", "remove")}  # robot_library.py, the page's only
 COMMAND = "/api/v1/command"  # the Command tab: open | line | stream | stop | poll | close (command.py, docs/command-v1.md)
 COMMAND_FRAME = "/api/v1/command/frame"  # GET: a camera console's latest picture (?path=&token=&name=), docs/command-v1.md
+DEVELOPER = "/api/v1/developer/"  # GET <table>: drivers | devices | ports, each a data-ui dataset (developer.py)
 DIAGNOSTICS_CONFIG = "/api/v1/diagnostics/config"  # GET reads an entity's stock diagnostics; POST writes one value (the page's only)
 # the POSTs that change what a read shows: each publishes a view before it answers, so a person's write is in their next read (Host.after_write)
 SHOWN_WRITES = frozenset({"/api/v1/act", *SETUP_EDITS, *CONFIG_WRITES})
@@ -217,6 +218,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(found) if found else self._json({"error": f"no entity {path!r}"}, 404)
             if parsed.path == "/api/v1/settings":
                 return self._json(self.host.settings_json())
+            if parsed.path.startswith(DEVELOPER):  # the Developer view's tables (developer.py): drivers | devices | ports
+                try:
+                    return self._json(self.host.developer_json(parsed.path[len(DEVELOPER):]))
+                except KeyError:
+                    return self._json({"error": f"no Developer table {parsed.path!r}: drivers, devices or ports"}, 404)
             if parsed.path == robot_description.API:
                 directory = robot_description.config_dir(self.host.settings.path)
                 return self._json(robot_description.describe(self._robot_description(), self.host.state()["tree"], directory / robot_description.DESCRIPTION_FILE,

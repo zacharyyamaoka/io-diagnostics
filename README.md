@@ -89,6 +89,19 @@ board, Revert all; safety keys ask twice and are written only to a stopped board
 uv run --project /home/bam/io-diagnostics python /home/bam/io-diagnostics/io_diagnostics/cli.py serve --fixture F1 --plugins /home/bam/io-diagnostics/tests/fixtures/plugins-state --port 5412 --no-udev
 ```
 
+## Developer: the driver registry, device claims, permissions and ports
+
+One page for "what is plugged in, which driver claims it, and can anything open it": the drivers registered under `robotparts.drivers`
+with the patterns they claim (each read in its own repo's `.venv`, never imported here), the devices now with the driver claiming each
+and how (a vid:pid-only claim is amber: 0483:5740 is ST's generic Virtual COM Port), and every /dev node and like_keras attach socket
+with its owner, group, mode, whether you may open it and which processes have it open. Passive: nothing opens a device. On the classic
+page it is the Developer button in the left ribbon (and Ctrl-K); directly at `/dx/?go=developer`. The fake machine with the
+problems drawn (two processes on the fdcanusb, a user not in dialout), tested by `tests/test_developer_page.js`:
+
+```bash
+uv run --project /home/bam/io-diagnostics io-diagnostics serve --machine /home/bam/io-diagnostics/tests/data/developer-fixture.json --port 5414 --no-udev
+```
+
 ## Connected only: what answers now (docs/api-v1.md "Presence")
 
 The plug button in the Devices header (beside the eye) keeps only what answers now: adapters on USB, boards a presence pass just

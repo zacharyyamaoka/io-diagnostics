@@ -1,0 +1,42 @@
+# Developer: the driver registry, the devices plugged in now and which driver claims each (and how strongly), and every /dev node
+# and like_keras attach socket with who may open it and who has it open. Read-only and passive (io_diagnostics/developer.py):
+# sysfs, /proc, stat, and a connect to each attach socket; no device is opened. Problems first; open a row for the rest of it.
+datasets:
+  drivers:
+    data: "/api/v1/developer/drivers"
+  devices:
+    data: "/api/v1/developer/devices"
+  ports:
+    data: "/api/v1/developer/ports"
+layout:
+  columns: 12
+  rowHeight: 96
+  panels:
+    - { view: Driver registry, w: 12, h: 3 }
+    - { view: Devices now, w: 12, h: 4 }
+    - { view: Permissions & ports, w: 12, h: 4 }
+views:
+  - type: table
+    name: Driver registry
+    from: drivers
+    order: [health, name, answer, patterns, claims_now]
+    columnSize: { health: 84, name: 130, answer: 430, patterns: 380 }
+    sort:
+      - { property: health, direction: DESC }
+      - { property: name, direction: ASC }
+  - type: table
+    name: Devices now
+    from: devices
+    order: [health, name, answer, problem, usb_id, nodes, port]
+    columnSize: { health: 84, name: 210, answer: 300, problem: 420, usb_id: 100, nodes: 130 }
+    sort:
+      - { property: health, direction: DESC }
+      - { property: name, direction: ASC }
+  - type: table
+    name: Permissions & ports
+    from: ports
+    order: [health, node, answer, device, you, holders]
+    columnSize: { health: 84, node: 280, answer: 420, device: 170, you: 110 }
+    sort:
+      - { property: health, direction: DESC }
+      - { property: node, direction: ASC }

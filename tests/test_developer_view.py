@@ -311,3 +311,72 @@ def test_each_table_is_a_data_ui_dataset_with_a_calm_answer_column(machine):
         assert dataset["id"] == f"developer-{table}"
         assert {"health", "answer"} <= set(dataset["properties"])
         assert dataset["rows"] and all(set(item) <= set(dataset["properties"]) for item in dataset["rows"])
+
+
+# ----- the host's endpoint ------------------------------------------------------------------------------------------
+def test_the_host_serves_each_table_from_a_fake_machine(tmp_path):
+    import urllib.error
+    import urllib.request
+
+    from io_diagnostics.host import Host, MachineOs
+    from io_diagnostics.server import make_server, serve_in_thread
+
+    host = Host(plugins_dir=tmp_path / "plugins.d", os_source=MachineOs(FIXTURE))
+
+    class Fixed:
+        def latest(self, wait_s=0.0):
+            return registry_of(("moteus", MOTEUS_PATTERNS))
+
+    host.driver_registry = Fixed()
+    server = make_server(host, port=0)
+    serve_in_thread(server)
+    base = f"http://127.0.0.1:{server.server_address[1]}/api/v1/developer/"
+    try:
+        devices = json.loads(urllib.request.urlopen(base + "devices", timeout=10).read())
+        assert row(devices["rows"], "id", FDCANUSB)["drivers"] == "moteus"
+        ports = json.loads(urllib.request.urlopen(base + "ports", timeout=10).read())
+        assert row(ports["rows"], "node", "/dev/ttyACM0")["holders"] == "7001 tview, 7002 python3"
+        with pytest.raises(urllib.error.HTTPError) as missing:
+            urllib.request.urlopen(base + "secrets", timeout=10)
+        assert missing.value.code == 404
+    finally:
+        server.shutdown()
+        host.close() if hasattr(host, "close") else None
+
+
+def test_a_claim_on_a_devices_netdev_is_the_netdevs_not_the_whole_devices(machine):
+    """driver_computer's NetworkInterface() claims every interface, an fdcanusb's can0 or a USB NIC's too: the USB device
+    stays the claim of the driver whose USB pattern matches it, and the row says who claims its interface."""
+
+    view = build(machine, registry_of(("computer", ["host:bam-GPU", "pci:", "net:"])))
+    nic = row(view["devices"], "id", "usb:7-2")
+    assert nic["drivers"] == []
+    assert nic["node_claims"] == ["enx00e04c680001: computer"]
+    onboard = row(view["devices"], "id", "net:enp6s0")
+    assert onboard["drivers"] == ["computer"] and onboard["match"] == "interface name"
+
+
+def test_the_probe_reads_matches_from_the_package_when_it_has_no_discovery_module(tmp_path):
+    site = tmp_path / "site"
+    (site / "driver_pc").mkdir(parents=True)
+    (site / "driver_pc" / "__init__.py").write_text('MATCHES = ("host:bam-GPU", "net:")\n')
+    info = site / "driver_pc-0.1.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: driver-pc\nVersion: 0.1\n")
+    (info / "entry_points.txt").write_text("[robotparts.drivers]\npc = driver_pc\n")
+    (site / "driver_none").mkdir()
+    (site / "driver_none" / "__init__.py").write_text("")
+    info = site / "driver_none-0.1.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: driver-none\nVersion: 0.1\n")
+    (info / "entry_points.txt").write_text("[robotparts.drivers]\nnone = driver_none\n")
+    found = {item["name"]: item for item in registry.probe(sys.executable, extra_path=[site])}
+    assert found["pc"]["patterns"] == ["host:bam-GPU", "net:"] and found["pc"]["error"] is None
+    assert found["none"]["patterns"] == [] and "declares no MATCHES" in found["none"]["error"]
+
+
+def test_a_claimed_interface_with_no_dev_node_needs_no_owner_process(machine):
+    """A NIC is read through sysfs (the computer driver does): no process holding it is not a problem; a /dev node nobody holds is."""
+
+    view = build(machine, registry_of(("computer", ["net:"])))
+    assert row(view["devices"], "id", "net:enp6s0")["health"] == ""

@@ -1452,3 +1452,12 @@ A fresh doc that does not list the node:
   `hardware_id` follows the device).
 - That a `GET` runs anything: `executable` is `false`; a button runs only through `POST /api/v1/act` after its dry run.
 - That `danger` has three values: record v0.1 added `moves`; treat any value it does not know as needing a confirm.
+
+## Developer (docs/peps/0013-a-developer-view-of-the-driver-registry-and.md)
+
+`GET /api/v1/developer/drivers`, `.../devices` and `.../ports`: each a data-ui dataset (`{id, title, titleProperty, properties, rows}`
+plus `summary`, `registry_state` and `user`) for the Developer view (`/dx/?go=developer`), built by `io_diagnostics/developer.py`.
+Read-only and passive: the driver registry (every `robotparts.drivers` entry point and its `MATCHES`, read in each driver repo's own
+`.venv`), the devices now with the driver claiming each and how (`vid:pid only` is a weak match), and every /dev node and like_keras
+attach socket with who may open it and who has it open. Each row carries `health` (`▲ warn` or empty) and one `answer`. Any other
+table name is a 404.

@@ -74,6 +74,8 @@
   ];
   // the placeholder views and their names: the tree stays beside them, the breadcrumb starts with the name
   const LAYER_VIEWS = { deploy: 'Deploy', teleop: 'Teleop', data: 'Data' };
+  // Zach, 2026-12-11: "a developer like view ... where I can see the device registery, etc. maybe like the permissions etc all the port stuff"
+  const DEVELOPER_URL = '/dx/?go=developer';
 
   // ---- the sidebar style: the store, ported from Clank's workbench/store.ts (RAIL_MODES, toggleRail) ----
   // WHY the store takes its storage: tests/test_rail_mode.js runs it in node over a fake one, as Clank's store.test.ts does.
@@ -163,6 +165,7 @@
           { icon: 'i-deploy', label: 'Deploy', sub: 'Software, OTA and config (not built yet)', run: () => ctx.go('deploy') },
           { icon: 'i-teleop', label: 'Teleop', sub: 'Take over a stuck robot (not built yet)', run: () => ctx.go('teleop') },
           { icon: 'i-data', label: 'Data', sub: 'Where recorded data lives (not built yet)', run: () => ctx.go('data') },
+          { icon: 'i-code', label: 'Developer', sub: 'Driver registry, device claims, permissions and ports', run: () => { location.href = DEVELOPER_URL; } },
         ],
         actions: () => [{ icon: 'lx-sidebar', label: 'Toggle the left pane', sub: 'Ctrl+\\', run: () => sash.toggle() }],
       });
@@ -185,6 +188,12 @@
         s.ribbon.set(item.id, button);
       }
       ribbon.insertAdjacentHTML('beforeend', '<span class="gap"></span>');
+      // Developer: the driver registry, which driver claims each device, permissions and who has each port open. WHY a link to the dx
+      // page's destination: its tables are data-ui's stock tables (Zach's data-ui rule), which live on /dx/; one view, two entry points
+      const developer = label(ctx.iconButton({ icon: 'i-code', title: 'Developer: driver registry, device claims, permissions and ports' }), 'Developer');
+      developer.dataset.l1 = 'developer';
+      developer.addEventListener('click', () => { location.href = DEVELOPER_URL; });
+      ribbon.appendChild(developer);
       const gear = ctx.iconButton({ icon: 'gear', title: 'Settings (View options: group, sort, skin, mode)' });
       gear.dataset.voAnchor = '1';
       gear.dataset.voPlace = 'right';
