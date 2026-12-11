@@ -112,6 +112,20 @@ def test_a_part_with_an_os_row_takes_that_row_and_the_os_row_folds_into_it(tmp_p
     assert nodes[f"{NIC_OS}/enp6s0"]["parent"] == NIC_OS, "the interface stays under its NIC"
 
 
+def test_a_folded_os_row_says_which_part_diagnoses_it_not_no_driver_diagnostics(tmp_path):
+    """WHY (handoff 2026-12-10, left item): the GPU's own PCI function read "no driver diagnostics" while the GPU part above it
+    is exactly that diagnosis. A folded OS row is claimed by its part, and its line names the part."""
+
+    nodes = nodes_of(host_with_computer(tmp_path).state()["tree"])
+    for part, os_row in (("gpu-0000-01-00-0", GPU_OS), ("disk-nvme0n1", NVME_OS), ("net-enp6s0", NIC_OS)):
+        message = nodes[os_row]["message"]
+        assert "no driver diagnostics" not in message, f"{os_row}: {message}"
+        assert f"diagnosed as {nodes[f'host/{part}']['name']}" in message, f"{os_row}: {message}"
+        assert nodes[os_row]["claimed"] is True, os_row
+    # a physical OS row no part or plugin claims keeps saying so
+    assert "no driver diagnostics" in nodes[SATA_OS]["message"]
+
+
 def test_the_part_row_opens_the_parts_own_page(tmp_path):
     host = host_with_computer(tmp_path)
     assert host.node("host/gpu-0000-01-00-0")["contract_page"]["id"] == "gpu"

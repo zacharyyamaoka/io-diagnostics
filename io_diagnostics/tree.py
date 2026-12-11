@@ -583,6 +583,16 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
         same_hardware[os_path] = path
         parent[path], edge[path] = parent[os_path], "via"
         parent[os_path], edge[os_path] = path, "part_of"
+    # WHY (handoff 2026-12-10): the folded OS row IS the part's hardware, so the part's driver diagnoses it: claim its device and
+    # say so on its presence line, never "no driver diagnostics" one click below the GPU that is that diagnosis
+    for os_path, path in same_hardware.items():
+        device_id = layer.device_of_path.get(os_path)
+        if device_id is not None:
+            plugin_devices.add(device_id)
+        statuses[:] = [dataclasses.replace(status, message=status.message.replace("no driver diagnostics",
+                                                                                   f"diagnosed as {entities[path].name}"))
+                       if status.path == os_path and "no driver diagnostics" in (status.message or "") else status
+                       for status in statuses]
     # each part in its OS row's place (bus order), so the tree reads in slot order
     order = [path for path in entities if path not in same_hardware.values()]
     for os_path, part in same_hardware.items():
