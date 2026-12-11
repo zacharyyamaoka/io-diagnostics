@@ -79,6 +79,34 @@ def write_v6(bodies: dict[str, str]) -> None:
     V6.write_text(text)
 
 
+def apply_picks(spec: str) -> None:
+    """Write `key=ref,…` (copied from the report's "Copy" button) into docs/type_icons.py as the new picks."""
+
+    import datetime
+    path = ROOT / "docs" / "type_icons.py"
+    text, by_key = path.read_text(), {icon.key: icon for icon in TYPES}
+    for item in filter(None, spec.split(",")):
+        key, ref = item.strip().split("=", 1)
+        icon = by_key.get(key)
+        if icon is None or ref not in icon.candidates:
+            raise SystemExit(f"--picks: {item!r} is not one of the five candidates for a known type")
+        entry = re.compile(r'(IconType\("' + re.escape(key) + r'", .*?\), )(\d+)(,\n\s*)"(?:[^"\\]|\\.)*"\)', re.S)
+        why = f"Zach's pick, from the report ({datetime.date.today()})"
+        text, count = entry.subn(lambda m: f'{m.group(1)}{icon.candidates.index(ref)}{m.group(3)}"{why}")', text, count=1)
+        if count != 1:
+            raise SystemExit(f"--picks: could not find {key!r} in {path}")
+    path.write_text(text)
+    print(f"picks -> {path}")
+
+
+def existing_shots(out: Path) -> dict[str, str]:
+    """Keep the before/after screenshots of the last build when no --shot is given (so an apply never drops them)."""
+
+    if not out.exists():
+        return {}
+    return {html.unescape(alt): src for src, alt in re.findall(r'<figure class="shot"><img src="([^"]*)" alt="([^"]*)"', out.read_text())}
+
+
 def tile(body: str, size: int) -> str:
     return (f'<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="none" stroke="currentColor" stroke-width="{1.7 if size <= 20 else 1.6}" '
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{body}</svg>')
@@ -90,23 +118,39 @@ def report(bodies: dict[str, str], out: Path, shots: dict[str, str]) -> None:
         cells = []
         for index, ref in enumerate(icon.candidates):
             picked = index == icon.pick
-            cells.append(f'<figure class="c{" pick" if picked else ""}"><div class="big">{tile(bodies[ref], 40)}</div>'
+            cells.append(f'<button type="button" class="c{" pick" if picked else ""}" data-key="{icon.key}" data-ref="{ref}" aria-pressed="false">'
+                         f'<span class="tag">current</span><div class="big">{tile(bodies[ref], 40)}</div>'
                          f'<div class="row">{tile(bodies[ref], 16)}<span>{html.escape(icon.examples.split(",")[0])}</span></div>'
-                         f'<figcaption>{"★ " if picked else ""}{index + 1}. {SOURCE_NAMES[ref[0]]} <code>{html.escape(ref[2:])}</code></figcaption></figure>')
-        sections.append(f'<section><h3>{html.escape(icon.label)} <code>{icon.key}</code></h3><p class="ex">{html.escape(icon.examples)}</p>'
-                        f'<div class="grid">{"".join(cells)}</div><p class="why">★ {html.escape(icon.why)}</p></section>')
+                         f'<span class="cap">{index + 1}. {SOURCE_NAMES[ref[0]]} <code>{html.escape(ref[2:])}</code></span></button>')
+        current = icon.candidates[icon.pick]
+        sections.append(f'<section id="t-{icon.key}" data-key="{icon.key}" data-current="{current}" data-label="{html.escape(icon.label)}">'
+                        f'<h3>{html.escape(icon.label)} <code>{icon.key}</code></h3><p class="ex">{html.escape(icon.examples)}</p>'
+                        f'<div class="grid" role="radiogroup" aria-label="{html.escape(icon.label)}">{"".join(cells)}</div>'
+                        f'<p class="why">Current pick: {html.escape(icon.why)}</p></section>')
     figs = "".join(f'<figure class="shot"><img src="{src}" alt="{html.escape(cap)}"><figcaption>{html.escape(cap)}</figcaption></figure>'
                    for cap, src in shots.items())
     out.write_text(f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RobotDx type icons</title>
 <style>
-:root{{--bg:#fbfaf7;--fg:#1f1e1c;--mut:#6b6862;--card:#fff;--line:#e6e2da;--acc:#c96442;--row:#f3f1ec}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#1c1b19;--fg:#ecebe7;--mut:#a29f97;--card:#262522;--line:#3a3834;--acc:#e08a68;--row:#2e2c29}}}}
+:root{{--bg:#fbfaf7;--fg:#1f1e1c;--mut:#6b6862;--card:#fff;--line:#e6e2da;--acc:#c96442;--row:#f3f1ec;--you:#2f6fdb;--youbg:#eaf1fd}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#1c1b19;--fg:#ecebe7;--mut:#a29f97;--card:#262522;--line:#3a3834;--acc:#e08a68;--row:#2e2c29;--you:#6ea2ff;--youbg:#1f2a3d}}}}
 body{{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}}main{{max-width:1100px;margin:0 auto;padding:24px 16px 64px}}
 h1{{font-size:22px;margin:0 0 4px}}h2{{font-size:17px;margin:32px 0 8px}}h3{{font-size:15px;margin:0}}code{{font:12px ui-monospace,monospace;color:var(--mut)}}
 .lede{{font-size:15px}}section{{border-top:1px solid var(--line);padding:16px 0}}.ex{{margin:2px 0 10px;color:var(--mut)}}
 .grid{{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}}@media(max-width:700px){{.grid{{grid-template-columns:repeat(2,1fr)}}}}
 .c{{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}}.c.pick{{border:2px solid var(--acc)}}
+.c{{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;position:relative}}
+.c:hover{{border-color:var(--mut)}}.c:focus-visible{{outline:2px solid var(--you);outline-offset:2px}}
+.c .tag{{display:none;position:absolute;top:6px;right:6px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--acc)}}.c.pick .tag{{display:block}}
+.c.mine{{border:2px solid var(--you);background:var(--youbg)}}.c.mine .cap{{color:var(--you);font-weight:600}}.c.mine .cap::before{{content:"✓ yours · "}}
+.cap{{display:block;font-size:12px;margin-top:6px}}.pick .cap{{color:var(--acc)}}
+.bar{{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}}
+.bar b{{margin-right:auto}}.bar button{{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}}
+.bar button.primary{{background:var(--you);border-color:var(--you);color:#fff}}.bar button:disabled{{opacity:.45;cursor:default}}
+#cmd{{width:100%;font:12px ui-monospace,monospace;color:var(--mut);word-break:break-all;margin:0}}#cmd:empty{{display:none}}
+.set{{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}}
+.set a{{display:flex;gap:8px;align-items:center;padding:3px 6px;border-radius:6px;color:inherit;text-decoration:none;font-size:13px}}.set a:hover{{background:var(--row)}}
+.set a svg{{flex:none}}.set a.changed{{background:var(--youbg);color:var(--you);font-weight:600}}
 .big{{display:flex;justify-content:center;padding:6px 0 10px;color:var(--fg)}}.row{{display:flex;gap:6px;align-items:center;background:var(--row);border-radius:6px;padding:4px 6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .row svg{{flex:none;color:var(--mut)}}figcaption{{font-size:12px;margin-top:6px}}.pick figcaption{{color:var(--acc);font-weight:600}}.why{{margin:8px 0 0;color:var(--mut)}}
 .shots{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}}.shot{{margin:0}}.shot img{{max-width:100%;border:1px solid var(--line);border-radius:8px}}
@@ -115,10 +159,54 @@ h1{{font-size:22px;margin:0 0 4px}}h2{{font-size:17px;margin:32px 0 8px}}h3{{fon
 <p class="lede"><b>Every row in the entity tree now says what it is at a glance: {len(TYPES)} types (was 19), each picked from five stock candidates (Lucide, Tabler, or the tree's old icon).</b>
 The computer is a computer again — the computer plugin had been sending a generic <code>device</code> hint for the host row, which overrode its own icon.
 Disks, RAM, GPU, Wi-Fi, Ethernet, audio, keyboard and mouse now each get their own icon instead of sharing <code>chip</code> / <code>pci</code> / <code>device</code> / <code>hid</code>.</p>
-<p>Each card: the icon at 40 px, then at 16 px in a tree-style row (the size you see it at). ★ = the pick, orange border. To change a pick: edit <code>pick=</code> in <code>docs/type_icons.py</code> and run <code>python3 docs/build_type_icons.py</code>.</p>
-<h2>Before → after, in the real app</h2><div class="shots">{figs}</div>
+<p><b>Pick your own:</b> click the card you prefer in any row — it turns blue. Orange "current" is what the tree draws now. Your choices stay in this browser.
+When you're done, press <b>Copy for Claude</b> and paste it into the chat: I apply it, rebuild the tree's icons, test and promote. (Or run the copied command yourself.)</p>
+<div class="bar"><b id="count">No changes yet</b><button type="button" id="reset" disabled>Reset to current</button><button type="button" class="primary" id="copy" disabled>Copy for Claude</button><p id="cmd"></p></div>
+<h2>Your set, at tree size</h2><div class="set" id="set"></div>
 <h2>The choices</h2>{"".join(sections)}
-</main></html>""")
+<h2>Before → after, in the real app</h2><div class="shots">{figs}</div>
+</main>
+<script>
+(() => {{
+  const STORE = 'robotdx-type-icon-picks-v1', BUILD = 'python3 /home/bam/io-diagnostics/docs/build_type_icons.py --picks ';
+  const sections = [...document.querySelectorAll('section[data-key]')];
+  let mine = {{}};
+  try {{ mine = JSON.parse(localStorage.getItem(STORE) || '{{}}') || {{}}; }} catch (e) {{ mine = {{}}; }}
+  const save = () => {{ try {{ localStorage.setItem(STORE, JSON.stringify(mine)); }} catch (e) {{}} }};
+  const chosen = (s) => mine[s.dataset.key] || s.dataset.current;
+  const changes = () => sections.filter((s) => mine[s.dataset.key] && mine[s.dataset.key] !== s.dataset.current);
+  function render() {{
+    const set = document.getElementById('set'); set.textContent = '';
+    for (const s of sections) {{
+      const ref = chosen(s);
+      for (const c of s.querySelectorAll('.c')) {{ const on = c.dataset.ref === ref && ref !== s.dataset.current; c.classList.toggle('mine', on); c.setAttribute('aria-pressed', String(c.dataset.ref === ref)); }}
+      const card = s.querySelector(`.c[data-ref="${{ref}}"]`), a = document.createElement('a');
+      a.href = '#t-' + s.dataset.key; a.className = ref !== s.dataset.current ? 'changed' : '';
+      a.innerHTML = card.querySelector('.row svg').outerHTML; a.append(s.dataset.label); set.append(a);
+    }}
+    const changed = changes(), n = changed.length;
+    document.getElementById('count').textContent = n ? `${{n}} change${{n > 1 ? 's' : ''}} from current: ` + changed.map((s) => s.dataset.label).join(', ') : 'No changes yet — click a card to pick it';
+    document.getElementById('copy').disabled = document.getElementById('reset').disabled = !n;
+    document.getElementById('cmd').textContent = n ? text() : '';
+  }}
+  const text = () => BUILD + changes().map((s) => `${{s.dataset.key}}=${{mine[s.dataset.key]}}`).join(',');
+  document.addEventListener('click', (e) => {{
+    const c = e.target.closest('.c'); if (!c) return;
+    const s = c.closest('section');
+    if (c.dataset.ref === s.dataset.current) delete mine[s.dataset.key]; else mine[s.dataset.key] = c.dataset.ref;
+    save(); render();
+  }});
+  document.getElementById('reset').onclick = () => {{ mine = {{}}; save(); render(); }};
+  document.getElementById('copy').onclick = async (e) => {{
+    const t = 'Apply my RobotDx icon picks: ' + text();
+    try {{ await navigator.clipboard.writeText(t); }} catch (err) {{
+      const r = document.createRange(); r.selectNodeContents(document.getElementById('cmd')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy');
+    }}
+    e.target.textContent = 'Copied ✓'; setTimeout(() => {{ e.target.textContent = 'Copy for Claude'; }}, 1600);
+  }};
+  render();
+}})();
+</script></html>""")
 
 
 def main() -> None:
@@ -128,14 +216,20 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("/home/bam/io-diagnostics/reports/media/type-icons-2026-12-10.html"))
     parser.add_argument("--shot", action="append", default=[], help="caption=path.png, embedded as data URI")
     parser.add_argument("--no-v6", action="store_true")
+    parser.add_argument("--picks", help="key=ref,… from the report's Copy button: make those the picks")
     args = parser.parse_args()
+    if args.picks:
+        apply_picks(args.picks)
+        import importlib, type_icons
+        global TYPES
+        TYPES = importlib.reload(type_icons).TYPES
     if args.lucide and args.tabler:
         vendor(args.lucide, args.tabler)
     bodies = json.loads(VENDORED.read_text())
     if not args.no_v6:
         write_v6(bodies)
     import base64
-    shots = {}
+    shots = {} if args.shot else existing_shots(args.out)
     for item in args.shot:
         caption, path = item.split("=", 1)
         shots[caption] = "data:image/png;base64," + base64.b64encode(Path(path).read_bytes()).decode()
