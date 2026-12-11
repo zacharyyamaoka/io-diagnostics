@@ -92,12 +92,22 @@ pre{background:var(--card);border:1px solid var(--line);padding:10px;border-radi
 <li><b>I added the <code>interfaces/__init__.py</code> exports myself.</b> That file belongs to the architecture session, whose ladder plugin had already landed and which was asleep. The change only adds lines.</li>
 </ul>
 
+<h2>Finished after the move (Dec 10, evening)</h2>
+<p>The chat moved from the dfuture account (it hit its weekly limit) and closed two loose ends. Live on Preview <code>:8821</code>, read from <code>/api/v1/state</code>:</p>
+<pre>host/net-enp6s0                    | Realtek RTL8111H (enp6s0)       | rx 64.24 · tx 77.21 Mbit/s of 1000 Mbit/s
+host/net-wlp5s0                    | ASUS PCE-AXE59BT (wlp5s0)       | down
+host/pci-0000-00/pci-0000-01-00.0  | AD103 [GeForce RTX 4080 SUPER]  | Display controller · kernel driver nvidia · diagnosed as NVIDIA GeForce RTX 4080 SUPER</pre>
+<ul>
+<li><b>Network rows read "&lt;card&gt; (&lt;interface&gt;)"</b>, like disk rows. The card's name comes from robotparts' map (each rule now carries its part's brand + model, pinned to <code>part.py</code> by a test): robotparts <code>edb57f0</code>, driver_computer <code>1b70569</code>.</li>
+<li><b>A folded OS row is claimed by its part</b> and says "diagnosed as &lt;part&gt;" instead of "no driver diagnostics": io-diagnostics <code>ba65679</code>. Unclaimed rows (the SATA controller) still say "no driver diagnostics".</li>
+<li><b>driver_computer has a remote:</b> <code>github.com/zacharyyamaoka/driver_computer</code>, <b>private</b>. Its sibling drivers are public; making it public is your call (<code>gh repo edit zacharyyamaoka/driver_computer --visibility public --accept-visibility-change-consequences</code>).</li>
+<li><b>Tests:</b> each new test failed first and passes now. driver_computer: 153 passed. robotparts 2.15: 15 passed, and changing a name turns it red. io-diagnostics: the only failures are ones main already has, plus the known live_feed flake under load, which passes when run alone.</li>
+</ul>
+
 <h2>Left</h2>
 <ul>
 <li><b>Robotparts categories:</b> done, see the update above. Still missing: product photos (needed for level 2), a fan part, and published per-part M2 fits. The site build doesn't read <code>DRIVER</code>/<code>CONTRACT</code> yet.</li>
-<li><b>Folded PCI rows:</b> the inner PCI function still says "no driver diagnostics", and the network rows are labelled by interface name (<code>enp6s0</code>) rather than the card. Both are cosmetic.</li>
 <li><b>SERVO and camera pages are proven only on recorded readings.</b> Live moteus and RealSense belong to the driver session.</li>
-<li><b>driver_computer has no remote yet.</b> RobotDx runs it from <code>/home/bam/driver_computer</code>.</li>
 <li><b>Two pull-ups for you to run:</b> <code>/home/bam/data_recorder</code>'s local <code>main</code> is behind origin because of an old uncommitted <code>uv.lock</code>. Once it's clean, run <code>git -C /home/bam/data_recorder pull --ff-only</code>.</li>
 <li><b>Item 1, the driver template</b> (package_template <code>driver</code> kind), stays with the "Robot models architecture" session.</li>
 </ul>
