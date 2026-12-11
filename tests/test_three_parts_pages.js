@@ -23,9 +23,9 @@ const SHOTS = process.env.IO_DIAG_SHOTS || '';
 const MEASURED = [];
 const PARTS = [
   { name: 'hikrobot', page: 'camera/rgb', row: 'host/hikrobot-DA8996127', tabs: ['Stream', 'Frame', 'Settings'], label: /MV-CL043-A1GC/,
-    settings: ['exposure time', 'gain'], filled: {}, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
+    settings: ['exposure time', 'gain'], filled: { 'exposure time': /^5\.00e-5$/, gain: /^0$/ }, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
   { name: 'chnspec', page: 'camera/hyperspectral', row: 'host/chnspec-FSP261001', tabs: ['Stream', 'Frame', 'Settings'], label: /FS-19S/,
-    settings: ['exposure time', 'gain'], filled: { gain: /^2$/ }, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
+    settings: ['exposure time', 'gain'], filled: { 'exposure time': /^1\.00e-4$/, gain: /^6\.02$/ }, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
   { name: 'lamps', page: 'switch/light', row: 'host/lamps', tabs: ['State', 'Command', 'Settings'], label: /lamps/i,
     settings: ['watchdog timeout'], filled: { 'watchdog timeout': /^0$/ }, panels: { State: 'values', Command: 'command_form', Settings: 'settings_form' } },
 ];
