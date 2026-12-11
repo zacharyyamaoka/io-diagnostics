@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera routes</title>
+<style>
+:root { --bg: #fafaf9; --fg: #1c1917; --muted: #6b6760; --line: #e4e2de; --card: #fff; --ok: #15803d; --warn: #b45309; --code: #f3f2ef; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161514; --fg: #eeece8; --muted: #a29e97; --line: #33312e; --card: #1e1d1b; --ok: #4ade80; --warn: #fbbf24; --code: #262422; } }
+:root[data-theme="dark"] { --bg: #161514; --fg: #eeece8; --muted: #a29e97; --line: #33312e; --card: #1e1d1b; --ok: #4ade80; --warn: #fbbf24; --code: #262422; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 26px; margin: 0 0 6px; } h2 { font-size: 19px; margin: 34px 0 8px; border-top: 1px solid var(--line); padding-top: 22px; }
+.verdict { font-size: 16px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--ok); padding: 12px 14px; border-radius: 6px; }
+.muted { color: var(--muted); } code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 13px; overflow-wrap: anywhere; }
+figure { margin: 14px 0; } figure img { width: 100%; border: 1px solid var(--line); border-radius: 6px; display: block; }
+figcaption { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; } th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; } .ok { color: var(--ok); font-weight: 600; }
+.scroll { overflow-x: auto; } ul { padding-left: 20px; }
+</style></head>
+<body><main>
+<h1>Camera routes: the OBSBOT through its LAN door, two RealSense on one host</h1>
+<p class="muted">RobotDx (io-diagnostics) · lane <code>lane/camera-routes</code> · 2026-12-10 · hardware was OFF: a fake door and firmware twins, the box (192.168.1.67) never contacted</p>
+<p class="verdict"><b>An OBSBOT on another computer is a RobotDx row with a working Command tab, its host one value in the declaration; and each RealSense row now commands exactly its own camera by RealSense serial.</b> Proved on a fake door (driver_obsbot's own gateway + node on the twin) and on twin D435s / the driver's fake SDK. On branch, not merged (the dispatcher lands it). The door declaration ships <code>enabled = false</code> until the real check on 2026-12-11.</p>
+
+<h2>1 · The OBSBOT through the arm mini PC's door</h2>
+<p>Zach (12-07): moving the camera should be "just change the host in the system description". It is: <code>plugins.d/obsbot_door.toml</code> carries <code>OBSBOT_NET_TCP = "192.168.1.67:47911"</code> (obsbot-net's own variable) and <code>OBSBOT_DOOR_NAME = "cell-3lf70284"</code>. The test fixture differs from it in that address only (asserted).</p>
+<div class="two">
+<figure><img src="media/camera-routes-2026-12-10/door-row.png" alt="The door row's diagnostics"><figcaption>The row under this Computer, its four checks read through the door: door, health (the box node's own), pan tilt zoom, moves.</figcaption></figure>
+<figure><img src="media/camera-routes-2026-12-10/door-command.png" alt="The door row's Command tab"><figcaption>Command: typed <code>goto --pan 40 --tilt -20 --zoom 30</code>; the picture is the box's JPEG, passed through. Pill: <i>real camera · LAN door</i>; greeting names the computer and door.</figcaption></figure>
+</div>
+<ul>
+<li><code>plugins/obsbot_door.py</code>: diagnose connects, takes the gateway's cached state + health, leaves (read-only). Door down = <code>DoorUnreachable</code>, no made-up pose.</li>
+<li><code>io_diagnostics/consoles/obsbot_door.py</code> <code>DoorCamera</code>: the door dressed as the camera API the existing console drives; <code>obsbot_console.py --door</code>. Pictures only while the page looks (subscribe / unsubscribe; the box's image lease follows).</li>
+<li>Not invented: the gimbal's slew ("now" = told, as for a USB camera) and step sizes are not on the wire.</li>
+<li>Fake door = <code>tests/fixtures/plugins-obsbot-door/fake_door.py</code>: driver_obsbot's <code>CameraGateway</code> + <code>CameraService</code>, unchanged, dora hop replaced by a direct call, twin camera, loopback. The box's <b>pinned</b> obsbot-net CLI also reads it (status, goto, snapshot all OK).</li>
+</ul>
+
+<h2>2 · Two RealSense on one host</h2>
+<div class="two">
+<figure><img src="media/camera-routes-2026-12-10/realsense-overhead.png" alt="Overhead D435 tab"><figcaption>usb 6-1 row: greeting says <i>RealSense serial 042222070792</i>.</figcaption></figure>
+<figure><img src="media/camera-routes-2026-12-10/realsense-side.png" alt="Side D435 tab"><figcaption>usb 6-2 row: <i>RealSense serial 044322072026</i>, streaming its own twin.</figcaption></figure>
+</div>
+<ul>
+<li>New console word <code>serial_from = "identity"</code> (<code>intel_rgbd.toml</code>): the host hands the console the row's <code>identity.serial_number</code>, which driver_realsense's diagnose pairs by physical port, never the USB serial.</li>
+<li>Real path: driver_realsense <code>device.select_device</code> (d4d98f4, per the coordinator; no shim, driver not edited); an unpaired row falls back to its USB port. <code>cam.conf_*</code> and the ready's option table go to the idle camera (<code>device.open_device</code>, no pipeline) before Start.</li>
+<li>Tests: two twin D435s, each console's argv holds its RealSense serial and never a USB one; and <code>select_real</code> on the driver's own fake SDK + sysfs (two D435s): each by serial, unpaired by port, unknown refused, 0 pipelines.</li>
+</ul>
+
+<h2>Measured, not just present</h2>
+<div class="scroll"><table>
+<tr><th>Element</th><th>Rect (x, y, w × h) at 1600×1000</th><th>In view · not covered</th></tr>
+<tr><td>Door row: title · tab bar</td><td>373,80 301×25 · 325,185 1275×37</td><td>yes · yes</td></tr>
+<tr><td>Door Command: picture · plot</td><td>358,503 435×245 · 356,312 1213×170</td><td>yes · yes</td></tr>
+<tr><td>Door Command: LAN-door pill · STOP · look ◀ · console input</td><td>1317,250 142×20 · 1473,243 96×34 · 807,558 40×30 · 1325,883 246×23</td><td>yes · yes</td></tr>
+<tr><td>RealSense (both rows): frame · STOP · console input</td><td>358,347 689×517 · 1473,245 96×34 · 1295,883 276×23</td><td>yes · yes</td></tr>
+</table></div>
+<p class="muted">Page errors: none. Shots from <code>docs/record_camera_routes.js</code> against the real RobotDx server on lane port 8843.</p>
+
+<h2>Decision surface</h2>
+<p><b>Decided for you</b></p>
+<ul>
+<li>The door row hangs under this Computer, named after the other one (as the hyper box's parts do), not under a new mini-PC row. Undo: change <code>records()</code> paths in <code>plugins/obsbot_door.py</code>.</li>
+<li><code>obsbot_door.toml</code> ships <code>enabled = false</code> so Preview does not start polling the box tonight. Undo: flip it after the check.</li>
+<li>A plugin entity of kind <code>camera</code> gets the camera icon (<code>tree._plugin_icon</code>, one line).</li>
+</ul>
+<p><b>Left / parked for 2026-12-11 (hardware)</b></p>
+<ul>
+<li>Door: <code>OBSBOT_NET_TCP=192.168.1.67:47911 OBSBOT_DOOR_NAME=cell-3lf70284 uv run --quiet --project /home/bam/driver_obsbot python /home/bam/io-diagnostics/plugins/obsbot_door.py diagnose --device ""</code>, then a 5° look and back from the console (<code>docs/remote-parts.md</code>), then enable.</li>
+<li>RealSense: the driver's real check <code>env DRIVER_REALSENSE_REAL=1 uv run --project /home/bam/driver_realsense --extra real --group dev pytest -q /home/bam/driver_realsense/tests/test_real_config.py -k real_camera</code>, then open both rows' Command tabs.</li>
+<li>Retire <code>dora_obsbot.toml</code> (it checks a node on this computer that no longer runs since the camera moved) once the door row is on.</li>
+</ul>
+<p><b>Not done:</b> RobotDx's Configuration tab against the real intel_rgbd plugin's new <code>config</code> records / <code>set_config</code> was not driven end to end (the host already passes record version 0.2 on every invocation; the driver side is tested on its fake SDK).</p>
+</main></body></html>
