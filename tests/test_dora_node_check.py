@@ -91,6 +91,9 @@ def test_shipped_declarations_load_as_checks_on_the_right_rows():
     assert obsbot_problems == [] and belt_problems == []
     assert (obsbot.kind, obsbot.attach) == ("check", "usb:3564:fef4@1-2")
     assert (belt.kind, belt.attach) == ("check", "host")
+    # WHY obsbot's is shipped disabled (2026-12-11): obsbot-dataflow no longer runs here; a USB camera's row is its like_keras owner's
+    # (obsbot_ptz_camera.toml) and the mini PC's camera is the obsbot-net door (tests/test_obsbot_owner.py)
+    assert belt.enabled and not obsbot.enabled
     for plugin in (obsbot, belt):
-        assert plugin.enabled and "--" in plugin.command
+        assert "--" in plugin.command
         assert str(CHECK) in " ".join(plugin.command)

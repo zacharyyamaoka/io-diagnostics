@@ -7,9 +7,11 @@
 name = "dora_obsbot"
 kind = "check"
 description = "the OBSBOT's dora node: live, its health, its supervisor"
-# WHY enabled: read-only. `dora list`, `systemctl --user is-active`, and obsbot-net reading its gateway's CACHED
-# state and health over a unix socket: no command reaches the camera, no stream is opened.
-enabled = true
+# WHY disabled (2026-12-11): obsbot-dataflow.service no longer runs on this computer; the OBSBOT on the arm's mini PC is reached
+# through its obsbot-net LAN door (obsbot_door.toml), and a camera plugged in here is read through its like_keras owner
+# (obsbot_ptz_camera.toml). Attached to the local USB camera, this check painted its row "DORA CRITICAL - no dora node".
+# Read-only when enabled: `dora list`, `systemctl --user is-active`, and obsbot-net's CACHED state over a unix socket.
+enabled = false
 command = ["/usr/bin/python3", "{root}/plugins/checks/dora_node.py", "--dataflow", "obsbot", "--node", "obsbot_node",
            "--unit", "obsbot-dataflow.service", "--summary", "pan_deg", "--summary", "tilt_deg", "--summary", "zoom",
            "--summary", "moves_seq", "--",

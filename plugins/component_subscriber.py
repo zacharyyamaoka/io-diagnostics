@@ -457,6 +457,10 @@ def owner_rows(sheet: Mapping, contract_of_impl: Mapping[str, str]) -> list[dict
                        None)
         rows.append({"path": path, "via": path.rpartition("/")[0] or None, "contract": contract_of_impl.get(impl, ""),
                      "ports": ports, "request": request, "utilities": _utility_rows(info)})
+    if len(rows) == 1:
+        # WHY: robot_drivers' default owner (launcher.part_deployment: a driver alone in its component, named "part") has no
+        # children; that one component IS the device (a plugged camera), so it is the device row, never a "part" child under it.
+        rows[0] = {**rows[0], "path": "", "via": None}
     return sorted(rows, key=lambda row: (row["path"].count("/"), row["path"]))
 
 
@@ -492,8 +496,14 @@ def decode_reply(reply: Mapping) -> dict:
             "dry_run": bool(loads(meta.get("dry_run"), False)), "values": values}
 
 
-def label_of(state: Any, fallback: str) -> str:
-    """The part's own name as its reading reports it (ServoState.name, a bus status's header.frame_id), else the row's path."""
+OPTICAL = "_optical"  # REP 103: a camera's image is stamped in its sensor's optical frame, "<sensor>_optical"
+
+
+def label_of(state: Any, fallback: str, settings: Any = None) -> str:
+    """The part's own name as its reading reports it (ServoState.name, a bus status's header.frame_id), else the row's path.
+
+    WHY the optical frame is not a name (2026-12-11, the real OBSBOT rows read "OBSBOT Tiny 4K_optical"): a camera's Image is
+    stamped in ``<sensor>_optical``; its settings carry the sensor's own frame, and without them the suffix is dropped."""
 
     value = plain(state) if state is not None else {}
     if isinstance(value, dict):
@@ -502,7 +512,10 @@ def label_of(state: Any, fallback: str) -> str:
             return name[0]
         frame = field_of(value, "header.frame_id")
         if isinstance(frame, str) and frame:
-            return frame
+            if not frame.endswith(OPTICAL) or frame == OPTICAL:
+                return frame
+            own = field_of(plain(settings), "header.frame_id") if settings is not None else None
+            return own if isinstance(own, str) and own else frame[:-len(OPTICAL)]
     return fallback
 
 
@@ -565,7 +578,7 @@ def owner_lines(table: dict, device: Mapping, *, source: str, period_s: float, w
                           "message": f"attached to the device's owner: {len(rows)} component{'s' * (len(rows) != 1)} at {address}",
                           "values": [{"key": "via", "value": f"like_keras owner at {address}"}]}]
     for row in rows:
-        title = label_of(row["got"].get("state"), row["path"] or source)
+        title = label_of(row["got"].get("state"), row["path"] or source, row["got"].get("settings"))
         if (line := utilities_line(row, source=source)) is not None:
             lines.append(line)
         found = records_for(row["path"], title, row["contract"] or "", row["got"], row["missing"], source=source,

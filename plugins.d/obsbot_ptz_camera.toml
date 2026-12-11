@@ -1,44 +1,32 @@
-# IO diagnostics plugin: the obsbot_ptz_camera driver's own diagnostics (OBSBOT PTZ webcams, USB 3564:*).
-# Boundary: docs/build-plan-v1.md "Plugin boundary". The host appends one verb to `command`:
-#   describe | diagnose --device <id> | act --device <id> --action <name> [--confirm <token>] [--dry-run]
-# and reads diagnostics-record/0 JSON lines (contract/record.py) from stdout.
-# Run by hand (sysfs, /proc and the V4L2 control plane's read ioctls; never the stream, never the gimbal):
-#   uv run --project /home/bam/driver_obsbot python -m driver_obsbot.diagnostics diagnose
+# IO diagnostics plugin: OBSBOT-family USB cameras (the Tiny 4K, the EMEET PIXY) through their like_keras owner (PEP 0016).
+# The camera's owner runs driver_obsbot:from_device (a read-only, idle part: the V4L2 control plane only, no stream, the gimbal
+# never moves; driver_obsbot PEP 0004) in robot_drivers' default owner; RobotDx only attaches to its socket,
+# $XDG_RUNTIME_DIR/like_keras/<device key>.sock, and reads current_state / current_config / diagnostics (docs/component-plugins.md).
+# Run by hand (what the host runs; the device as io_facts gives it):
+#   IO_DIAGNOSTICS_DEVICE='{"attrs":{"vid":"3564","pid":"fef4","port":"1-2"}}' uv run --project /home/bam/robot_components python \
+#     plugins/component_subscriber.py --component '{"plugin":"obsbot_ptz_camera","contract":"camera/rgb","owner":"driver_obsbot:from_device"}' diagnose
 
 name = "obsbot_ptz_camera"
-description = "OBSBOT PTZ cameras: identity, USB link, image controls, pan/tilt/zoom in degrees, who holds the stream"
+description = "OBSBOT-family USB cameras through their like_keras owner: status, the idle frame, image settings, pan/tilt/zoom, read-only"
+kind = "component"
 
-# WHY enabled: plug the camera in and see it, and open its viewer from its row (Zach, 2026-11-12), as RealSense
-# and moteus already do. A diagnose reads sysfs, /proc and the control plane's QUERYCTRL / G_CTRL / QUERYMENU
-# only: control ioctls are shared with whatever streams (verified on a Tiny 4K at 1080p), so a running
-# obsbot-viewer keeps its stream. open_console is an `act` the host runs only for a person, with --confirm.
+# WHY a component (2026-12-11): the real PIXY read "no driver diagnostics" and the Tiny 4K "DORA CRITICAL" while both owners
+# answered; RobotDx talks to a part only through its like_keras component (PEP 0012), so driver_obsbot.diagnostics is retired.
+# The camera on the arm's mini PC is not this route: it is reached through its obsbot-net LAN door (obsbot_door.toml).
 enabled = true
 
-# WHY no `exclusive` group: the camera is not on the rack bus and takes no bus lock, and the kernel arbitrates its
-# control ioctls; nothing else shares a resource with it that the OS cannot arbitrate.
-# WHY uv run in the driver's own project: the plugin imports only the package's stdlib core, so no extra is asked
-# for; uv run's sync is inexact, so it never removes the [viewer] extra an obsbot-viewer in the same .venv runs on.
-# open_console starts the viewer through the package's own `--extra viewer`.
-# WHY driver_obsbot (2026-12-10): the driver moved to its own package (robotparts PEP 0008); the plugin id stays obsbot_ptz_camera.
-command = [
-  "uv", "run", "--quiet",
-  "--project", "/home/bam/driver_obsbot",
-  "python", "-m", "driver_obsbot.diagnostics",
-]
-cwd = "/home/bam/driver_obsbot"
+# WHY robot_components' project: an interpreter with like_keras, robot_components and robot_drivers (moteus_servo's); attaching
+# builds nothing, so the driver itself is not imported here.
+command = ["uv", "run", "--quiet", "--project", "/home/bam/robot_components", "python"]
+cwd = "/home/bam/robot_components"
+timeout_s = 30
+period_s = 15
+# WHY registry: one source for which camera is whose, driver_obsbot's robot-driver.toml (its USB ids and strings).
+registry = "driver_obsbot"
 
-# Seconds per diagnose call. A live diagnose is uv start + sysfs + about 50 control reads + one /proc walk:
-# 0.8 s measured on 2026-11-13 with the camera streaming in obsbot-viewer.
-timeout_s = 20
-# Seconds per act call, never used by diagnose. open_console only spawns the viewer detached and returns (under a
-# second plus uv's start); the viewer's own uv sync happens in the detached process, not inside this limit.
-act_timeout_s = 60
-# Seconds between diagnose calls. Must equal obsbot_ptz_camera.diagnostics.DIAGNOSE_PERIOD_S: every status promises
-# it as expected_period_s, and the host marks a record stale after max(3 x period, 5 s).
-period_s = 30
-
-# No `matches` here on purpose: the host takes them from the plugin's own `describe` (usb:3564:*), the build plan's
-# route, so the driver alone decides which cameras it claims.
+[component]
+contract = "camera/rgb"
+owner = "driver_obsbot:from_device"
 
 # The Command tab (docs/command-v1.md): proposal A "Aim the picture" of reports/command-page-obsbot-2026-12-10.html with C's saved
 # views. obsbot-agent's verbs in (the agents' language, io_diagnostics/consoles/obsbot_agent.py), the pose and the picture out; every

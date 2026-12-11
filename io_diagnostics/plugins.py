@@ -78,7 +78,8 @@ SUBSCRIBER = ROOT / "plugins" / "component_subscriber.py"
 # The drivers that have a like_keras component (robot_drivers.component puts them in robot_components' component of their
 # type). Their own diagnostics subprocess is retired: a "driver" declaration that runs one is refused, naming the fix. A driver
 # not listed here (cameras, the computer, the lamps) keeps its subprocess until it moves; add it here when it does.
-COMPONENT_DRIVERS = {"driver_moteus": "servo"}
+# driver_obsbot (2026-12-11): its owner (driver_obsbot:from_device, a read-only idle part) is what RobotDx reads.
+COMPONENT_DRIVERS = {"driver_moteus": "servo", "driver_obsbot": "camera/rgb"}
 # WHY aliases: docs/build-plan-v1.md names the keys "timeout, period"; the lane spec and this README say timeout_s /
 # period_s. Both mean seconds; the _s spelling wins when a file has both.
 KEY_ALIASES = {"timeout_s": "timeout", "period_s": "period", "act_timeout_s": "act_timeout"}
@@ -515,7 +516,9 @@ def _refuse_retired_driver(path: Path, argv: list[str]) -> None:
     2026-12-11): RobotDx reaches that driver only through its component."""
 
     for driver, contract in COMPONENT_DRIVERS.items():
-        if any(re.search(rf"(^|[/\s]){driver}(\.|/|$)", part) for part in argv):
+        # WHY the diagnostics module, not any word naming the driver: obsbot_door.toml runs the obsbot-net LAN door (the mini
+        # PC's camera) from driver_obsbot's project, which is not the retired subprocess.
+        if any(re.search(rf"(^|[/\s]){driver}[./]diagnostics(\.py)?$", part) for part in argv):
             raise PluginConfigError(
                 f"{path.name}: {driver} has a like_keras component ({contract!r}), and RobotDx talks to it only through that "
                 f"component's ports (Zach, 2026-12-11); its own diagnostics subprocess is retired. Declare kind = \"component\" "
