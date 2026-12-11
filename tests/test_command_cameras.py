@@ -133,8 +133,9 @@ class Cameras:
         assert opened["ok"], opened
         return opened["token"]
 
-    def until(self, path: str, token: str, check, timeout: float = 20.0, what: str = "the camera"):
-        """Poll like the page (its heartbeat) until ``check(poll answer)``."""
+    def until(self, path: str, token: str, check, timeout: float = 60.0, what: str = "the camera"):
+        """Poll like the page (its heartbeat) until ``check(poll answer)``. WHY 60 s: in a loaded full-suite run (2026-12-10) the
+        twins' first picture came later than 20 s once (3 of these tests timed out; alone and on a rerun, all green)."""
 
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
