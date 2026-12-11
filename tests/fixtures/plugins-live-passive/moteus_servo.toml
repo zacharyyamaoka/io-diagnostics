@@ -29,7 +29,7 @@ command = [
   "--loaded-ids",
   "1",
   "--conveyor",
-  "51",
+  "12038DC8:51",
   "--moteus-tool",
   "/home/bam/.local/bin/moteus_tool",
   "--hardware-folder",
