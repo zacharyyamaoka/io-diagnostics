@@ -316,3 +316,28 @@ def test_the_shipped_owner_declaration_says_its_layout_is_complete():
     spec, _ = load_plugin(ROOT / "plugins.d" / "moteus_servo.toml")
     twin, _ = load_plugin(SHIPPED)
     assert spec.owner_layout and not twin.owner_layout
+
+
+def test_an_rgbd_components_depth_port_joins_its_colour_into_the_frame_the_page_reads():
+    """2026-12-11 (robot_drivers' D4 on a RealSense twin): robot_components' RgbdCameraComponent splits its RgbdFrame into
+    ``current_state`` (colour) and ``depth``, while the camera/rgbd page reads ``color`` and ``depth``; RobotDx subscribed to
+    the colour alone and the page's Stream panels stayed empty. Read beside it, ``depth`` joins the two back."""
+
+    import importlib.util
+
+    import numpy as np
+    from robot_msgs.sensor import Image
+
+    spec = importlib.util.spec_from_file_location("component_subscriber", SUBSCRIBER)
+    subscriber = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(subscriber)
+    color = Image(data=np.zeros((4, 5, 3), np.uint8), encoding="rgb8")
+    depth = Image(data=np.ones((4, 5), np.float32), encoding="32FC1")
+
+    def reading(got):
+        lines = subscriber.records_for("cam", "cam", "camera/rgbd", got, {}, source="t", period_s=1.0, address="unix:x")
+        return next(line for line in lines if line["record"] == "reading")["value"]
+
+    joined = reading({"state": color, "depth": depth})
+    assert joined["color"]["encoding"] == "rgb8" and joined["depth"]["encoding"] == "32FC1"
+    assert reading({"state": color})["encoding"] == "rgb8"  # a colour camera's state is its Image, as before

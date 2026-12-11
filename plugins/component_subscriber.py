@@ -41,6 +41,11 @@ SCHEMA = "diagnostics-record/0"
 PAGE_SCHEMA = "contract-page/0"
 PORTS = {"state": "current_state", "settings": "current_config", "diagnostics": "diagnostics"}
 """What RobotDx reads, by page source: the standard robot ports every robot_components part publishes."""
+EXTRA_PORTS = {"depth": "depth"}
+"""Ports some components add, read when the component has them: an RGBD camera's component splits its RgbdFrame into its
+colour Image (``current_state``) and its depth Image (``depth``) so one port type serves every camera (like_keras CONTRACT
+§15 A71/A73, robot_components.RgbdCameraComponent). WHY joined back here: the camera/rgbd page reads an RgbdFrame
+(``color``, ``depth``), and RobotDx reaches a part only through its component's ports (2026-12-11, robot_drivers' D4)."""
 WAIT_S = 5.0  # for a first value on every port; a port silent this long is an error status naming it
 BIG_ARRAY = 64  # an array longer than this (an image, a cube) is shown by its shape, never inlined into a JSON line
 LEVELS = ("ok", "warn", "error", "unknown")
@@ -269,10 +274,26 @@ def served(component: Any, name: str, hz: float):
     system_name = re.sub(r"[^A-Za-z0-9_]", "_", f"robotdx_{name}_{os.getpid()}")
     with lk.System(system_name) as system:
         system.add(component, "part")
-        system.expose(*(getattr(component.o, port) for port in PORTS.values()))
+        system.expose(*(getattr(component.o, port) for port in _ports_of(component).values()))
     deployment = lk.Deployment(system)
     deployment.place(system.part, hz=hz)
     return deployment
+
+
+def _ports_of(component: Any) -> dict[str, str]:
+    """The standard ports plus every EXTRA_PORTS one this component has (page source -> port name)."""
+
+    return {**PORTS, **{source: port for source, port in EXTRA_PORTS.items() if hasattr(component.o, port)}}
+
+
+def joined_state(got: Mapping[str, Any]) -> Any:
+    """The part's state as its page reads it: the ``state`` port's value, or, with a ``depth`` port beside it, the RgbdFrame
+    the RGBD component split ({color, depth}, header from the colour image)."""
+
+    state = plain(got["state"])
+    if "depth" not in got:
+        return state
+    return {"color": state, "depth": plain(got["depth"]), "header": state.get("header") if isinstance(state, dict) else None}
 
 
 def read_component(component: Any, *, name: str = "part", hz: float = 100.0, wait_s: float = WAIT_S) -> tuple[dict, dict, str]:
@@ -283,7 +304,7 @@ def read_component(component: Any, *, name: str = "part", hz: float = 100.0, wai
     deployment.start()
     try:
         address = deployment.describe()["attach"]["socket"]
-        got, missing = subscribe(address, dict(PORTS), who=f"robotdx pid {os.getpid()}", wait_s=wait_s)
+        got, missing = subscribe(address, _ports_of(component), who=f"robotdx pid {os.getpid()}", wait_s=wait_s)
         return got, missing, address
     finally:
         deployment.stop()
@@ -322,10 +343,11 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
             status["uptime_s"] = record.uptime_s
         lines.append(status)
     for port_source, why in sorted(missing.items()):
-        lines.append({**common, "record": "status", "name": f"{title}: {PORTS.get(port_source, port_source)}", "level": "error",
+        lines.append({**common, "record": "status", "name": f"{title}: {({**PORTS, **EXTRA_PORTS}).get(port_source, port_source)}",
+                      "level": "error",
                       "code": "NoPortValue", "message": why})
     if "state" in got:
-        reading = {**common, "record": "reading", "page": contract_key, "value": plain(got["state"])}
+        reading = {**common, "record": "reading", "page": contract_key, "value": joined_state(got)}
         if "settings" in got:
             reading["sources"] = {"settings": plain(got["settings"])}
         lines.append(reading)
@@ -401,7 +423,7 @@ def owner_rows(sheet: Mapping, contract_of_impl: Mapping[str, str]) -> list[dict
     for component, info in sheet.get("components", {}).items():
         path = row_path(component, system)
         impl = str(info.get("impl", "")).rpartition(":")[2]
-        ports = {source: name for source, port in PORTS.items() for name, ref in sheet.get("exposed", {}).items()
+        ports = {source: name for source, port in {**PORTS, **EXTRA_PORTS}.items() for name, ref in sheet.get("exposed", {}).items()
                  if ref == f"{component}.{port}"}
         rows.append({"path": path, "via": path.rpartition("/")[0] or None, "contract": contract_of_impl.get(impl, ""),
                      "ports": ports})
