@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Five-bar moteus rows</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6b6b70;--line:#e3e3e6;--ok:#1a7f37;--warn:#9a6700;--card:#f7f7f8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151517;--fg:#ececef;--mut:#9a9aa2;--line:#2c2c31;--ok:#3fb950;--warn:#d29922;--card:#1d1d21}}
+:root[data-theme="dark"]{--bg:#151517;--fg:#ececef;--mut:#9a9aa2;--line:#2c2c31;--ok:#3fb950;--warn:#d29922;--card:#1d1d21}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;max-width:1100px;margin:auto}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.mut{color:var(--mut)}code{font:13px ui-monospace,monospace;background:var(--card);padding:1px 4px;border-radius:4px}
+.v{font-weight:600}.ok{color:var(--ok)}.warn{color:var(--warn)}
+figure{margin:12px 0 20px}figure img{width:100%;border:1px solid var(--line);border-radius:6px}figcaption{color:var(--mut);font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<h1>Five-bar arm: each moteus board and its motor are their own rows</h1>
+<p class="v">The four c1 boards and their four GIM4305 motors show up as their own rows, and each c1's State, Command and Settings tabs open. This is proved on a replayed plugin and the firmware twin only: hardware is off until 2026-12-11.</p>
+<p class="mut">Lane <code>lane/moteus-parts</code> (io-diagnostics) + <code>lane/fivebar-hardware-folder</code> (bam_dev_pkgs), 2026-12-10. Not merged: the dispatcher lands both.</p>
+
+<h2>What is true now</h2>
+<ul>
+<li><b>Board rows:</b> CAN 14-17 read <code>moteus-c1 · CAN 1x</code> with model id <code>mjbots-moteus-c1</code>, and CAN 11-13 read <code>moteus-r4.11 · CAN 1x</code>. The driver already identified a c1 by the family its firmware reports (family 2), and a real c1 row with this id was seen live on 2026-11-14 (CAN 14, serial ACEAQU4wUAcgNDlF).</li>
+<li><b>Motor rows:</b> each board has its motor as a row under it (via the board, PEP 0007). CAN 14-17 show the SteadyWin GIM4305-10SHS (robotparts <code>aifitlab-8541438771336</code>, alias <code>steadywin-gim4305-10</code>) and CAN 11-13 the JMC 60ASM400. The rows come from a new hardware folder, <code>bam_robot_descriptions/hardware/fivebar_arm</code>.</li>
+<li><b>The GIM4305 is a motor, not a board.</b> On this arm, SteadyWin's own driver is replaced by the moteus c1, so the c1 answers on the bus and the GIM4305 has no firmware there.</li>
+<li><b>Command tab on a c1:</b> the twin now starts from a real c1's own config dump, the five-bar W1 (CAN 14, firmware 6f063a9), saved by <code>moteus_tool --dump-config</code> on 2026-11-22. The tab shows a 2 A current limit (1.05 N·m), no position bounds, and <code>conf get motor.Kv</code> answers 157.474. An r4.11 keeps the r4.11 dump (4 A). The plugin maps each board type to its dump with <code>console.images</code>.</li>
+<li><b>Settings schema:</b> the c1 needs no other table. The c1 and r4.11 dumps have the same 2116 keys; only the values differ (current sense 0.002 vs 0.0005 Ω, max voltage 44 vs 46 V, 28 vs 10 motor poles).</li>
+</ul>
+
+<h2>Proof, per tab</h2>
+<table><tr><th>Tab</th><th>What it shows on CAN 14 (c1)</th><th>Proved on</th></tr>
+<tr><td>Row / tree</td><td>moteus-c1 · CAN 14 › motor aifitlab-8541438771336 › W1</td><td>driver_moteus main's real plugin code, run on its fake bus with the five-bar hardware folder, recorded and replayed</td></tr>
+<tr><td>State</td><td>servo page; the link to joint W1 opens its row; Motion / Effort / Health plots</td><td>same replay (motion values are a sine the replay makes up)</td></tr>
+<tr><td>Settings</td><td>servo contract form with max effort, max velocity and watchdog timeout. <span class="warn">The fields are empty, as they are on the r4.11</span></td><td>same replay</td></tr>
+<tr><td>Command</td><td>console + dial on the firmware twin started from the c1 dump; 2 A, Kv 157.474, ±∞ bounds</td><td>driver_moteus firmware twin (no port opened)</td></tr>
+</table>
+<p class="mut">Measured with <code>getBoundingClientRect</code> and <code>elementFromPoint</code>; every element is visible, non-zero, inside the 1400×900 viewport, and on top at its centre. Tree row CAN 14 50,551 268×32 · joint W1 link 372,309 76×18 · Motion plot 395,412 974×120 · Settings form 343,270 1039×140 · dial 373,497 220×220 · console input 1021,767 350×23 · STOP 1273,245 96×34 · GIM4305 header 325,64 1075×122 (<code>media/moteus-parts/measured.json</code>).</p>
+
+<div class="grid">
+<figure><img src="media/moteus-parts/tree-fivebar-boards-and-motors.png" alt="tree"><figcaption>Seven boards, seven motor rows, seven joints.</figcaption></figure>
+<figure><img src="media/moteus-parts/c1-can14-state.png" alt="state"><figcaption>c1 State: the servo page, with its link to joint W1.</figcaption></figure>
+<figure><img src="media/moteus-parts/c1-can14-command.png" alt="command"><figcaption>c1 Command on the c1 twin: <code>conf get motor.Kv</code> answers 157.474.</figcaption></figure>
+<figure><img src="media/moteus-parts/r4-11-can11-command.png" alt="r4 command"><figcaption>r4.11 Command still runs on the r4.11 dump (4 A).</figcaption></figure>
+<figure><img src="media/moteus-parts/c1-can14-settings.png" alt="settings"><figcaption>c1 Settings: the form is drawn, but its values are empty (driver gap, below).</figcaption></figure>
+<figure><img src="media/moteus-parts/gim4305-can14-motor-row.png" alt="gim row"><figcaption>The GIM4305 row says it comes from the fivebar_arm hardware folder. Its label is the bare robotparts id (driver gap, below).</figcaption></figure>
+</div>
+
+<h2>Left: what driver_moteus is missing</h2>
+<p>This lane was told not to edit driver_moteus. A tested patch exists (7 tests, below) for the other lane to take.</p>
+<ol>
+<li><b><code>diagnostics.py</code> <code>build_records</code> / <code>hardware_joints</code> / the <code>--hardware-folder</code> flag:</b> the flag takes only one folder, and the live plugin passes the pendulum's. Until it accepts the flag repeated (each folder applying to the adapter its bus names), the live RobotDx shows no GIM4305 or JMC-400 rows for the five-bar. The replay proves the rows with the five-bar folder alone. A second <code>--hardware-folder</code> in today's toml would replace the pendulum's, so it is not added.</li>
+<li><b><code>diagnostics.py</code> <code>description_parts</code> scope:</b> <code>--description-parts</code> applies to every folder's joints. With two folders, the pendulum's nine parts would be listed on the arm's joints. It needs a per-folder scope (the patch adds <code>--description-for FOLDER_NAME</code>).</li>
+<li><b><code>conf_table.py</code>:</b> the driver ships one image (<code>DEFAULT_IMAGE</code>, an r4.11). It needs one image per board type, <code>IMAGE_OF_MODEL</code> and <code>image_for_model(model_id)</code>, plus <code>data/c1_can14_2026-11-22.cfg</code>. Until then, io-diagnostics carries the c1 dump at <code>io_diagnostics/consoles/images/</code>.</li>
+<li><b><code>diagnostics.py</code> <code>motor_entities</code>:</b> the row name is <code>motor &lt;robotparts id&gt;</code>, so the GIM4305 reads "motor aifitlab-8541438771336". It should use a readable name, such as the <code>PartUse.note</code> or robotparts' alias <code>steadywin-gim4305-10</code>.</li>
+<li><b><code>diagnostics.py</code> <code>servo_readings</code>:</b> the reading carries only the state message, so every board's Settings form (r4.11 and c1 alike) is empty. The board's <code>servo.max_current_A</code>/Kt/ratio, <code>servo.max_velocity</code> and <code>servo.default_timeout_s</code> would fill it. That needs a <code>sources.settings</code> on the reading, which the page already reads (<code>contract-page.js</code> <code>env.sources</code>) but neither the record contract nor the host passes on yet.</li>
+</ol>
+
+<h2>Parked for tomorrow (hardware off until 2026-12-11)</h2>
+<ul>
+<li>Real-bus identification: a read-only diagnose of the five-bar's adapter (fdcanusb 0607623A, or whichever adapter it comes back on). It must confirm that CAN 14-17 report family 2 → <code>mjbots-moteus-c1</code> and CAN 11-13 family 0 hwrev 8 → <code>mjbots-moteus-r4-11</code>.</li>
+<li>The folder matches by adapter serial. If the arm is plugged in on a different fdcanusb than 0607623A, the board rows still appear but the motor and joint rows do not.</li>
+<li>The Command tab stays <code>backend = "firmware_twin"</code>; nothing here commands a real board.</li>
+</ul>
+
+<h2>Not done, on purpose</h2>
+<ul>
+<li>No edits to <code>command.js</code> or <code>console.js</code> (the camera lane owns them). The Command tab's "firmware twin" pill tooltip still says "seeded from CAN 11's 2026-11-15 config dump", which is wrong for a c1. It should read <code>info.image</code>.</li>
+<li>No driver_moteus commit, per the coordinator.</li>
+</ul>
+</body></html>

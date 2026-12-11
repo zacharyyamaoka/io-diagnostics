@@ -50,7 +50,7 @@ MATCH_KINDS = ("usb", "pci", "pci-class", "by-id", "tty", "v4l", "netdev", "host
 KNOWN_KEYS = {"name", "command", "cwd", "timeout_s", "period_s", "timeout", "period", "matches", "enabled", "replay", "env",
               "description", "diagnose_args", "exclusive", "act_timeout_s", "act_timeout", "kind", "attach", "pause_while",
               "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console"}
-CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs"}
+CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs", "images"}
 CONSOLE_BACKENDS = ("firmware_twin", "real")
 # WHY two kinds: a "driver" speaks describe | diagnose | act in JSON lines; a "check" is ANY command that speaks the
 # stock Monitoring Plugins API (exit 0/1/2/3, first stdout line, perfdata after "|"), so a simple check needs no code
@@ -79,6 +79,16 @@ class ConsoleSpec:
     # viewer-style panel is the next) and the console's verb table (web/detail/verbs/<verbs>.js)
     panel: str = "servo"
     verbs: str = ""
+    # the firmware twin's board image per board type: ``(robotparts id, dump path)`` pairs, e.g. a moteus c1's own dump. An entity
+    # whose identity's model_id is listed starts the twin from that dump (``--model-id <id> --image <path>``); any other gets the
+    # driver's default. WHY here and not in the page: the board type is the driver's report (model_id), the dump is data the plugin
+    # declares; the page never knows a board type (lane moteus-parts, 2026-12-10).
+    images: tuple[tuple[str, str], ...] = ()
+
+    def image_for(self, model_id: str) -> str:
+        """The declared dump for this board type, or ""."""
+
+        return next((path for model, path in self.images if model == model_id), "") if model_id else ""
 
     def accepts(self, rel: str) -> bool:
         """``rel`` (an entity's path under its device) matches one of ``entities``, segment by segment (``can/*``)."""
@@ -434,7 +444,15 @@ def _console(path: Path, table: Any, here: Path, cwd: Path) -> ConsoleSpec | Non
     panel, verbs = table.get("panel", "servo"), table.get("verbs", "")
     if not isinstance(panel, str) or not _NAME.match(panel) or not isinstance(verbs, str) or (verbs and not _NAME.match(verbs)):
         raise PluginConfigError(f"{path.name}: console.panel and console.verbs are names ([A-Za-z0-9_.-])")
-    return ConsoleSpec(tuple(argv), tuple(entities), backend, panel, verbs)
+    images = table.get("images", {})
+    if not isinstance(images, dict) or not all(isinstance(key, str) and key and isinstance(value, str) and value
+                                               for key, value in images.items()):
+        raise PluginConfigError(f"{path.name}: console.images is a table of robotparts id = \"dump path\"")
+    resolved = []
+    for model_id, image in images.items():
+        image = _expand(image, here)
+        resolved.append((model_id, image if Path(image).is_absolute() else str((cwd / image).resolve())))
+    return ConsoleSpec(tuple(argv), tuple(entities), backend, panel, verbs, tuple(resolved))
 
 
 def shown_path(path: str) -> str:

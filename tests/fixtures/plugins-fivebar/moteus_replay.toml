@@ -1,0 +1,17 @@
+# Fixture plugin: the five-bar arm (bam_fb_v2) on driver_moteus' RobotDx plugin, replayed (moteus_replay.py), on the F1 fixture's
+# fdcanusb 272813EF: CAN 11-13 moteus r4.11 + JMC 60ASM400, CAN 14-17 moteus c1 + SteadyWin GIM4305-10SHS, the seven joints, plus a
+# Command console on every board on driver_moteus' FIRMWARE TWIN, a c1 started from a c1's own dump. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-fivebar --port 0 --no-udev
+name = "moteus_replay"
+command = ["{python}", "{here}/moteus_replay.py"]
+timeout_s = 10
+period_s = 5
+matches = ["usb:0483:5740"]
+
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_moteus", "python", "{root}/io_diagnostics/consoles/moteus_console.py"]
+entities = ["can/*"]
+backend = "firmware_twin"
+panel = "servo"
+verbs = "moteus"
+images = { "mjbots-moteus-c1" = "{root}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg" }

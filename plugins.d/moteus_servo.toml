@@ -89,3 +89,9 @@ entities = ["can/*"]
 backend = "firmware_twin"
 panel = "servo"      # web/detail/command.js: the dial, modes, jog, saved positions, signal generator
 verbs = "moteus"     # web/detail/verbs/moteus.js: the console's completion and hints
+# WHY a board image per board type (lane moteus-parts, 2026-12-10): the five-bar arm's CAN 14-17 are moteus c1s (family 2), and a
+# twin seeded from driver_moteus' default r4.11 dump answers with another board's current sense, voltage and motor (10-pole JMC). A
+# c1's twin starts from a real c1's dump: the five-bar's W1 (CAN 14, fw 6f063a9, its 28-pole GIM4305-10SHS) saved by moteus_tool
+# --dump-config on 2026-11-22 (bam_rig rack_2026-11-22/config_backups/can14-20261122T162830Z-before.cfg), copied unchanged. Same 2116
+# keys as the r4.11 dump: one settings schema. Move it to driver_moteus (a per-board image there) and drop this line once it ships.
+images = { "mjbots-moteus-c1" = "{root}/io_diagnostics/consoles/images/c1_can14_2026-11-22.cfg" }

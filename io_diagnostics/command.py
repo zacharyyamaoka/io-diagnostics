@@ -161,6 +161,13 @@ class ConsoleProcess:
                 pass
 
 
+def model_id_of(entity) -> str:
+    """The robotparts id the driver reported for this entity (``identity.model_id``), or ""."""
+
+    identity = getattr(entity, "identity", None) or {}
+    return str(identity.get("model_id") or "") if hasattr(identity, "get") else ""
+
+
 class CommandConsoles:
     """Command sessions and console processes, one per entity path, and their Activity events. One per ``Host``."""
 
@@ -236,7 +243,9 @@ class CommandConsoles:
             self.sessions[path] = session
             console.idle_since = None
         self._start_sweeper()
-        self._log("CommandSessionStarted", "info", f"{board}: Command console opened ({spec.backend.replace('_', ' ')})", path,
+        as_model = (console.ready or {}).get("model_id") if spec.backend == "firmware_twin" else ""
+        self._log("CommandSessionStarted", "info", f"{board}: Command console opened ({spec.backend.replace('_', ' ')}"
+                  + (f" as {as_model}" if as_model else "") + ")", path,
                   session=session.token[:6], backend=spec.backend, replaced=bool(old))
         return {"ok": True, "token": session.token, "grace_s": self.grace_s, "board": board, "path": path,
                 "backend": spec.backend, "info": console.ready}
@@ -250,6 +259,13 @@ class CommandConsoles:
             argv = [*spec.command, "--entity", rel, "--device", str(device.get("id", "")), "--backend", spec.backend]
             if spec.backend == "real":
                 argv += ["--fdcanusb", str(device.get("serial") or "")]
+            # WHY the board type goes to the console (lane moteus-parts, 2026-12-10): a twin of a moteus c1 must answer with a c1's
+            # config (current sense, voltage, its GIM4305's poles and Kv), not the r4.11 dump the driver ships as its default
+            model_id = model_id_of(job.cache.entities.get(rel))
+            if model_id:
+                argv += ["--model-id", model_id]
+                if spec.backend == "firmware_twin" and spec.image_for(model_id):
+                    argv += ["--image", spec.image_for(model_id)]
             env = dict(os.environ)
             env.pop("VIRTUAL_ENV", None)  # WHY: a uv-run host would otherwise leak its venv into the driver's own uv run
             env.update(job.spec.env)

@@ -62,6 +62,7 @@ def fmt(value) -> str:
 class Console:
     def __init__(self, servo, backend: str, hz: float, lease_s: float, write, clock=None):
         self.servo, self.backend, self.hz, self.lease_s, self.write = servo, backend, hz, lease_s, write
+        self.model_id, self.image = "", ""
         # WHY a virtual clock for the twin, stepped one tick per tick: the twin integrates the board's 30 kHz loop in Python at
         # ~0.6 of real time (measured 2026-12-10: 11 ms per 20 ms tick, spikes past 100 ms), so on the wall clock one slow
         # tick lets more than servo.default_timeout_s of board time pass with no command and the board drops to Timeout
@@ -136,6 +137,8 @@ class Console:
         if self.backend == "firmware_twin":  # WHY twin only: a real board's conf enumerate takes ~33 s
             keys = [line.split(" ", 1)[0] for line in await self.servo.conf_enumerate()]
         info["keys"] = keys
+        info["model_id"] = self.model_id or None
+        info["image"] = os.path.basename(self.image) if self.image else ("driver default" if self.backend == "firmware_twin" else None)
         self.info = info
         return info
 
@@ -309,7 +312,10 @@ def build_servo(args):
     # WHY friction on the bench twin's joint (the mock's numbers, a geared joint): the default rigid joint has none, so after d stop it
     # coasted forever (measured 2026-12-10: 1946 deg a minute after a STOP) and every next d pos faulted 39 (outside servopos)
     model = RigidJointModel(damping_nm_s_rad=0.05, coulomb_nm=0.08)
-    return Servo(None, can_id, backend="firmware_twin", clock=clock, model=model), clock
+    # WHY an image per board type (lane moteus-parts, 2026-12-10): the host passes the dump its plugin declares for this board's
+    # model_id (a moteus c1's own), so the twin answers conf get with that board's values; none = the driver's r4.11 default
+    options = {"image": args.image} if args.image else {}
+    return Servo(None, can_id, backend="firmware_twin", clock=clock, model=model, **options), clock
 
 
 async def amain(args) -> int:
@@ -319,6 +325,7 @@ async def amain(args) -> int:
 
     servo, clock = build_servo(args)
     console = Console(servo, args.backend, args.hz, args.lease_s, write, clock)
+    console.model_id, console.image = args.model_id, args.image
     loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader()
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
@@ -370,6 +377,8 @@ def main(argv=None) -> int:
     parser.add_argument("--device", default="", help="the host's device id (unused by the twin)")
     parser.add_argument("--backend", choices=("firmware_twin", "real"), required=True)
     parser.add_argument("--fdcanusb", default="", help="real only: the adapter's serial")
+    parser.add_argument("--model-id", default="", help="the board type the driver reported (robotparts id), e.g. mjbots-moteus-c1")
+    parser.add_argument("--image", default="", help="firmware twin only: the board dump to start from (the plugin's console.images)")
     parser.add_argument("--hz", type=float, default=50.0, help="resend and telemetry rate")
     parser.add_argument("--lease-s", type=float, default=1.0, help="stop the board after this long without a host line")
     args = parser.parse_args(argv)

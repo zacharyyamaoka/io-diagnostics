@@ -1,0 +1,3912 @@
+{
+ "describe": {
+  "name": "moteus_servo",
+  "version": "0.1.0",
+  "schema": "diagnostics-record/0",
+  "description": "fdcanusb CAN-FD adapters and the moteus boards on their bus: ids, identity, firmware vs the latest release, read-only config, can status, reply loss",
+  "matches": [
+   "usb:0483:5740",
+   "by-id:*fdcanusb*"
+  ],
+  "commands": [
+   "describe",
+   "diagnose",
+   "act"
+  ],
+  "path_root": "--path, else $IO_DIAGNOSTICS_DEVICE_PATH, else fdcanusb-<serial>; the bus is <root>/can (part_of the adapter), each board <root>/can/<id> (via the bus)",
+  "global_options": [
+   "--inventory DIR",
+   "--firmware-cache DIR",
+   "--bus-lock FILE",
+   "--expect-ids LIST",
+   "--expected-period S",
+   "--timeout S",
+   "--moteus-tool FILE",
+   "--firmware-updater FILE",
+   "--config-dir DIR",
+   "--loaded-ids LIST",
+   "--hardware-folder DIR",
+   "--description-parts MODULE:ATTRIBUTE",
+   "--description-path DIR"
+  ],
+  "act_options": [
+   "--node ID",
+   "--confirm TOKEN",
+   "--dry-run",
+   "--new-id ID",
+   "--only-if-stopped"
+  ],
+  "actions": [
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "check_comms",
+    "title": "Check communication",
+    "description": "Ask every CAN id (1-126) who is there, count lost replies, and read each board's config and firmware and the bus's health. Reads only: no board changes mode.",
+    "danger": "query",
+    "scope": "device",
+    "confirm": "Query every id on {name} and read bus health? No board changes mode.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ]
+    ],
+    "kind": "touches"
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "check_firmware",
+    "title": "Check firmware",
+    "description": "Fetch the latest official moteus release and compare each board's installed firmware with it. Reads only.",
+    "danger": "query",
+    "scope": "device",
+    "confirm": "Fetch the latest official release and read every board's firmware on {name}? No board changes mode.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ]
+    ],
+    "kind": "touches"
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "update_firmware",
+    "title": "Update firmware\u2026",
+    "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+    "danger": "changes",
+    "scope": "node",
+    "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ],
+     [
+      "board_answers",
+      "CAN {id} answers a query on this bus"
+     ]
+    ]
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "calibrate",
+    "title": "Run calibration\u2026",
+    "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+    "danger": "moves",
+    "scope": "node",
+    "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ],
+     [
+      "board_answers",
+      "CAN {id} answers a query on this bus"
+     ],
+     [
+      "joint_free",
+      "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+     ]
+    ]
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "update_config",
+    "title": "Update configuration\u2026",
+    "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+    "danger": "changes",
+    "scope": "node",
+    "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ],
+     [
+      "board_answers",
+      "CAN {id} answers a query on this bus"
+     ],
+     [
+      "config_recorded",
+      "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+     ]
+    ]
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "clear_faults",
+    "title": "Clear faults",
+    "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+    "danger": "changes",
+    "scope": "node",
+    "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ],
+     [
+      "board_answers",
+      "CAN {id} answers a query on this bus"
+     ]
+    ]
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "reboot",
+    "title": "Reboot\u2026",
+    "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+    "danger": "interrupts",
+    "scope": "node",
+    "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ],
+     [
+      "board_answers",
+      "CAN {id} answers a query on this bus"
+     ]
+    ]
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "stop_all",
+    "title": "Stop all",
+    "description": "Send stop to every board that answers on this bus. Every motor goes limp at once.",
+    "danger": "interrupts",
+    "scope": "device",
+    "confirm": "Stop every board on {name}? Joints under gravity fall when their servo stops.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ]
+    ]
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "set_id",
+    "title": "Change CAN id\u2026",
+    "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+    "danger": "changes",
+    "scope": "node",
+    "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ],
+     [
+      "source_id_unique",
+      "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+     ],
+     [
+      "new_id_free",
+      "No board answers the new CAN id yet"
+     ]
+    ]
+   },
+   {
+    "schema": "diagnostics-record/0",
+    "record": "action",
+    "name": "open_console",
+    "title": "Open console",
+    "description": "Open tview, moteus's own console, on this adapter. It holds the port until you close it: checks and buttons wait until then.",
+    "danger": "interrupts",
+    "scope": "device",
+    "confirm": "Open tview on {name}? It holds the port until you close it; diagnostics and every button wait until then.",
+    "preconditions": [
+     [
+      "port_free",
+      "No other process has the adapter open (tview, moteus_tool, a peer)"
+     ],
+     [
+      "bus_lock_free",
+      "The rack bus lock is free (no experiment running)"
+     ]
+    ]
+   }
+  ],
+  "expected": [],
+  "contract": "servo",
+  "pages": {
+   "servo": {
+    "schema": "contract-page/0",
+    "title": "Servo",
+    "sections": [
+     {
+      "title": "State",
+      "panels": [
+       {
+        "kind": "link",
+        "title": "Joint",
+        "source": "state",
+        "side_effect": "query",
+        "field": "name",
+        "to": "joint"
+       },
+       {
+        "kind": "plot",
+        "title": "Motion",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "position",
+          "unit": "rad",
+          "label": "position"
+         },
+         {
+          "path": "velocity",
+          "unit": "rad/s",
+          "label": "velocity"
+         }
+        ]
+       },
+       {
+        "kind": "plot",
+        "title": "Effort",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "effort",
+          "unit": "N.m",
+          "label": "effort"
+         }
+        ]
+       },
+       {
+        "kind": "plot",
+        "title": "Health",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "temperature",
+          "unit": "degC",
+          "label": "temperature"
+         },
+         {
+          "path": "voltage",
+          "unit": "V",
+          "label": "voltage"
+         }
+        ]
+       },
+       {
+        "kind": "values",
+        "title": "Now",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "position",
+          "unit": "rad",
+          "label": "position"
+         },
+         {
+          "path": "velocity",
+          "unit": "rad/s",
+          "label": "velocity"
+         },
+         {
+          "path": "effort",
+          "unit": "N.m",
+          "label": "effort"
+         },
+         {
+          "path": "temperature",
+          "unit": "degC",
+          "label": "temperature"
+         },
+         {
+          "path": "voltage",
+          "unit": "V",
+          "label": "voltage"
+         },
+         {
+          "path": "fault",
+          "unit": "",
+          "label": "fault"
+         },
+         {
+          "path": "seq",
+          "unit": "",
+          "label": "seq"
+         },
+         {
+          "path": "header.stamp",
+          "unit": "s",
+          "label": "stamp"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "title": "Command",
+      "panels": [
+       {
+        "kind": "command_form",
+        "title": "Send a command",
+        "source": "command",
+        "side_effect": "moves",
+        "fields": [
+         {
+          "path": "name",
+          "unit": "",
+          "label": "name",
+          "type": "tuple[str]"
+         },
+         {
+          "path": "position",
+          "unit": "",
+          "label": "position",
+          "type": "array"
+         },
+         {
+          "path": "velocity",
+          "unit": "",
+          "label": "velocity",
+          "type": "array"
+         },
+         {
+          "path": "feedforward_effort",
+          "unit": "",
+          "label": "feedforward effort",
+          "type": "array"
+         },
+         {
+          "path": "stiffness",
+          "unit": "",
+          "label": "stiffness",
+          "type": "array"
+         },
+         {
+          "path": "damping",
+          "unit": "",
+          "label": "damping",
+          "type": "array"
+         },
+         {
+          "path": "max_effort",
+          "unit": "",
+          "label": "max effort",
+          "type": "array"
+         },
+         {
+          "path": "state_stamp",
+          "unit": "",
+          "label": "state stamp",
+          "type": "float"
+         },
+         {
+          "path": "state_seq",
+          "unit": "",
+          "label": "state seq",
+          "type": "int"
+         },
+         {
+          "path": "mode",
+          "unit": "",
+          "label": "mode",
+          "type": "tuple[str]"
+         },
+         {
+          "path": "d_axis_current",
+          "unit": "",
+          "label": "d axis current",
+          "type": "array"
+         }
+        ],
+        "generated": true
+       }
+      ]
+     },
+     {
+      "title": "Settings",
+      "panels": [
+       {
+        "kind": "settings_form",
+        "title": "Settings",
+        "source": "settings",
+        "side_effect": "changes",
+        "fields": [
+         {
+          "path": "max_effort",
+          "unit": "",
+          "label": "max effort",
+          "type": "float"
+         },
+         {
+          "path": "max_velocity",
+          "unit": "",
+          "label": "max velocity",
+          "type": "float"
+         },
+         {
+          "path": "watchdog_timeout",
+          "unit": "",
+          "label": "watchdog timeout",
+          "type": "float"
+         }
+        ],
+        "generated": true
+       }
+      ]
+     }
+    ]
+   },
+   "can_bus": {
+    "schema": "contract-page/0",
+    "title": "CAN bus",
+    "sections": [
+     {
+      "title": "Bus",
+      "panels": [
+       {
+        "kind": "values",
+        "title": "Now",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "state",
+          "unit": "",
+          "label": "state"
+         },
+         {
+          "path": "nominal_bitrate",
+          "unit": "bit/s",
+          "label": "nominal bitrate"
+         },
+         {
+          "path": "data_bitrate",
+          "unit": "bit/s",
+          "label": "data bitrate"
+         },
+         {
+          "path": "tx_frame_count",
+          "unit": "",
+          "label": "frames sent"
+         },
+         {
+          "path": "rx_frame_count",
+          "unit": "",
+          "label": "frames received"
+         },
+         {
+          "path": "tx_error_count",
+          "unit": "",
+          "label": "transmit errors (TEC)"
+         },
+         {
+          "path": "rx_error_count",
+          "unit": "",
+          "label": "receive errors (REC)"
+         },
+         {
+          "path": "adapter",
+          "unit": "",
+          "label": "adapter"
+         },
+         {
+          "path": "header.stamp",
+          "unit": "s",
+          "label": "stamp"
+         }
+        ]
+       },
+       {
+        "kind": "plot",
+        "title": "Error counters",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "tx_error_count",
+          "unit": "1",
+          "label": "transmit (TEC)"
+         },
+         {
+          "path": "rx_error_count",
+          "unit": "1",
+          "label": "receive (REC)"
+         }
+        ]
+       },
+       {
+        "kind": "plot",
+        "title": "Traffic",
+        "source": "state",
+        "side_effect": "query",
+        "fields": [
+         {
+          "path": "tx_frame_count",
+          "unit": "1",
+          "label": "frames sent"
+         },
+         {
+          "path": "rx_frame_count",
+          "unit": "1",
+          "label": "frames received"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "title": "Settings",
+      "panels": [
+       {
+        "kind": "settings_form",
+        "title": "Bus settings",
+        "source": "settings",
+        "side_effect": "changes",
+        "fields": [
+         {
+          "path": "nominal_bitrate",
+          "unit": "",
+          "label": "nominal bitrate",
+          "type": "float"
+         },
+         {
+          "path": "data_bitrate",
+          "unit": "",
+          "label": "data bitrate",
+          "type": "float"
+         },
+         {
+          "path": "fd",
+          "unit": "",
+          "label": "fd",
+          "type": "bool"
+         },
+         {
+          "path": "termination",
+          "unit": "",
+          "label": "termination",
+          "type": "bool"
+         }
+        ],
+        "generated": true
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "diagnose": [
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>",
+   "name": "fdcanusb 272813EF",
+   "kind": "device",
+   "hardware_id": "usb:0483:5740:272813EF",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "fdcanusb",
+    "serial_number": "272813EF",
+    "model_id": "mjbots-fdcanusb"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "check_comms",
+     "title": "Check communication",
+     "description": "Ask every CAN id (1-126) who is there, count lost replies, and read each board's config and firmware and the bus's health. Reads only: no board changes mode.",
+     "danger": "query",
+     "scope": "device",
+     "confirm": "Query every id on {name} and read bus health? No board changes mode.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ]
+     ],
+     "kind": "touches"
+    },
+    {
+     "name": "check_firmware",
+     "title": "Check firmware",
+     "description": "Fetch the latest official moteus release and compare each board's installed firmware with it. Reads only.",
+     "danger": "query",
+     "scope": "device",
+     "confirm": "Fetch the latest official release and read every board's firmware on {name}? No board changes mode.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ]
+     ],
+     "kind": "touches"
+    },
+    {
+     "name": "stop_all",
+     "title": "Stop all",
+     "description": "Send stop to every board that answers on this bus. Every motor goes limp at once.",
+     "danger": "interrupts",
+     "scope": "device",
+     "confirm": "Stop every board on {name}? Joints under gravity fall when their servo stops.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ]
+     ]
+    },
+    {
+     "name": "open_console",
+     "title": "Open console",
+     "description": "Open tview, moteus's own console, on this adapter. It holds the port until you close it: checks and buttons wait until then.",
+     "danger": "interrupts",
+     "scope": "device",
+     "confirm": "Open tview on {name}? It holds the port until you close it; diagnostics and every button wait until then.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ]
+     ]
+    }
+   ],
+   "icon": "adapter"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can",
+   "name": "CAN bus",
+   "kind": "bus",
+   "part_of": "<ROOT>",
+   "owner": "moteus_servo",
+   "icon": "bus"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/11",
+   "name": "CAN 11",
+   "kind": "node",
+   "via": "<ROOT>/can",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "moteus-r4.11",
+    "hw_version": "family 0 hwrev 8",
+    "model_id": "mjbots-moteus-r4-11",
+    "serial_number": "AFoANlQwUBcgOTNO",
+    "sw_version": "1.1.2"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "update_firmware",
+     "title": "Update firmware\u2026",
+     "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "calibrate",
+     "title": "Run calibration\u2026",
+     "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+     "danger": "moves",
+     "scope": "node",
+     "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "joint_free",
+       "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+      ]
+     ]
+    },
+    {
+     "name": "update_config",
+     "title": "Update configuration\u2026",
+     "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "config_recorded",
+       "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+      ]
+     ]
+    },
+    {
+     "name": "clear_faults",
+     "title": "Clear faults",
+     "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "reboot",
+     "title": "Reboot\u2026",
+     "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+     "danger": "interrupts",
+     "scope": "node",
+     "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "set_id",
+     "title": "Change CAN id\u2026",
+     "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "source_id_unique",
+       "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+      ],
+      [
+       "new_id_free",
+       "No board answers the new CAN id yet"
+      ]
+     ]
+    }
+   ],
+   "icon": "servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/12",
+   "name": "CAN 12",
+   "kind": "node",
+   "via": "<ROOT>/can",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "moteus-r4.11",
+    "hw_version": "family 0 hwrev 8",
+    "model_id": "mjbots-moteus-r4-11",
+    "serial_number": "AFoANlQwUBcgOTNO",
+    "sw_version": "1.1.2"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "update_firmware",
+     "title": "Update firmware\u2026",
+     "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "calibrate",
+     "title": "Run calibration\u2026",
+     "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+     "danger": "moves",
+     "scope": "node",
+     "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "joint_free",
+       "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+      ]
+     ]
+    },
+    {
+     "name": "update_config",
+     "title": "Update configuration\u2026",
+     "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "config_recorded",
+       "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+      ]
+     ]
+    },
+    {
+     "name": "clear_faults",
+     "title": "Clear faults",
+     "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "reboot",
+     "title": "Reboot\u2026",
+     "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+     "danger": "interrupts",
+     "scope": "node",
+     "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "set_id",
+     "title": "Change CAN id\u2026",
+     "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "source_id_unique",
+       "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+      ],
+      [
+       "new_id_free",
+       "No board answers the new CAN id yet"
+      ]
+     ]
+    }
+   ],
+   "icon": "servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/13",
+   "name": "CAN 13",
+   "kind": "node",
+   "via": "<ROOT>/can",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "moteus-r4.11",
+    "hw_version": "family 0 hwrev 8",
+    "model_id": "mjbots-moteus-r4-11",
+    "serial_number": "AFoANlQwUBcgOTNO",
+    "sw_version": "1.1.2"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "update_firmware",
+     "title": "Update firmware\u2026",
+     "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "calibrate",
+     "title": "Run calibration\u2026",
+     "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+     "danger": "moves",
+     "scope": "node",
+     "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "joint_free",
+       "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+      ]
+     ]
+    },
+    {
+     "name": "update_config",
+     "title": "Update configuration\u2026",
+     "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "config_recorded",
+       "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+      ]
+     ]
+    },
+    {
+     "name": "clear_faults",
+     "title": "Clear faults",
+     "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "reboot",
+     "title": "Reboot\u2026",
+     "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+     "danger": "interrupts",
+     "scope": "node",
+     "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "set_id",
+     "title": "Change CAN id\u2026",
+     "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "source_id_unique",
+       "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+      ],
+      [
+       "new_id_free",
+       "No board answers the new CAN id yet"
+      ]
+     ]
+    }
+   ],
+   "icon": "servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/14",
+   "name": "CAN 14",
+   "kind": "node",
+   "via": "<ROOT>/can",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "moteus-c1",
+    "hw_version": "family 2 hwrev 0",
+    "model_id": "mjbots-moteus-c1",
+    "serial_number": "AFoANlQwUBcgOTNO",
+    "sw_version": "1.1.2"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "update_firmware",
+     "title": "Update firmware\u2026",
+     "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "calibrate",
+     "title": "Run calibration\u2026",
+     "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+     "danger": "moves",
+     "scope": "node",
+     "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "joint_free",
+       "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+      ]
+     ]
+    },
+    {
+     "name": "update_config",
+     "title": "Update configuration\u2026",
+     "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "config_recorded",
+       "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+      ]
+     ]
+    },
+    {
+     "name": "clear_faults",
+     "title": "Clear faults",
+     "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "reboot",
+     "title": "Reboot\u2026",
+     "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+     "danger": "interrupts",
+     "scope": "node",
+     "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "set_id",
+     "title": "Change CAN id\u2026",
+     "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "source_id_unique",
+       "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+      ],
+      [
+       "new_id_free",
+       "No board answers the new CAN id yet"
+      ]
+     ]
+    }
+   ],
+   "icon": "servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/15",
+   "name": "CAN 15",
+   "kind": "node",
+   "via": "<ROOT>/can",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "moteus-c1",
+    "hw_version": "family 2 hwrev 0",
+    "model_id": "mjbots-moteus-c1",
+    "serial_number": "AFoANlQwUBcgOTNO",
+    "sw_version": "1.1.2"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "update_firmware",
+     "title": "Update firmware\u2026",
+     "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "calibrate",
+     "title": "Run calibration\u2026",
+     "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+     "danger": "moves",
+     "scope": "node",
+     "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "joint_free",
+       "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+      ]
+     ]
+    },
+    {
+     "name": "update_config",
+     "title": "Update configuration\u2026",
+     "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "config_recorded",
+       "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+      ]
+     ]
+    },
+    {
+     "name": "clear_faults",
+     "title": "Clear faults",
+     "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "reboot",
+     "title": "Reboot\u2026",
+     "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+     "danger": "interrupts",
+     "scope": "node",
+     "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "set_id",
+     "title": "Change CAN id\u2026",
+     "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "source_id_unique",
+       "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+      ],
+      [
+       "new_id_free",
+       "No board answers the new CAN id yet"
+      ]
+     ]
+    }
+   ],
+   "icon": "servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/16",
+   "name": "CAN 16",
+   "kind": "node",
+   "via": "<ROOT>/can",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "moteus-c1",
+    "hw_version": "family 2 hwrev 0",
+    "model_id": "mjbots-moteus-c1",
+    "serial_number": "AFoANlQwUBcgOTNO",
+    "sw_version": "1.1.2"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "update_firmware",
+     "title": "Update firmware\u2026",
+     "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "calibrate",
+     "title": "Run calibration\u2026",
+     "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+     "danger": "moves",
+     "scope": "node",
+     "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "joint_free",
+       "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+      ]
+     ]
+    },
+    {
+     "name": "update_config",
+     "title": "Update configuration\u2026",
+     "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "config_recorded",
+       "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+      ]
+     ]
+    },
+    {
+     "name": "clear_faults",
+     "title": "Clear faults",
+     "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "reboot",
+     "title": "Reboot\u2026",
+     "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+     "danger": "interrupts",
+     "scope": "node",
+     "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "set_id",
+     "title": "Change CAN id\u2026",
+     "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "source_id_unique",
+       "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+      ],
+      [
+       "new_id_free",
+       "No board answers the new CAN id yet"
+      ]
+     ]
+    }
+   ],
+   "icon": "servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/17",
+   "name": "CAN 17",
+   "kind": "node",
+   "via": "<ROOT>/can",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "identity": {
+    "manufacturer": "mjbots",
+    "model": "moteus-c1",
+    "hw_version": "family 2 hwrev 0",
+    "model_id": "mjbots-moteus-c1",
+    "serial_number": "AFoANlQwUBcgOTNO",
+    "sw_version": "1.1.2"
+   },
+   "owner": "moteus_servo",
+   "actions": [
+    {
+     "name": "update_firmware",
+     "title": "Update firmware\u2026",
+     "description": "Install the latest official firmware on one board: its config is backed up, then it is flashed, verified and its config restored.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Update CAN {id} on {name} to the latest official firmware? Every board on this bus is stopped first, so joints under gravity fall. Do not unplug power or USB while it flashes.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "calibrate",
+     "title": "Run calibration\u2026",
+     "description": "Run moteus's motor and encoder calibration on one board. The rotor spins for about 30 seconds.",
+     "danger": "moves",
+     "scope": "node",
+     "confirm": "Calibrate CAN {id} on {name}? The rotor spins for about 30 s. Only when its joint is free to spin: no load on it and no hard stop in reach.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "joint_free",
+       "CAN {id}'s joint is free to spin: no load on it and no hard stop in reach"
+      ]
+     ]
+    },
+    {
+     "name": "update_config",
+     "title": "Update configuration\u2026",
+     "description": "Write this board's recorded configuration to it, after saving a backup of the one it has now.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Write the recorded config to CAN {id} on {name}? Its current config is saved first, then the recorded file replaces it.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ],
+      [
+       "config_recorded",
+       "A recorded config for CAN {id} exists (can-{id}.cfg in the config dir)"
+      ]
+     ]
+    },
+    {
+     "name": "clear_faults",
+     "title": "Clear faults",
+     "description": "Send stop (mode 0) to one board; moteus clears a latched fault on stop. The motor stays unpowered.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Send stop to CAN {id} on {name}? A latched fault clears; the motor stays unpowered.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "reboot",
+     "title": "Reboot\u2026",
+     "description": "Restart one board: it is back on the bus in about a second. Any session using it fails.",
+     "danger": "interrupts",
+     "scope": "node",
+     "confirm": "Reboot CAN {id} on {name}? It drops off the bus for about a second; any session using it fails.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "board_answers",
+       "CAN {id} answers a query on this bus"
+      ]
+     ]
+    },
+    {
+     "name": "set_id",
+     "title": "Change CAN id\u2026",
+     "description": "Give one board a new CAN id and save it on the board. A new board ships as CAN 1, like a board already here: connect it alone (or on another adapter), change its id, then join it to the bus.",
+     "danger": "changes",
+     "scope": "node",
+     "confirm": "Change the CAN id of CAN {id} on {name}? It is stopped, and afterwards answers only on its new id.",
+     "preconditions": [
+      [
+       "port_free",
+       "No other process has the adapter open (tview, moteus_tool, a peer)"
+      ],
+      [
+       "bus_lock_free",
+       "The rack bus lock is free (no experiment running)"
+      ],
+      [
+       "source_id_unique",
+       "Exactly one board answers CAN {id} (a new board ships as CAN 1: connect it alone)"
+      ],
+      [
+       "new_id_free",
+       "No board answers the new CAN id yet"
+      ]
+     ]
+    }
+   ],
+   "icon": "servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF: usb",
+   "message": "on USB 1-3 as /dev/ttyACM0 at 12 Mbit/s; answers can status",
+   "hardware_id": "usb:0483:5740:272813EF",
+   "values": [
+    {
+     "key": "by_id",
+     "value": "/tmp/pytest-of-bam/pytest-2042/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
+    },
+    {
+     "key": "tty",
+     "value": "/dev/ttyACM0"
+    },
+    {
+     "key": "usb_port",
+     "value": "1-3"
+    },
+    {
+     "key": "port_holders",
+     "value": "none"
+    },
+    {
+     "key": "usb_speed",
+     "value": "12 Mbit/s"
+    },
+    {
+     "key": "usb_bcd_device",
+     "value": "0100"
+    }
+   ],
+   "path": "<ROOT>",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF: setup",
+   "message": "present: /tmp/pytest-of-bam/pytest-2042/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
+   "hardware_id": "usb:0483:5740:272813EF",
+   "values": [
+    {
+     "key": "udev_rule",
+     "value": "present: /tmp/pytest-of-bam/pytest-2042/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
+    },
+    {
+     "key": "modemmanager",
+     "value": "ignores it (ID_MM_DEVICE_IGNORE=1)"
+    },
+    {
+     "key": "node_access",
+     "value": "read-write for bam"
+    },
+    {
+     "key": "moteus",
+     "value": "moteus 1.0.0 in the driver env"
+    }
+   ],
+   "path": "<ROOT>",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF: CAN bus",
+   "message": "7 board(s) answer (11, 12, 13, 14, 15, 16, 17); 20/20 query cycles clean; error-active",
+   "hardware_id": "usb:0483:5740:272813EF",
+   "values": [
+    {
+     "key": "expected_ids",
+     "value": "none"
+    },
+    {
+     "key": "scanned_ids",
+     "value": "1-32 (addressed queries, no broadcast)"
+    },
+    {
+     "key": "answering_ids",
+     "value": "11, 12, 13, 14, 15, 16, 17"
+    },
+    {
+     "key": "can_state",
+     "value": "error-active"
+    },
+    {
+     "key": "can_status",
+     "value": "lec=2 dlec=0 err=0 warn=0 busoff=0 pexc=0 tdc=25"
+    },
+    {
+     "key": "last_error",
+     "value": "form error (lec 2)"
+    },
+    {
+     "key": "data_phase_last_error",
+     "value": "no error (dlec 0)"
+    }
+   ],
+   "path": "<ROOT>/can",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "boards_answering",
+     "value": 7,
+     "unit": "1"
+    },
+    {
+     "key": "query_cycles",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "clean_cycles",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "multi_miss_cycles",
+     "value": 0,
+     "unit": "1",
+     "warn_high": 0
+    },
+    {
+     "key": "cycle_time_avg",
+     "value": 0.225,
+     "unit": "ms"
+    },
+    {
+     "key": "cycle_time_max",
+     "value": 0.509,
+     "unit": "ms"
+    },
+    {
+     "key": "error_passive",
+     "value": false,
+     "unit": "1"
+    },
+    {
+     "key": "error_warning",
+     "value": false,
+     "unit": "1"
+    },
+    {
+     "key": "bus_off",
+     "value": false,
+     "unit": "1"
+    },
+    {
+     "key": "tdc",
+     "value": 25,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 11: servo",
+   "message": "stopped, no fault, 20/20 replies",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "mode",
+     "value": "stopped (0)"
+    },
+    {
+     "key": "fault",
+     "value": "0 (none)"
+    }
+   ],
+   "path": "<ROOT>/can/11",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "voltage",
+     "value": 36.5,
+     "unit": "V",
+     "error_high": 46.0
+    },
+    {
+     "key": "temperature",
+     "value": 31.0,
+     "unit": "Cel",
+     "warn_high": 50.0,
+     "error_high": 75.0
+    },
+    {
+     "key": "reply_loss",
+     "value": 0.0,
+     "unit": "%",
+     "warn_high": 0.0
+    },
+    {
+     "key": "replies",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "queries",
+     "value": 20,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 11: id",
+   "message": "one board answers CAN 11 (UUID 00010203, 5/5 reads)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "uuid_reads",
+     "value": "00010203 x5"
+    }
+   ],
+   "path": "<ROOT>/can/11",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 11: config",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "read",
+     "value": "conf get, read-only; id.id bracket"
+    },
+    {
+     "key": "temperature_margin",
+     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    }
+   ],
+   "path": "<ROOT>/can/11",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "rotor_to_output_ratio",
+     "value": 0.1,
+     "unit": "1"
+    },
+    {
+     "key": "kp",
+     "value": 1.0,
+     "unit": "N.m/{rev}"
+    },
+    {
+     "key": "ki",
+     "value": 0.0,
+     "unit": "N.m/({rev}.s)"
+    },
+    {
+     "key": "kd",
+     "value": 0.1,
+     "unit": "N.m.s/{rev}"
+    },
+    {
+     "key": "max_current_A",
+     "value": 20.0,
+     "unit": "A"
+    },
+    {
+     "key": "output_sign",
+     "value": 1,
+     "unit": "1"
+    },
+    {
+     "key": "default_timeout_s",
+     "value": 0.1,
+     "unit": "s"
+    },
+    {
+     "key": "timeout_mode",
+     "value": 15,
+     "unit": "1"
+    },
+    {
+     "key": "max_voltage",
+     "value": 46.0,
+     "unit": "V"
+    },
+    {
+     "key": "derate_temperature",
+     "value": 50.0,
+     "unit": "Cel"
+    },
+    {
+     "key": "fault_temperature",
+     "value": 75.0,
+     "unit": "Cel"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 11: firmware",
+   "message": "firmware 1.1.2 (latest)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "git_hash",
+     "value": "657b5c5d1fdca6ceddd066752c2ba26f3d0b3629"
+    },
+    {
+     "key": "installed_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "latest_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "uuid",
+     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    },
+    {
+     "key": "serial_number",
+     "value": "AFoANlQwUBcgOTNO"
+    }
+   ],
+   "path": "<ROOT>/can/11",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 12: servo",
+   "message": "stopped, no fault, 20/20 replies",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "mode",
+     "value": "stopped (0)"
+    },
+    {
+     "key": "fault",
+     "value": "0 (none)"
+    }
+   ],
+   "path": "<ROOT>/can/12",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "voltage",
+     "value": 36.5,
+     "unit": "V",
+     "error_high": 46.0
+    },
+    {
+     "key": "temperature",
+     "value": 31.0,
+     "unit": "Cel",
+     "warn_high": 50.0,
+     "error_high": 75.0
+    },
+    {
+     "key": "reply_loss",
+     "value": 0.0,
+     "unit": "%",
+     "warn_high": 0.0
+    },
+    {
+     "key": "replies",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "queries",
+     "value": 20,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 12: id",
+   "message": "one board answers CAN 12 (UUID 00010203, 5/5 reads)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "uuid_reads",
+     "value": "00010203 x5"
+    }
+   ],
+   "path": "<ROOT>/can/12",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 12: config",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "read",
+     "value": "conf get, read-only; id.id bracket"
+    },
+    {
+     "key": "temperature_margin",
+     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    }
+   ],
+   "path": "<ROOT>/can/12",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "rotor_to_output_ratio",
+     "value": 0.1,
+     "unit": "1"
+    },
+    {
+     "key": "kp",
+     "value": 1.0,
+     "unit": "N.m/{rev}"
+    },
+    {
+     "key": "ki",
+     "value": 0.0,
+     "unit": "N.m/({rev}.s)"
+    },
+    {
+     "key": "kd",
+     "value": 0.1,
+     "unit": "N.m.s/{rev}"
+    },
+    {
+     "key": "max_current_A",
+     "value": 20.0,
+     "unit": "A"
+    },
+    {
+     "key": "output_sign",
+     "value": 1,
+     "unit": "1"
+    },
+    {
+     "key": "default_timeout_s",
+     "value": 0.1,
+     "unit": "s"
+    },
+    {
+     "key": "timeout_mode",
+     "value": 15,
+     "unit": "1"
+    },
+    {
+     "key": "max_voltage",
+     "value": 46.0,
+     "unit": "V"
+    },
+    {
+     "key": "derate_temperature",
+     "value": 50.0,
+     "unit": "Cel"
+    },
+    {
+     "key": "fault_temperature",
+     "value": 75.0,
+     "unit": "Cel"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 12: firmware",
+   "message": "firmware 1.1.2 (latest)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "git_hash",
+     "value": "657b5c5d1fdca6ceddd066752c2ba26f3d0b3629"
+    },
+    {
+     "key": "installed_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "latest_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "uuid",
+     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    },
+    {
+     "key": "serial_number",
+     "value": "AFoANlQwUBcgOTNO"
+    }
+   ],
+   "path": "<ROOT>/can/12",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 13: servo",
+   "message": "stopped, no fault, 20/20 replies",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "mode",
+     "value": "stopped (0)"
+    },
+    {
+     "key": "fault",
+     "value": "0 (none)"
+    }
+   ],
+   "path": "<ROOT>/can/13",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "voltage",
+     "value": 36.5,
+     "unit": "V",
+     "error_high": 46.0
+    },
+    {
+     "key": "temperature",
+     "value": 31.0,
+     "unit": "Cel",
+     "warn_high": 50.0,
+     "error_high": 75.0
+    },
+    {
+     "key": "reply_loss",
+     "value": 0.0,
+     "unit": "%",
+     "warn_high": 0.0
+    },
+    {
+     "key": "replies",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "queries",
+     "value": 20,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 13: id",
+   "message": "one board answers CAN 13 (UUID 00010203, 5/5 reads)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "uuid_reads",
+     "value": "00010203 x5"
+    }
+   ],
+   "path": "<ROOT>/can/13",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 13: config",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "read",
+     "value": "conf get, read-only; id.id bracket"
+    },
+    {
+     "key": "temperature_margin",
+     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    }
+   ],
+   "path": "<ROOT>/can/13",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "rotor_to_output_ratio",
+     "value": 0.1,
+     "unit": "1"
+    },
+    {
+     "key": "kp",
+     "value": 1.0,
+     "unit": "N.m/{rev}"
+    },
+    {
+     "key": "ki",
+     "value": 0.0,
+     "unit": "N.m/({rev}.s)"
+    },
+    {
+     "key": "kd",
+     "value": 0.1,
+     "unit": "N.m.s/{rev}"
+    },
+    {
+     "key": "max_current_A",
+     "value": 20.0,
+     "unit": "A"
+    },
+    {
+     "key": "output_sign",
+     "value": 1,
+     "unit": "1"
+    },
+    {
+     "key": "default_timeout_s",
+     "value": 0.1,
+     "unit": "s"
+    },
+    {
+     "key": "timeout_mode",
+     "value": 15,
+     "unit": "1"
+    },
+    {
+     "key": "max_voltage",
+     "value": 46.0,
+     "unit": "V"
+    },
+    {
+     "key": "derate_temperature",
+     "value": 50.0,
+     "unit": "Cel"
+    },
+    {
+     "key": "fault_temperature",
+     "value": 75.0,
+     "unit": "Cel"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 13: firmware",
+   "message": "firmware 1.1.2 (latest)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "git_hash",
+     "value": "657b5c5d1fdca6ceddd066752c2ba26f3d0b3629"
+    },
+    {
+     "key": "installed_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "latest_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "uuid",
+     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    },
+    {
+     "key": "serial_number",
+     "value": "AFoANlQwUBcgOTNO"
+    }
+   ],
+   "path": "<ROOT>/can/13",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 14: servo",
+   "message": "stopped, no fault, 20/20 replies",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "mode",
+     "value": "stopped (0)"
+    },
+    {
+     "key": "fault",
+     "value": "0 (none)"
+    }
+   ],
+   "path": "<ROOT>/can/14",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "voltage",
+     "value": 36.5,
+     "unit": "V",
+     "error_high": 46.0
+    },
+    {
+     "key": "temperature",
+     "value": 31.0,
+     "unit": "Cel",
+     "warn_high": 50.0,
+     "error_high": 75.0
+    },
+    {
+     "key": "reply_loss",
+     "value": 0.0,
+     "unit": "%",
+     "warn_high": 0.0
+    },
+    {
+     "key": "replies",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "queries",
+     "value": 20,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 14: id",
+   "message": "one board answers CAN 14 (UUID 00010203, 5/5 reads)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "uuid_reads",
+     "value": "00010203 x5"
+    }
+   ],
+   "path": "<ROOT>/can/14",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 14: config",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "read",
+     "value": "conf get, read-only; id.id bracket"
+    },
+    {
+     "key": "temperature_margin",
+     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    }
+   ],
+   "path": "<ROOT>/can/14",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "rotor_to_output_ratio",
+     "value": 0.1,
+     "unit": "1"
+    },
+    {
+     "key": "kp",
+     "value": 1.0,
+     "unit": "N.m/{rev}"
+    },
+    {
+     "key": "ki",
+     "value": 0.0,
+     "unit": "N.m/({rev}.s)"
+    },
+    {
+     "key": "kd",
+     "value": 0.1,
+     "unit": "N.m.s/{rev}"
+    },
+    {
+     "key": "max_current_A",
+     "value": 20.0,
+     "unit": "A"
+    },
+    {
+     "key": "output_sign",
+     "value": 1,
+     "unit": "1"
+    },
+    {
+     "key": "default_timeout_s",
+     "value": 0.1,
+     "unit": "s"
+    },
+    {
+     "key": "timeout_mode",
+     "value": 15,
+     "unit": "1"
+    },
+    {
+     "key": "max_voltage",
+     "value": 46.0,
+     "unit": "V"
+    },
+    {
+     "key": "derate_temperature",
+     "value": 50.0,
+     "unit": "Cel"
+    },
+    {
+     "key": "fault_temperature",
+     "value": 75.0,
+     "unit": "Cel"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 14: firmware",
+   "message": "firmware 1.1.2 (latest)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "git_hash",
+     "value": "657b5c5d1fdca6ceddd066752c2ba26f3d0b3629"
+    },
+    {
+     "key": "installed_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "latest_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "uuid",
+     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    },
+    {
+     "key": "serial_number",
+     "value": "AFoANlQwUBcgOTNO"
+    }
+   ],
+   "path": "<ROOT>/can/14",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 15: servo",
+   "message": "stopped, no fault, 20/20 replies",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "mode",
+     "value": "stopped (0)"
+    },
+    {
+     "key": "fault",
+     "value": "0 (none)"
+    }
+   ],
+   "path": "<ROOT>/can/15",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "voltage",
+     "value": 36.5,
+     "unit": "V",
+     "error_high": 46.0
+    },
+    {
+     "key": "temperature",
+     "value": 31.0,
+     "unit": "Cel",
+     "warn_high": 50.0,
+     "error_high": 75.0
+    },
+    {
+     "key": "reply_loss",
+     "value": 0.0,
+     "unit": "%",
+     "warn_high": 0.0
+    },
+    {
+     "key": "replies",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "queries",
+     "value": 20,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 15: id",
+   "message": "one board answers CAN 15 (UUID 00010203, 5/5 reads)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "uuid_reads",
+     "value": "00010203 x5"
+    }
+   ],
+   "path": "<ROOT>/can/15",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 15: config",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "read",
+     "value": "conf get, read-only; id.id bracket"
+    },
+    {
+     "key": "temperature_margin",
+     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    }
+   ],
+   "path": "<ROOT>/can/15",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "rotor_to_output_ratio",
+     "value": 0.1,
+     "unit": "1"
+    },
+    {
+     "key": "kp",
+     "value": 1.0,
+     "unit": "N.m/{rev}"
+    },
+    {
+     "key": "ki",
+     "value": 0.0,
+     "unit": "N.m/({rev}.s)"
+    },
+    {
+     "key": "kd",
+     "value": 0.1,
+     "unit": "N.m.s/{rev}"
+    },
+    {
+     "key": "max_current_A",
+     "value": 20.0,
+     "unit": "A"
+    },
+    {
+     "key": "output_sign",
+     "value": 1,
+     "unit": "1"
+    },
+    {
+     "key": "default_timeout_s",
+     "value": 0.1,
+     "unit": "s"
+    },
+    {
+     "key": "timeout_mode",
+     "value": 15,
+     "unit": "1"
+    },
+    {
+     "key": "max_voltage",
+     "value": 46.0,
+     "unit": "V"
+    },
+    {
+     "key": "derate_temperature",
+     "value": 50.0,
+     "unit": "Cel"
+    },
+    {
+     "key": "fault_temperature",
+     "value": 75.0,
+     "unit": "Cel"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 15: firmware",
+   "message": "firmware 1.1.2 (latest)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "git_hash",
+     "value": "657b5c5d1fdca6ceddd066752c2ba26f3d0b3629"
+    },
+    {
+     "key": "installed_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "latest_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "uuid",
+     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    },
+    {
+     "key": "serial_number",
+     "value": "AFoANlQwUBcgOTNO"
+    }
+   ],
+   "path": "<ROOT>/can/15",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 16: servo",
+   "message": "stopped, no fault, 20/20 replies",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "mode",
+     "value": "stopped (0)"
+    },
+    {
+     "key": "fault",
+     "value": "0 (none)"
+    }
+   ],
+   "path": "<ROOT>/can/16",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "voltage",
+     "value": 36.5,
+     "unit": "V",
+     "error_high": 46.0
+    },
+    {
+     "key": "temperature",
+     "value": 31.0,
+     "unit": "Cel",
+     "warn_high": 50.0,
+     "error_high": 75.0
+    },
+    {
+     "key": "reply_loss",
+     "value": 0.0,
+     "unit": "%",
+     "warn_high": 0.0
+    },
+    {
+     "key": "replies",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "queries",
+     "value": 20,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 16: id",
+   "message": "one board answers CAN 16 (UUID 00010203, 5/5 reads)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "uuid_reads",
+     "value": "00010203 x5"
+    }
+   ],
+   "path": "<ROOT>/can/16",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 16: config",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "read",
+     "value": "conf get, read-only; id.id bracket"
+    },
+    {
+     "key": "temperature_margin",
+     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    }
+   ],
+   "path": "<ROOT>/can/16",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "rotor_to_output_ratio",
+     "value": 0.1,
+     "unit": "1"
+    },
+    {
+     "key": "kp",
+     "value": 1.0,
+     "unit": "N.m/{rev}"
+    },
+    {
+     "key": "ki",
+     "value": 0.0,
+     "unit": "N.m/({rev}.s)"
+    },
+    {
+     "key": "kd",
+     "value": 0.1,
+     "unit": "N.m.s/{rev}"
+    },
+    {
+     "key": "max_current_A",
+     "value": 20.0,
+     "unit": "A"
+    },
+    {
+     "key": "output_sign",
+     "value": 1,
+     "unit": "1"
+    },
+    {
+     "key": "default_timeout_s",
+     "value": 0.1,
+     "unit": "s"
+    },
+    {
+     "key": "timeout_mode",
+     "value": 15,
+     "unit": "1"
+    },
+    {
+     "key": "max_voltage",
+     "value": 46.0,
+     "unit": "V"
+    },
+    {
+     "key": "derate_temperature",
+     "value": 50.0,
+     "unit": "Cel"
+    },
+    {
+     "key": "fault_temperature",
+     "value": 75.0,
+     "unit": "Cel"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 16: firmware",
+   "message": "firmware 1.1.2 (latest)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "git_hash",
+     "value": "657b5c5d1fdca6ceddd066752c2ba26f3d0b3629"
+    },
+    {
+     "key": "installed_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "latest_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "uuid",
+     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    },
+    {
+     "key": "serial_number",
+     "value": "AFoANlQwUBcgOTNO"
+    }
+   ],
+   "path": "<ROOT>/can/16",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 17: servo",
+   "message": "stopped, no fault, 20/20 replies",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "mode",
+     "value": "stopped (0)"
+    },
+    {
+     "key": "fault",
+     "value": "0 (none)"
+    }
+   ],
+   "path": "<ROOT>/can/17",
+   "mode": "operational",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "voltage",
+     "value": 36.5,
+     "unit": "V",
+     "error_high": 46.0
+    },
+    {
+     "key": "temperature",
+     "value": 31.0,
+     "unit": "Cel",
+     "warn_high": 50.0,
+     "error_high": 75.0
+    },
+    {
+     "key": "reply_loss",
+     "value": 0.0,
+     "unit": "%",
+     "warn_high": 0.0
+    },
+    {
+     "key": "replies",
+     "value": 20,
+     "unit": "1"
+    },
+    {
+     "key": "queries",
+     "value": 20,
+     "unit": "1"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 17: id",
+   "message": "one board answers CAN 17 (UUID 00010203, 5/5 reads)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "uuid_reads",
+     "value": "00010203 x5"
+    }
+   ],
+   "path": "<ROOT>/can/17",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 17: config",
+   "message": "read-only: rotor_to_output_ratio 0.1, kp 1, kd 0.1, max_current_A 20, output_sign 1",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "read",
+     "value": "conf get, read-only; id.id bracket"
+    },
+    {
+     "key": "temperature_margin",
+     "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    }
+   ],
+   "path": "<ROOT>/can/17",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "measurements": [
+    {
+     "key": "rotor_to_output_ratio",
+     "value": 0.1,
+     "unit": "1"
+    },
+    {
+     "key": "kp",
+     "value": 1.0,
+     "unit": "N.m/{rev}"
+    },
+    {
+     "key": "ki",
+     "value": 0.0,
+     "unit": "N.m/({rev}.s)"
+    },
+    {
+     "key": "kd",
+     "value": 0.1,
+     "unit": "N.m.s/{rev}"
+    },
+    {
+     "key": "max_current_A",
+     "value": 20.0,
+     "unit": "A"
+    },
+    {
+     "key": "output_sign",
+     "value": 1,
+     "unit": "1"
+    },
+    {
+     "key": "default_timeout_s",
+     "value": 0.1,
+     "unit": "s"
+    },
+    {
+     "key": "timeout_mode",
+     "value": 15,
+     "unit": "1"
+    },
+    {
+     "key": "max_voltage",
+     "value": 46.0,
+     "unit": "V"
+    },
+    {
+     "key": "derate_temperature",
+     "value": 50.0,
+     "unit": "Cel"
+    },
+    {
+     "key": "fault_temperature",
+     "value": 75.0,
+     "unit": "Cel"
+    }
+   ]
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "status",
+   "level": "ok",
+   "name": "fdcanusb 272813EF CAN 17: firmware",
+   "message": "firmware 1.1.2 (latest)",
+   "hardware_id": "moteus:00010203-0405-0607-0809-0a0b0c0d0e0f",
+   "values": [
+    {
+     "key": "git_hash",
+     "value": "657b5c5d1fdca6ceddd066752c2ba26f3d0b3629"
+    },
+    {
+     "key": "installed_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "latest_version",
+     "value": "1.1.2"
+    },
+    {
+     "key": "uuid",
+     "value": "00010203-0405-0607-0809-0a0b0c0d0e0f"
+    },
+    {
+     "key": "serial_number",
+     "value": "AFoANlQwUBcgOTNO"
+    }
+   ],
+   "path": "<ROOT>/can/17",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/11/motor",
+   "name": "motor jmc-60asm400-5-1024c",
+   "kind": "part",
+   "via": "<ROOT>/can/11",
+   "identity": {
+    "model_id": "jmc-60asm400-5-1024c"
+   },
+   "owner": "moteus_servo",
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/12/motor",
+   "name": "motor jmc-60asm400-5-1024c",
+   "kind": "part",
+   "via": "<ROOT>/can/12",
+   "identity": {
+    "model_id": "jmc-60asm400-5-1024c"
+   },
+   "owner": "moteus_servo",
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/13/motor",
+   "name": "motor jmc-60asm400-5-1024c",
+   "kind": "part",
+   "via": "<ROOT>/can/13",
+   "identity": {
+    "model_id": "jmc-60asm400-5-1024c"
+   },
+   "owner": "moteus_servo",
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/14/motor",
+   "name": "motor aifitlab-8541438771336",
+   "kind": "part",
+   "via": "<ROOT>/can/14",
+   "identity": {
+    "model_id": "aifitlab-8541438771336"
+   },
+   "owner": "moteus_servo",
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/15/motor",
+   "name": "motor aifitlab-8541438771336",
+   "kind": "part",
+   "via": "<ROOT>/can/15",
+   "identity": {
+    "model_id": "aifitlab-8541438771336"
+   },
+   "owner": "moteus_servo",
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/16/motor",
+   "name": "motor aifitlab-8541438771336",
+   "kind": "part",
+   "via": "<ROOT>/can/16",
+   "identity": {
+    "model_id": "aifitlab-8541438771336"
+   },
+   "owner": "moteus_servo",
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/17/motor",
+   "name": "motor aifitlab-8541438771336",
+   "kind": "part",
+   "via": "<ROOT>/can/17",
+   "identity": {
+    "model_id": "aifitlab-8541438771336"
+   },
+   "owner": "moteus_servo",
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/11/J1",
+   "name": "J1",
+   "kind": "joint",
+   "via": "<ROOT>/can/11",
+   "owner": "moteus_servo",
+   "assembly": [
+    {
+     "role": "driver",
+     "model_id": "mjbots-moteus-r4-11",
+     "path": "<ROOT>/can/11"
+    },
+    {
+     "role": "motor",
+     "model_id": "jmc-60asm400-5-1024c",
+     "path": "<ROOT>/can/11/motor"
+    },
+    {
+     "role": "gearbox",
+     "model_id": "stepperonline-ad60-g10-d14"
+    }
+   ],
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/12/J2",
+   "name": "J2",
+   "kind": "joint",
+   "via": "<ROOT>/can/12",
+   "owner": "moteus_servo",
+   "assembly": [
+    {
+     "role": "driver",
+     "model_id": "mjbots-moteus-r4-11",
+     "path": "<ROOT>/can/12"
+    },
+    {
+     "role": "motor",
+     "model_id": "jmc-60asm400-5-1024c",
+     "path": "<ROOT>/can/12/motor"
+    },
+    {
+     "role": "gearbox",
+     "model_id": "stepperonline-ad60-g10-d14"
+    }
+   ],
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/13/C1",
+   "name": "C1",
+   "kind": "joint",
+   "via": "<ROOT>/can/13",
+   "owner": "moteus_servo",
+   "assembly": [
+    {
+     "role": "driver",
+     "model_id": "mjbots-moteus-r4-11",
+     "path": "<ROOT>/can/13"
+    },
+    {
+     "role": "motor",
+     "model_id": "jmc-60asm400-5-1024c",
+     "path": "<ROOT>/can/13/motor"
+    },
+    {
+     "role": "gearbox",
+     "model_id": "stepperonline-ad60-g10-d14"
+    }
+   ],
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/14/W1",
+   "name": "W1",
+   "kind": "joint",
+   "via": "<ROOT>/can/14",
+   "owner": "moteus_servo",
+   "assembly": [
+    {
+     "role": "driver",
+     "model_id": "mjbots-moteus-c1",
+     "path": "<ROOT>/can/14"
+    },
+    {
+     "role": "motor",
+     "model_id": "aifitlab-8541438771336",
+     "path": "<ROOT>/can/14/motor"
+    }
+   ],
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/15/W2",
+   "name": "W2",
+   "kind": "joint",
+   "via": "<ROOT>/can/15",
+   "owner": "moteus_servo",
+   "assembly": [
+    {
+     "role": "driver",
+     "model_id": "mjbots-moteus-c1",
+     "path": "<ROOT>/can/15"
+    },
+    {
+     "role": "motor",
+     "model_id": "aifitlab-8541438771336",
+     "path": "<ROOT>/can/15/motor"
+    }
+   ],
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/16/W3",
+   "name": "W3",
+   "kind": "joint",
+   "via": "<ROOT>/can/16",
+   "owner": "moteus_servo",
+   "assembly": [
+    {
+     "role": "driver",
+     "model_id": "mjbots-moteus-c1",
+     "path": "<ROOT>/can/16"
+    },
+    {
+     "role": "motor",
+     "model_id": "aifitlab-8541438771336",
+     "path": "<ROOT>/can/16/motor"
+    }
+   ],
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "entity",
+   "path": "<ROOT>/can/17/claw",
+   "name": "claw",
+   "kind": "joint",
+   "via": "<ROOT>/can/17",
+   "owner": "moteus_servo",
+   "assembly": [
+    {
+     "role": "driver",
+     "model_id": "mjbots-moteus-c1",
+     "path": "<ROOT>/can/17"
+    },
+    {
+     "role": "motor",
+     "model_id": "aifitlab-8541438771336",
+     "path": "<ROOT>/can/17/motor"
+    }
+   ],
+   "declared_by": "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/fivebar_arm"
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>/can/11",
+   "page": "servo",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "name": [
+     "J1"
+    ],
+    "position": [
+     null
+    ],
+    "velocity": null,
+    "effort": null,
+    "temperature": [
+     31.0
+    ],
+    "voltage": [
+     36.5
+    ],
+    "fault": [
+     0
+    ],
+    "seq": 0,
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "",
+     "meta": {}
+    },
+    "truth": null
+   }
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>/can/12",
+   "page": "servo",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "name": [
+     "J2"
+    ],
+    "position": [
+     null
+    ],
+    "velocity": null,
+    "effort": null,
+    "temperature": [
+     31.0
+    ],
+    "voltage": [
+     36.5
+    ],
+    "fault": [
+     0
+    ],
+    "seq": 0,
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "",
+     "meta": {}
+    },
+    "truth": null
+   }
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>/can/13",
+   "page": "servo",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "name": [
+     "C1"
+    ],
+    "position": [
+     null
+    ],
+    "velocity": null,
+    "effort": null,
+    "temperature": [
+     31.0
+    ],
+    "voltage": [
+     36.5
+    ],
+    "fault": [
+     0
+    ],
+    "seq": 0,
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "",
+     "meta": {}
+    },
+    "truth": null
+   }
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>/can/14",
+   "page": "servo",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "name": [
+     "W1"
+    ],
+    "position": [
+     -3.141592653589793
+    ],
+    "velocity": [
+     0.0
+    ],
+    "effort": [
+     -1.5
+    ],
+    "temperature": [
+     31.0
+    ],
+    "voltage": [
+     36.5
+    ],
+    "fault": [
+     0
+    ],
+    "seq": 0,
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "",
+     "meta": {}
+    },
+    "truth": null
+   }
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>/can/15",
+   "page": "servo",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "name": [
+     "W2"
+    ],
+    "position": [
+     0.0
+    ],
+    "velocity": [
+     -1.5707963267948966
+    ],
+    "effort": [
+     0.0
+    ],
+    "temperature": [
+     31.0
+    ],
+    "voltage": [
+     36.5
+    ],
+    "fault": [
+     0
+    ],
+    "seq": 0,
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "",
+     "meta": {}
+    },
+    "truth": null
+   }
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>/can/16",
+   "page": "servo",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "name": [
+     "W3"
+    ],
+    "position": [
+     null
+    ],
+    "velocity": null,
+    "effort": null,
+    "temperature": [
+     31.0
+    ],
+    "voltage": [
+     36.5
+    ],
+    "fault": [
+     0
+    ],
+    "seq": 0,
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "",
+     "meta": {}
+    },
+    "truth": null
+   }
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>/can/17",
+   "page": "servo",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "name": [
+     "claw"
+    ],
+    "position": [
+     null
+    ],
+    "velocity": null,
+    "effort": null,
+    "temperature": [
+     31.0
+    ],
+    "voltage": [
+     36.5
+    ],
+    "fault": [
+     0
+    ],
+    "seq": 0,
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "",
+     "meta": {}
+    },
+    "truth": null
+   }
+  },
+  {
+   "schema": "diagnostics-record/0",
+   "record": "reading",
+   "path": "<ROOT>",
+   "page": "can_bus",
+   "stamp": 1792000000.0,
+   "expected_period_s": 300.0,
+   "source": "moteus_servo",
+   "value": {
+    "state": "active",
+    "tx_frame_count": null,
+    "rx_frame_count": null,
+    "tx_error_count": null,
+    "rx_error_count": null,
+    "nominal_bitrate": null,
+    "data_bitrate": null,
+    "adapter": {
+     "vendor_id": 1155,
+     "product_id": 22336,
+     "serial": "272813EF",
+     "port_path": "1-3"
+    },
+    "header": {
+     "stamp": 1792000000.0,
+     "frame_id": "fdcanusb 272813EF",
+     "meta": {
+      "dlec": "0",
+      "lec": "2",
+      "pexc": "0",
+      "tdc": "25"
+     }
+    }
+   }
+  }
+ ]
+}
