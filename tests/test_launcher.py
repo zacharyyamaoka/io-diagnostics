@@ -6,6 +6,10 @@ from __future__ import annotations
 import socket
 import subprocess
 
+import shutil
+import tempfile
+from pathlib import Path
+
 import pytest
 
 from io_diagnostics import launcher
@@ -50,8 +54,9 @@ def listening(path):
     return server
 
 
-def test_ensure_attaches_when_socket_answers(tmp_path):
-    runtime = tmp_path / "run"
+def test_ensure_attaches_when_socket_answers():
+    # WHY a short folder: AF_UNIX paths are capped at 108 bytes and pytest's tmp_path is deep
+    runtime = Path(tempfile.mkdtemp(prefix="rdx-"))
     sock = runtime / "like_keras" / "usb:0483:5740:272813EF.sock"
     server = listening(sock)
     try:
@@ -61,15 +66,18 @@ def test_ensure_attaches_when_socket_answers(tmp_path):
         assert run.calls == [], "an owner that answers is attached to; nothing is launched"
     finally:
         server.close()
-    assert launcher.attach_address("usb:0483:5740:272813EF@1-3", runtime_dir=runtime) is None, "a dead socket is no owner"
-
-    legacy = runtime / "like_keras" / "usb:0483:5740:272813EF@1-3.sock"
-    sock.unlink()
-    server = listening(legacy)
     try:
-        assert launcher.attach_address("usb:0483:5740:272813EF@1-3", runtime_dir=runtime) == f"unix:{legacy}"
+        assert launcher.attach_address("usb:0483:5740:272813EF@1-3", runtime_dir=runtime) is None, "a dead socket is no owner"
+
+        legacy = runtime / "like_keras" / "usb:0483:5740:272813EF@1-3.sock"
+        sock.unlink()
+        server = listening(legacy)
+        try:
+            assert launcher.attach_address("usb:0483:5740:272813EF@1-3", runtime_dir=runtime) == f"unix:{legacy}"
+        finally:
+            server.close()
     finally:
-        server.close()
+        shutil.rmtree(runtime, ignore_errors=True)
 
 
 def test_ensure_no_launcher_refuses(tmp_path, monkeypatch):

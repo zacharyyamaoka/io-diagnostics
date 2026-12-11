@@ -45,7 +45,8 @@ def test_driver_version_reads_git_statically(tmp_path, monkeypatch):
     assert utility_cache.driver_version(project) == "0.3.0", "no git: the version alone"
 
     _git(tmp_path, "init", "-q", "-b", "main", str(project))
-    _git(project, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one")
+    _git(project, "add", "pyproject.toml")
+    _git(project, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "one")
     sha = _git(project, "rev-parse", "HEAD")
 
     # WHY statically: no git process may run (a page never waits on a subprocess)
