@@ -1,6 +1,6 @@
 {
   "app": "robotdiagnostics",
-  "name": "RobotDx",
+  "name": "IO Monitor",
   "icon": "brand/logos/r3-01-big-sticker.svg",
   "stable": {
     "port": 8820,

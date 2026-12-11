@@ -1,4 +1,4 @@
-# io-diagnostics — agent context
+# io-monitor (formerly io-diagnostics) — agent context
 
 <!-- decisions:begin -->
 ## Record decisions

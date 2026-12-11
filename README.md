@@ -1,4 +1,6 @@
-# IO diagnostics
+# io-monitor (formerly io-diagnostics)
+
+> Renamed 2026-12-11: see `docs/peps/0014-the-app-is-renamed-io-monitor-not-port.md`. The Python module is still `io_diagnostics` until stage 2 of that rename.
 
 Plug a sensor, actuator or bus adapter into the rack PC and see it: which port, what it is, its ids and versions,
 whether an update is out, its read-only config, comms health, and the few utility buttons its driver registers.

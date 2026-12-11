@@ -1,3 +1,3 @@
-# io-diagnostics (RobotDx): notes for Claude Code
+# io-monitor (formerly io-diagnostics, RobotDx): notes for Claude Code
 
 @AGENTS.md
