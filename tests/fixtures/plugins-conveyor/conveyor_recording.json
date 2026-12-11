@@ -28,7 +28,7 @@
    "--hardware-folder DIR",
    "--description-parts MODULE:ATTRIBUTE",
    "--description-path DIR",
-   "--conveyor ID[=M_PER_REV]"
+   "--conveyor [ADAPTER:]ID[=M_PER_REV]"
   ],
   "act_options": [
    "--node ID",
@@ -1102,7 +1102,7 @@
    "values": [
     {
      "key": "by_id",
-     "value": "/tmp/pytest-of-bam/pytest-2137/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
+     "value": "/tmp/pytest-of-bam/pytest-2222/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
     },
     {
      "key": "tty",
@@ -1136,12 +1136,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF: setup",
-   "message": "present: /tmp/pytest-of-bam/pytest-2137/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
+   "message": "present: /tmp/pytest-of-bam/pytest-2222/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
    "hardware_id": "usb:0483:5740:272813EF",
    "values": [
     {
      "key": "udev_rule",
-     "value": "present: /tmp/pytest-of-bam/pytest-2137/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
+     "value": "present: /tmp/pytest-of-bam/pytest-2222/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
     },
     {
      "key": "modemmanager",
@@ -1175,7 +1175,7 @@
     },
     {
      "key": "expected_by",
-     "value": "--expect-ids"
+     "value": "--conveyor"
     },
     {
      "key": "scanned_ids",
@@ -1321,6 +1321,14 @@
     {
      "key": "temperature_margin",
      "value": "not on this firmware (ERR error reading 'servo.temperature_margin')"
+    },
+    {
+     "key": "max_velocity",
+     "value": "not on this firmware (ERR error reading 'servo.max_velocity')"
+    },
+    {
+     "key": "Kv",
+     "value": "not on this firmware (ERR error reading 'motor.Kv')"
     }
    ],
    "path": "<ROOT>/can/51",
@@ -1456,6 +1464,13 @@
      "meta": {}
     },
     "truth": null
+   },
+   "sources": {
+    "settings": {
+     "max_effort": null,
+     "max_velocity": null,
+     "watchdog_timeout": 0.1
+    }
    }
   },
   {
@@ -1529,6 +1544,13 @@
       "fault": "0",
       "m_per_rev": "0.157079633"
      }
+    }
+   },
+   "sources": {
+    "settings": {
+     "max_effort": null,
+     "max_velocity": null,
+     "watchdog_timeout": 0.1
     }
    }
   }

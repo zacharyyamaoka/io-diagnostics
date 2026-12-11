@@ -1,10 +1,10 @@
-"""Writes conveyor_recording.json beside it: driver_moteus' RobotDx plugin (``describe`` + ``diagnose``, driver_moteus main @ 055e17c
-as it is, unmodified) on that repo's fake bus (no port is opened) with ONE board answering, CAN 51, run with ``--conveyor 51`` as
-plugins.d/moteus_servo.toml passes it: the cell's sorting belt (a moteus behind its 20:1 gearmotor, a 50 mm roller, 0.15708 m per
-output revolution). The fake board turns at 0.255 rev/s, the belt's 40 mm/s idle forward (hyper_rgb belt protocol), against 0.4 N.m.
-WHY expect_ids=(51,): driver_moteus scans CAN 1-32 (SCAN_RANGE) and queries a board above that only when the rack inventory or
-the expected setup names it on that adapter; ``--conveyor`` alone does not (a gap reported to driver_moteus, 2026-12-10). The real
-12038DC8 adapter needs the same: its expected setup naming board 51. The replay (conveyor_replay.py) draws it on fixture F1's fdcanusb 272813EF. Run it inside driver_moteus' env:
+"""Writes conveyor_recording.json beside it: driver_moteus' RobotDx plugin (``describe`` + ``diagnose``, driver_moteus main as it
+is, unmodified) on that repo's fake bus (no port is opened) with ONE board answering, CAN 51, run with ``--conveyor <adapter>:51``
+as plugins.d/moteus_servo.toml passes it (``12038DC8:51`` there; the fake bus's adapter 272813EF here): the cell's sorting belt (a
+moteus behind its 20:1 gearmotor, a 50 mm roller, 0.15708 m per output revolution). The fake board turns at 0.255 rev/s, the belt's
+40 mm/s idle forward (hyper_rgb belt protocol), against 0.4 N.m. WHY no expect_ids since driver_moteus eb0b49a: naming the adapter
+adds CAN 51 to that adapter's expected boards, so it is asked although diagnose scans CAN 1-32. The replay (conveyor_replay.py)
+draws it on fixture F1's fdcanusb 272813EF. Run it inside driver_moteus' env:
 
     env -u VIRTUAL_ENV /usr/bin/python3 -I /home/bam/arm_motion_bench/scripts/no_device_run.py -- uv run --frozen --project /home/bam/driver_moteus --group dev pytest -q --rootdir /home/bam/driver_moteus/tests -p no:cacheprovider /home/bam/io-diagnostics/tests/fixtures/plugins-conveyor/make_recording.py
 
@@ -33,7 +33,7 @@ BELT = 51
 def test_write_the_recording(rig):
     assert SERIAL == "272813EF"
     motion.MOTION[BELT] = (2.0, 0.255, 0.4)  # output rev, rev/s, N.m
-    records = diagnostics.diagnose(SERIAL, options_for(rig, conveyors=(str(BELT),), expect_ids=(BELT,), path_root="<ROOT>", inventory=None),
+    records = diagnostics.diagnose(SERIAL, options_for(rig, conveyors=(f"{SERIAL}:{BELT}",), path_root="<ROOT>", inventory=None),
                                    seams_for(rig, motion_bus(BELT)))
     OUT.write_text(json.dumps({"describe": diagnostics.describe(), "diagnose": records}, indent=1) + "\n")
     paths = {record["path"] for record in records if record.get("record") == "entity"}

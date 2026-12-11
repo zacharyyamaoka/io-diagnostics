@@ -1,6 +1,6 @@
 """The cell's sorting belt as a conveyor part (lane three-parts, 2026-12-10; driver_moteus 055e17c, hardware off).
 
-plugins.d/moteus_servo.toml passes ``--conveyor 51``: driver_moteus then adds, under CAN 51's board row, a conveyor part reached via
+plugins.d/moteus_servo.toml passes ``--conveyor 12038DC8:51`` (the belt's adapter, driver_moteus eb0b49a): driver_moteus then adds, under CAN 51's board row, a conveyor part reached via
 the board, read on robot_models' CONVEYOR page (State: Belt + Drive plots and Now; Command; Settings). Proved here on
 tests/fixtures/plugins-conveyor, driver_moteus' plugin replayed from its fake bus (make_recording.py); the page is drawn by
 tests/test_conveyor_part_pages.js."""
@@ -27,7 +27,7 @@ def test_the_shipped_moteus_declaration_names_can_51_as_the_belt():
     spec, notes = load_plugin(ROOT / "plugins.d" / "moteus_servo.toml")
     command = list(spec.command)
     at = command.index("--conveyor")
-    assert notes == [] and command[at + 1] == "51" and command.count("--conveyor") == 1
+    assert notes == [] and command[at + 1] == "12038DC8:51" and command.count("--conveyor") == 1
 
 
 def test_the_recorded_describe_declares_the_conveyor_page():

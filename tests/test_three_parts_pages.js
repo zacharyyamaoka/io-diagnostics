@@ -22,11 +22,11 @@ const SHOTS = process.env.IO_DIAG_SHOTS || '';
 const MEASURED = [];
 const PARTS = [
   { name: 'hikrobot', row: 'host/hikrobot-DA8996127', tabs: ['Stream', 'Frame', 'Settings'], label: /MV-CL043-A1GC/,
-    settings: ['exposure time', 'gain'], panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
+    settings: ['exposure time', 'gain'], filled: {}, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
   { name: 'chnspec', row: 'host/chnspec-FSP261001', tabs: ['Stream', 'Frame', 'Settings'], label: /FS-19S/,
-    settings: ['exposure time', 'gain'], panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
+    settings: ['exposure time', 'gain'], filled: { gain: /^2$/ }, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
   { name: 'lamps', row: 'host/lamps', tabs: ['State', 'Command', 'Settings'], label: /lamps/i,
-    settings: ['watchdog timeout'], panels: { State: 'values', Command: 'command_form', Settings: 'settings_form' } },
+    settings: ['watchdog timeout'], filled: { 'watchdog timeout': /^0$/ }, panels: { State: 'values', Command: 'command_form', Settings: 'settings_form' } },
 ];
 
 // visible, non-zero size, inside the viewport, and the element itself (or a child) is what is on top at its centre
@@ -90,6 +90,12 @@ async function measure(page, selector, what) {
         if (kind === 'settings_form') {
           const fields = await page.$$eval(`${selector} .cp-frow span:first-child`, (els) => els.map((el) => el.innerText.trim()));
           check(`${part.name} ${title}: the form lists ${part.settings.join(', ')}`, part.settings.every((f) => fields.includes(f)), JSON.stringify(fields));
+          // WHY (lane fivebar-wire): a config row of the field's own key fills it (d6.js pageEnv); a vendor key of another name never does
+          const values = await page.$$eval(`${selector} .cp-frow`, (rows) => Object.fromEntries(rows.map((row) => [row.querySelector('span').innerText.trim(), row.querySelector('input').value])));
+          const filled = Object.keys(values).filter((label) => values[label] !== '' && values[label] !== '—'); // — = this field unread
+          check(`${part.name} ${title}: the form shows the config's values for ${JSON.stringify(Object.keys(part.filled))} and nothing else`,
+            Object.entries(part.filled).every(([label, want]) => want.test(values[label] || '')) && filled.length === Object.keys(part.filled).length, JSON.stringify(values));
+          if (Object.keys(part.filled).length) await measure(page, `${selector} .cp-frow input:not([value=""])`, `${part.name} ${title}: a filled value`);
         }
         if (kind === 'values') {
           const text = await page.textContent(selector);

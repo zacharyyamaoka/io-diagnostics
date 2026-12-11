@@ -38,12 +38,12 @@ command = [
   "--bus-lock", "/home/bam/.cache/rack-commissioning/bus.lock",
   "--expected-period", "300",
   "--loaded-ids", "1",
-  # WHY --conveyor 51 (lane three-parts, 2026-12-10; driver_moteus 055e17c): CAN 51 drives the cell's sorting belt (fdcanusb 12038DC8, a
-  # 50 mm roller, 0.15708 m per output rev, the default). Its board row gains a conveyor part on robot_models' CONVEYOR page (travel m,
-  # speed m/s, drive force N), derived from the servo reading already taken: no extra frame, no write. The option is per run, not per
-  # adapter, so a CAN 51 on any adapter would read as a belt; only 12038DC8 has one. NOTE: diagnose scans CAN 1-32, so board 51 is
-  # queried only when the rack inventory or the expected setup names it on 12038DC8 (tests/fixtures/plugins-conveyor).
-  "--conveyor", "51",
+  # WHY --conveyor 12038DC8:51 (lane three-parts, then lane fivebar-wire 2026-12-10; driver_moteus eb0b49a, syntax [ADAPTER:]ID[=M_PER_REV]):
+  # CAN 51 drives the cell's sorting belt on fdcanusb 12038DC8 (a 50 mm roller, 0.15708 m per output rev, the default). Its board row
+  # gains a conveyor part on robot_models' CONVEYOR page (travel m, speed m/s, drive force N), derived from the servo reading already
+  # taken: no extra frame, no write. Naming the adapter scopes the belt to 12038DC8 (a CAN 51 elsewhere is just a board) and adds 51
+  # to that adapter's expected boards, so it is asked although diagnose scans CAN 1-32 (tests/fixtures/plugins-conveyor).
+  "--conveyor", "12038DC8:51",
   "--moteus-tool", "/home/bam/.local/bin/moteus_tool",
   # WHY (2026-12-10, Pendulum Milestone 1, PEP 0007): the deployment's hardware folder names the passive parts no
   # driver can discover; with it the CAN 11 board gains its motor row (jmc-60asm200-5-1024c) and its joint name.

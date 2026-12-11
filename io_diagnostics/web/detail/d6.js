@@ -1070,8 +1070,20 @@
     if (PageLive.timer) clearInterval(PageLive.timer);
     Object.assign(PageLive, { path: null, index: -1, data: null, timer: null, inflight: false, fields: '' });
   }
+  // WHY sources.settings from the entity's config rows (2026-12-10, lane fivebar-wire): a settings_form reads its page's "settings"
+  // source, and only a driver that sends Reading.sources (driver_moteus) filled it; every other part's form listed types alone. A
+  // config row fills the form field of the SAME key only (lamps' watchdog_timeout, chnspec's gain): never a renamed or rescaled
+  // vendor key (hikrobot's ExposureTime is in us, the contract's exposure_time in s). The driver's own sources win field by field.
+  function configSettings(detail) {
+    const out = {};
+    for (const row of (detail && detail.config) || []) if (row && typeof row.key === 'string' && !(row.key in out)) out[row.key] = row.value;
+    return out;
+  }
   function pageEnv(node, detail, ctx) {
-    return { path: node.path, streams: (detail && detail.streams) || [], links: (detail && detail.links) || {} };
+    const settings = configSettings(detail);
+    // WHY only when a row matched: an empty object would turn every unfilled field from blank into "—"
+    return { path: node.path, streams: (detail && detail.streams) || [], links: (detail && detail.links) || {},
+      sources: Object.keys(settings).length ? { settings } : {} };
   }
   function contractBody(node, detail, ctx, index) {
     const live = PageLive.path === node.path && PageLive.index === index ? PageLive.data : null;
