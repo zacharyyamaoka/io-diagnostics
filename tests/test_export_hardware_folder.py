@@ -55,6 +55,32 @@ def test_the_shipped_plugin_names_the_five_bars_pinned_export_and_scopes_the_pen
     match = re.fullmatch(re.escape(str(export_description.HARDWARE_DESTINATION)) + r"/bam_fb_v2@([0-9a-f]{7,40})/bam_fb_v2", pinned[0])
     assert match, pinned[0]
     assert f"export_description.py --hardware bam_fb_v2 --sha {match.group(1)}" in toml  # one reproducible command, in the comment
-    assert command[command.index("--description-for") + 1] == "pendulum_can11"
     assert any(folder.endswith("/pendulum_can11") for folder in folders)
     assert "images" not in tomllib.loads(toml).get("console", {})  # the c1's image comes from driver_moteus now
+
+
+def test_the_rack_reads_one_per_joint_parts_map_and_every_rack_folder_at_the_same_pinned_commit():
+    """Lane rack-gaps (2026-12-11): driver_moteus 61c9ae7 takes a {joint: parts} map, so --description-for (which scoped the
+    pendulum's flat list to pendulum_can11) is gone; the rack's two folders and the description are one bam_dev_pkgs commit
+    (8259aa9da: sources["sign_provenance"] per station + one_dof_test_rack_parts.JOINT_PARTS), all pinned exports."""
+
+    toml = (ROOT / "plugins.d" / "moteus_servo.toml").read_text()
+    command = tomllib.loads(toml)["command"]
+    assert "--description-for" not in command
+    assert command[command.index("--description-parts") + 1] == "bam_robot_descriptions.one_dof_test_rack_parts:JOINT_PARTS"
+    description = command[command.index("--description-path") + 1]
+    match = re.fullmatch(re.escape(str(export_description.DESTINATION)) + r"/bam_robot_descriptions@([0-9a-f]{7,40})", description)
+    assert match, description
+    sha = match.group(1)
+    folders = [command[i + 1] for i, word in enumerate(command) if word == "--hardware-folder"]
+    for name in ("pendulum_can11", "one_dof_test_rack"):
+        assert f"{export_description.HARDWARE_DESTINATION}/{name}@{sha}/{name}" in folders, (name, folders)
+        assert f"export_description.py --hardware {name} --sha {sha}" in toml
+    assert f"export_description.py --sha {sha}" in toml
+    assert not [folder for folder in folders if ".claude/worktrees" in folder or folder.startswith("/home/bam/bam_ws/")]
+
+
+def test_both_exports_read_bam_dev_pkgs_where_the_package_history_lives():
+    """bam_ws is the thin workspace repo since 2026-12-10: the description's pins resolve only in bam_dev_pkgs."""
+
+    assert export_description.REPO == Path("/home/bam/bam_ws/src/dev/bam_dev_pkgs")

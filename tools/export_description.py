@@ -1,15 +1,16 @@
 """Export ONE commit of a Python package out of a git repo into a stable, pinned directory a plugin can import it from.
 
-Used by plugins.d/moteus_servo.toml (docs/peps/0009): the moteus plugin reads the CAN 11 pendulum's parts list
-(``bam_robot_descriptions.pendulum:PARTS``) from bam_ws at a pinned commit, never from a checkout's working files (the main
-checkout's local main is stale; a ``.claude/worktrees/`` path is swept). Idempotent: an existing export of that commit is kept.
+Used by plugins.d/moteus_servo.toml (docs/peps/0009): the moteus plugin reads the rack's per-joint parts map
+(``bam_robot_descriptions.one_dof_test_rack_parts:JOINT_PARTS``, CAN 11's ``pendulum.PARTS`` included) from bam_dev_pkgs at a
+pinned commit, never from a checkout's working files (a checkout's local main goes stale; a ``.claude/worktrees/`` path is swept).
+Idempotent: an existing export of that commit is kept.
 
-    python3 /home/bam/io-diagnostics/tools/export_description.py --sha 0dc597f7c
+    python3 /home/bam/io-diagnostics/tools/export_description.py --sha 8259aa9da
 
-writes ``~/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c/bam_robot_descriptions/`` (+ EXPORTED.json).
+writes ``~/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@8259aa9da/bam_robot_descriptions/`` (+ EXPORTED.json).
 
-``--hardware NAME`` exports a deployment's hardware folder (robot_msgs hwc/1) the same way, from bam_dev_pkgs (where
-bam_robot_descriptions' code and history live since 2026-12-10), for the plugin's ``--hardware-folder``:
+``--hardware NAME`` exports a deployment's hardware folder (robot_msgs hwc/1) the same way, also from bam_dev_pkgs, for the
+plugin's ``--hardware-folder``:
 
     python3 /home/bam/io-diagnostics/tools/export_description.py --hardware bam_fb_v2 --sha 20202ff94
 
@@ -31,13 +32,12 @@ import tarfile
 import time
 from pathlib import Path
 
-REPO = Path("/home/bam/bam_ws")
+# WHY bam_dev_pkgs for both (2026-12-11): bam_ws became the thin workspace repo (2026-12-10) and no longer holds the package's
+# history at all (0dc597f7c, 20202ff94, 8259aa9da resolve only in bam_dev_pkgs, measured), so the old bam_ws default exported nothing.
+REPO = Path("/home/bam/bam_ws/src/dev/bam_dev_pkgs")
 PACKAGE_DIR = "src/core/bam_robot_descriptions/src/bam_robot_descriptions"
 DESTINATION = Path.home() / ".local/share/io-diagnostics/descriptions"
 STABLE_TOOL = "/home/bam/io-diagnostics/tools/export_description.py"
-# WHY bam_dev_pkgs for a hardware folder (2026-12-10): bam_ws became the thin workspace repo; the package code and its history
-# (the five-bar's bam_fb_v2 at 20202ff94) are in bam_dev_pkgs. The description pin (0dc597f7c) still resolves in bam_ws.
-HARDWARE_REPO = Path("/home/bam/bam_ws/src/dev/bam_dev_pkgs")
 HARDWARE_DIR = "src/core/bam_robot_descriptions/hardware"
 HARDWARE_DESTINATION = Path.home() / ".local/share/io-diagnostics/hardware"
 
@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
                         "instead; prints the folder to pass as --hardware-folder")
     args = parser.parse_args(argv)
     if args.hardware:
-        repo = HARDWARE_REPO if args.repo == REPO else args.repo
+        repo = args.repo
         destination = HARDWARE_DESTINATION if args.destination == DESTINATION else args.destination
         target = export(repo, args.sha, f"{HARDWARE_DIR}/{args.hardware}", destination,
                         refresh=f"python3 {STABLE_TOOL} --hardware {args.hardware} --sha {args.sha}")

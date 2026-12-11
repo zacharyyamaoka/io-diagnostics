@@ -2525,8 +2525,33 @@ class Host:
                 "events": [activity_module.event_json(event, self.utc_offset_s, names) for event in events],
                 "entity": to_dict(merged.entities[path]), "setup": self.setup_json(path, view),
                 "links": page_links(path, extra.get("contract_page"), merged.entities),
+                "joint_sign": self._joint_sign(merged.entities[path], view),
                 "composite": (self.composite_json(view.composition.by_path[path], view.composition)
                               if view.composition is not None and path in view.composition.by_path else None)}
+
+    # the provenance words driver_moteus sends (diagnostics.SIGN_PROVENANCES); anything else is shown as "unstated", never guessed
+    SIGN_PROVENANCES = ("measured", "nominal")
+
+    def _joint_sign(self, entity, view: View) -> dict | None:
+        """``{"sign": +1|-1, "provenance", "source", "board"}`` of a joint, read off its board's latest reading, else None.
+
+        WHY off the board (joint.via) and not the joint entity (lane rack-gaps, 2026-12-11; driver_moteus 61c9ae7): the record
+        contract's Entity has no sign field and the host round-trips every entity through it, so the driver puts it on the board's
+        servo reading as ``sources["joint"] = {name, sign, sign_provenance, sign_source}`` (Reading.sources, record 0.2). Reading
+        it here is smaller than a contract addendum and needs nothing new from any other driver. WHY the name must match: a board
+        reading names the joint it drives; a mismatch would show another joint's sign."""
+
+        if getattr(entity, "kind", "") != "joint" or not entity.via:
+            return None
+        target = self._watch_target(entity.via, view)
+        reading = target[0].cache.readings.get(target[1]) if target else None
+        joint = ((reading.sources or {}).get("joint") if reading is not None else None) or {}
+        sign = joint.get("sign")
+        if joint.get("name") != entity.name or isinstance(sign, bool) or sign not in (1, -1):
+            return None
+        provenance = joint.get("sign_provenance")
+        return {"sign": int(sign), "provenance": provenance if provenance in self.SIGN_PROVENANCES else "unstated",
+                "source": str(joint.get("sign_source") or ""), "board": entity.via}
 
     def _page_json(self, path: str, view: View, target: tuple[Job, str] | None) -> dict:
         """What the entity page adds to a node (docs/state-config-v1.md): the connection badge, when the host last heard from

@@ -47,19 +47,21 @@ command = [
   "--moteus-tool", "/home/bam/.local/bin/moteus_tool",
   # WHY (2026-12-10, Pendulum Milestone 1, PEP 0007): the deployment's hardware folder names the passive parts no
   # driver can discover; with it the CAN 11 board gains its motor row (jmc-60asm200-5-1024c) and its joint name.
-  "--hardware-folder", "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/pendulum_can11",
-  # WHY (2026-12-10, Pendulum Milestone 1, PEP 0009): the folder names only the servo stack; the joint's bolted body (arm plate,
-  # weight, shaft, spacer, end stop) and its CAN-FD adapter are the ROBOT DESCRIPTION's parts, so the joint lists those too.
-  # WHY a pinned export and not bam_ws' checkout: the main checkout's local main is stale (no PARTS) and a .claude/worktrees/ path
-  # is swept; uv's git+file route would fetch bam_ws' 13 GB .git into uv's cache. The export is the package at one commit, the sha
-  # in its path; 0.2 s added to the CAN 11 adapter's diagnose only, describe unchanged (measured). Missing -> one warning on the
-  # joint, its three folder lines stay. Re-make it / move the pin (then change the sha below):
-  #   python3 /home/bam/io-diagnostics/tools/export_description.py --sha 0dc597f7c
-  "--description-parts", "bam_robot_descriptions.pendulum:PARTS",
-  "--description-path", "/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c",
-  # WHY --description-for (2026-12-10, lane fivebar-wire; driver_moteus 0b46df4): the parts list above is the PENDULUM's; with the
-  # five-bar's folder beside it, it must land on pendulum_can11's joint only, never on the arm's seven.
-  "--description-for", "pendulum_can11",
+  # WHY a pinned export (2026-12-11, lane rack-gaps) and no longer the bam_ws checkout: that checkout's bam_dev_pkgs main is 3444
+  # commits behind origin and lacks 8259aa9da's sources["sign_provenance"], so CAN 11's sign read "unstated" instead of "nominal".
+  # Re-make it / move the pin (then change the sha below):
+  #   python3 /home/bam/io-diagnostics/tools/export_description.py --hardware pendulum_can11 --sha 8259aa9da
+  "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/pendulum_can11@8259aa9da/pendulum_can11",
+  # WHY (2026-12-10 PEP 0009; a per-joint map since 2026-12-11, lane rack-gaps, driver_moteus 61c9ae7): a folder names only the servo
+  # stack; each joint's bolted body (CAN 11's arm plate, weight, shaft, spacer, end stop; CAN 12's hub, 13's stop plate, 14's marker
+  # disc, 1's GIM43 hardstop, 15's GIM43 arm) and the CAN-FD adapter are the ROBOT DESCRIPTION's parts. JOINT_PARTS is a
+  # {joint name: parts} map, so each joint lists its own lines and a joint it does not name (the five-bar's seven) gets none: the
+  # old --description-for scope is gone with it. WHY a pinned export: a checkout's local main goes stale and a .claude/worktrees/
+  # path is swept; the export is the package at one commit, the sha in its path. Missing -> one warning per joint, its folder lines
+  # stay. Re-make it / move the pin (then change the sha below):
+  #   python3 /home/bam/io-diagnostics/tools/export_description.py --sha 8259aa9da
+  "--description-parts", "bam_robot_descriptions.one_dof_test_rack_parts:JOINT_PARTS",
+  "--description-path", "/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@8259aa9da",
   # WHY (2026-12-10, five-bar Milestone 1, lane fivebar-wire): the five-bar pilot arm bam_fb_v2 (fdcanusb 0607623A, CAN 11-17:
   # j1/j2/c1 moteus r4.11 + JMC 60ASM400 + AD60 10:1, w1/w2/w3/claw moteus c1 + SteadyWin GIM4305-10) gains its motor rows and
   # joint names. Each folder applies only to the adapter its bus names. WHY a pinned export (bam_dev_pkgs 20202ff94) and not a
@@ -69,10 +71,12 @@ command = [
   "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2",
   # WHY (2026-12-10, Milestone 1): the one-DOF test rack's other slots on fdcanusb 272813EF (shoulder_free CAN 12,
   # shoulder_hardstop 13, wrist_free 14, wrist_hardstop 1, wrist_pendulum 15) gain motor rows and joint names; CAN 11 stays
-  # pendulum_can11 above. CAN 12/14 board signs corrected at 6b41bc35a. Pinned like bam_fb_v2 (bam_dev_pkgs
-  # 6b41bc35a); re-make it / move the pin (then change the sha below):
-  #   python3 /home/bam/io-diagnostics/tools/export_description.py --hardware one_dof_test_rack --sha 6b41bc35a
-  "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@6b41bc35a/one_dof_test_rack",
+  # pendulum_can11 above. WHY 8259aa9da (2026-12-11, lane rack-gaps): each station's sources["sign_provenance"] (CAN 12/13/14/1
+  # measured from the 2026-12-11 camera directions, CAN 15 nominal), which driver_moteus 61c9ae7 puts on each board's reading for
+  # the joint page, and the boards a folder wires are expected by it (a silent one names the folder). Pinned like bam_fb_v2;
+  # re-make it / move the pin (then change the sha below):
+  #   python3 /home/bam/io-diagnostics/tools/export_description.py --hardware one_dof_test_rack --sha 8259aa9da
+  "--hardware-folder", "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@8259aa9da/one_dof_test_rack",
 ]
 cwd = "/home/bam/driver_moteus"
 # WHY --loaded-ids 1: CAN 1's joint has a hard stop and a gravity load, so its calibrate confirm says so.

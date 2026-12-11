@@ -33,17 +33,15 @@ command = [
   "--moteus-tool",
   "/home/bam/.local/bin/moteus_tool",
   "--hardware-folder",
-  "/home/bam/bam_ws/src/core/bam_robot_descriptions/hardware/pendulum_can11",
+  "/home/bam/.local/share/io-diagnostics/hardware/pendulum_can11@8259aa9da/pendulum_can11",
   "--description-parts",
-  "bam_robot_descriptions.pendulum:PARTS",
+  "bam_robot_descriptions.one_dof_test_rack_parts:JOINT_PARTS",
   "--description-path",
-  "/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@0dc597f7c",
-  "--description-for",
-  "pendulum_can11",
+  "/home/bam/.local/share/io-diagnostics/descriptions/bam_robot_descriptions@8259aa9da",
   "--hardware-folder",
   "/home/bam/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2",
   "--hardware-folder",
-  "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@6b41bc35a/one_dof_test_rack",
+  "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@8259aa9da/one_dof_test_rack",
 ]
 diagnose_args = ["--passive"]
 cwd = "/home/bam/driver_moteus"

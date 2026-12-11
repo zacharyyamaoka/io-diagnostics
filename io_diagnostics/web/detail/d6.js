@@ -296,6 +296,17 @@
     return `<div class="d6-line" data-d6-declared><span class="d6-badge-c d6-declared" title="${h.esc(folder)}">from the hardware folder ${h.esc(name)}</span>`
       + '<span class="d6-heard">not discovered: no link, no heartbeat of its own</span></div>';
   }
+  // which way a joint turns relative to its servo (joint = sign x servo + offset) and how that is known: "sign −1 · measured · <source>".
+  // WHY from the host's node.joint_sign (lane rack-gaps, 2026-12-11): the driver puts it on the BOARD's reading (sources.joint), never on the
+  // joint entity (the record's Entity has no field for it); the host reads it off joint.via. "unstated" is said in words, never guessed.
+  function signLine(sign, h) {
+    if (!sign) return '';
+    const value = sign.sign < 0 ? '−1' : '+1';
+    const tip = `read from its board's reading (${sign.board}); joint = sign × servo + offset`;
+    return `<div class="d6-line" data-d6-sign="${sign.sign}" data-provenance="${h.esc(sign.provenance)}" title="${h.esc(tip)}">`
+      + `<span class="d6-badge-c d6-sign">sign ${value}</span><span class="d6-sign-p">${h.esc(sign.provenance)}</span>`
+      + (sign.source ? `<span class="muted d6-sign-s mono">${h.esc(sign.source)}</span>` : '') + '</div>';
+  }
   // a joint's parts (docs/peps/0008): role, robotparts id, and the part's own row when it has one (a board, a wired motor, the adapter);
   // a bolted part (gearbox, arm plate, weight) has no row: it is a line here, never a tree row (PEP 0007). WHY a "from" column (PEP 0009):
   // the lines come from two places, the deployment's hardware folder (the joint's own declared_by) and the robot description (a line's
@@ -340,6 +351,7 @@
     return `<div class="d-head d6-head"><div class="d-title">${h.icon(node.icon)}<span class="d6-name">${h.esc(title)}</span>${showModel ? `<span class="d6-model">${h.esc(model)}</span>` : ''}${h.pill(node.level)}</div>`
       + (declaredBy ? declaredLine(declaredBy, h)
         : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${rerunLink(node, h)}</div>`)
+      + signLine(detail && detail.joint_sign, h)
       + headMessage(node, h)
       + `<div class="d6-hw">${hw.map(([k, v]) => `<span><span class="d6-k">${h.esc(k)}</span> <span class="mono">${h.esc(v)}</span></span>`).join('')}`
       + `<button class="d6-more" data-d6-more aria-expanded="${open}">${open ? 'Less' : 'More'} ${open ? '▴' : '▾'}</button></div>`
@@ -811,6 +823,8 @@
 .d6-name { min-width: 0; overflow-wrap: anywhere; }
 .d6-model { font: 400 13px var(--io-font-ui); color: var(--io-muted); }
 .d6-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
+.d6-sign-p { font-weight: 600; color: var(--io-text-strong); }
+.d6-sign-s { font-size: 11.5px; overflow-wrap: anywhere; min-width: 0; }
 .d6-asm { border-collapse: collapse; font-size: 12.5px; margin: 2px 0 4px; }
 .d6-asm th, .d6-asm td { padding: 3px 18px 3px 0; text-align: left; border-bottom: 1px solid var(--io-border-soft); }
 .d6-asm th { font-weight: 600; color: var(--io-muted); }
