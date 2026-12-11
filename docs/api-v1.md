@@ -290,7 +290,8 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
      "state": "blocked", "reason": "blocked: port held by 640623 tview", "executable": false, "owner": "moteus_servo",
      "second_confirm": "", "confirmations": [],
      "last_run": {"id": "r7", "state": "done", "active": false, "started": 1761096000.0, "started_iso": "2026-10-21T18:20:00-07:00",
-                  "ended": 1761096012.0, "ended_iso": "2026-10-21T18:20:12-07:00", "exit_code": 0, "elapsed_s": 12.0}}
+                  "ended": 1761096012.0, "ended_iso": "2026-10-21T18:20:12-07:00", "exit_code": 0, "elapsed_s": 12.0},
+     "source": "plugin", "owner_state": "none", "starts_owner": false}
   ],
   "faults": [{"...": "fault, see Activity"}],
   "events": [{"...": "event for this path or below, newest first, at most 20"}],

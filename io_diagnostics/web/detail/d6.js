@@ -736,6 +736,8 @@
   // ------------------------------------------------------------------------------------- Utilities ----
   const DANGER = { query: 'reads only', interrupts: 'interrupts what runs', changes: 'changes what the device stores', moves: 'makes hardware move' };
   const DANGER_ORDER = ['query', 'interrupts', 'changes', 'moves'];
+  const SOURCE_CHIP = { live: 'live', cached: 'last seen', standard: 'standard', ownerless: 'owner-free', plugin: 'plugin', host: 'host' };
+  const OWNER_SOURCES = new Set(['live', 'cached', 'standard']);
   // WHY a real table with headers and the menu's icons (Zach, 2026-10-29: "add the icons to the main utilities page. Better
   // format it so the columns are aligned and the table has proper headers"), and the menu's buttons: a click here goes to the
   // same next page as the same item in the Utilities ▾ menu ("they are basically the same buttons").
@@ -757,14 +759,24 @@
       const fixKey = `${node.path}\u0001${action.name}`;
       const fix = !runnable && action.fix ? `<button class="d6-fix-t" data-d6-fix="${h.esc(fixKey)}" aria-expanded="${U.fixes.has(fixKey)}">How to allow it ${U.fixes.has(fixKey) ? '▾' : '▸'}</button>`
         + (U.fixes.has(fixKey) ? `<pre class="d6-fix">${h.esc(action.fix)}</pre>` : '') : '';
-      return `<tr class="d6-ur${runnable ? '' : ' blocked'}" data-util-row="${h.esc(action.name)}"><td class="d6-ui">${u.icon(action.name)}</td>`
-        + `<td class="d6-un"><b>${h.esc(u.label(action))}</b><small>${h.esc(action.description || '')}</small></td>`
+      // WHY the chip and the grey (build contract v1 §2; Zach, 2026-12-11, approved): a device's utilities come from the owner (live,
+      // or last seen when it is down), the contract's standard list, the registry's owner-free ones, a plugin or the host; an owner
+      // utility whose owner is down is greyed but still runs (the host starts the owner first)
+      const down = action.owner_state === 'down' && OWNER_SOURCES.has(action.source);
+      const chip = SOURCE_CHIP[action.source] ? ` <span class="d6-src-chip" data-src="${h.esc(action.source)}">${h.esc(SOURCE_CHIP[action.source])}</span>` : '';
+      return `<tr class="d6-ur${runnable ? '' : ' blocked'}${down ? ' is-owner-down' : ''}" data-util-row="${h.esc(action.name)}"><td class="d6-ui">${u.icon(action.name)}</td>`
+        + `<td class="d6-un"><b>${h.esc(u.label(action))}</b>${chip}<small>${h.esc(action.description || '')}</small></td>`
         + `<td class="d6-ud">${h.esc(DANGER[action.danger] || action.danger)}</td><td class="d6-us" title="${h.esc(status)}">${h.esc(status)}${fix}</td><td class="d6-ul">${last}</td>`
         + `<td class="d6-ub"><button class="btn d6-run" data-util="${h.esc(action.name)}"${runnable ? '' : ' disabled'}>${u.flow(action) === 'confirm' ? 'Run…' : 'Run'}</button></td></tr>`;
     }).join('');
     const lead = actions.length ? `${actions.length} utilit${actions.length === 1 ? 'y' : 'ies'} · ${h.esc(actions[0].owner || 'its plugin')} runs them · the same buttons as the Utilities menu in the header`
       : 'no utilities of its own';
-    return `<div class="d6-dim d6-ulead">${lead}</div>`
+    // one "Start owner" for the greyed rows: start_owner's own Run page (dry run -> token -> run), like any utility's
+    const start = actions.find((action) => action.name === 'start_owner');
+    const anyDown = actions.some((action) => action.owner_state === 'down' && OWNER_SOURCES.has(action.source));
+    const startOwner = start && anyDown
+      ? `<div class="d6-owner-down">No owner runs for this device: its utilities are greyed and start it when run. <button class="btn" data-util="start_owner" data-d6-start-owner${u.runnable(start) ? '' : ` disabled title="${h.esc(u.reason(start))}"`}>Start owner</button></div>` : '';
+    return `<div class="d6-dim d6-ulead">${lead}</div>${startOwner}`
       + '<table class="d6-ut"><colgroup><col class="c-ic"><col class="c-name"><col class="c-effect"><col class="c-status"><col class="c-last"><col class="c-btn"></colgroup>'
       + '<thead><tr><th class="d6-ui"><span class="d6-vh">Icon</span></th><th>Utility</th><th>Effect</th><th>Status</th><th>Last run</th><th class="d6-ub"><span class="d6-vh">Run</span></th></tr></thead>'
       + `<tbody>${launch}${rows}</tbody></table>`;
@@ -945,6 +957,9 @@
 .d6-fix { margin: 4px 0 0; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; background: var(--io-surface-alt); border-radius: var(--io-radius-sm); color: var(--io-text); }
 .d6-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .d6-ulead { margin-bottom: 6px; }
+.d6-src-chip { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--io-border-soft); border-radius: var(--io-radius-pill, 999px); font: 400 11px var(--io-font-ui); color: var(--io-muted); vertical-align: 1px; }
+.d6-ur.is-owner-down .d6-un, .d6-ur.is-owner-down .d6-ud, .d6-ur.is-owner-down .d6-ui { opacity: 0.55; }
+.d6-owner-down { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 12.5px; color: var(--io-muted); }
 .d6-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; }
 .d6-tbl th.num { width: 112px; }
 .d6-tbl th, .d6-tbl td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--io-border-soft); }

@@ -283,4 +283,6 @@ def test_confirm_holders_from_a_request_reaches_the_argv_only_for_the_built_ins(
 
 def test_the_host_knows_both_specs_as_its_own():
     assert host_utilities.is_builtin(host_utilities.SPEC) and host_utilities.is_builtin(host_utilities.RESET_SPEC)
-    assert set(host_utilities.SPECS) == set(host_utilities.NAMES) == {"reset_port", "reset"}
+    assert set(host_utilities.SPECS) == {"reset_port", "reset"}
+    # start_owner is the host's too (PEP 0018), but runs robot-drivers launch in-process, not a PluginSpec
+    assert set(host_utilities.NAMES) == {"reset_port", "reset", "start_owner"}

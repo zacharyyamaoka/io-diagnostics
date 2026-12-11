@@ -423,4 +423,5 @@ def test_greyed_after_owner_stops_shows_last_seen(tmp_path, runtime, no_launcher
     assert actions["check_comms"]["source"] == "cached", actions["check_comms"]
     assert actions["check_comms"]["owner_state"] == "down" and actions["check_comms"]["state"] == "blocked"
     assert actions["check_comms"]["fix"], "how to start the owner by hand rides on the greyed utility"
-    assert host.node(path)["contract_page"]["source"] == "registry"
+    page = host.node(path)["contract_page"]
+    assert page is not None and page["id"] == "can_bus", "the adapter keeps a page (its last reading, else the contract's)"

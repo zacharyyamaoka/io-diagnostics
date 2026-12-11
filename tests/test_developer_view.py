@@ -163,7 +163,8 @@ def test_the_registry_is_every_repos_robot_driver_toml(tmp_path):
     assert sorted(by_name) == ["driver_chnspec", "driver_moteus"]
     moteus = by_name["driver_moteus"]
     assert moteus["patterns"] == ["usb:0483:5740", "can:pi3hat:1"]
-    assert moteus["matches"][0] == {"key": "usb:0483:5740", "manufacturer": "mjbots", "product": "fdcanusb"}
+    assert moteus["matches"][0] == {"key": "usb:0483:5740", "manufacturer": "mjbots", "product": "fdcanusb", "contract": None,
+                                    "children": []}
     assert moteus["project"] == str(tmp_path / "driver_moteus") and moteus["error"] is None
     assert by_name["driver_chnspec"]["patterns"] == [] and by_name["driver_chnspec"]["error"] is None
 
@@ -247,7 +248,8 @@ def test_the_real_registry_lists_every_driver_repo_on_this_machine():
     names = {item["name"] for item in found["drivers"]}
     assert {"driver_moteus", "driver_chnspec", "driver_hikrobot", "driver_iot_relay"} <= names
     moteus = next(item for item in found["drivers"] if item["name"] == "driver_moteus")
-    assert {"key": "usb:0483:5740", "manufacturer": "mjbots", "product": "fdcanusb"} in moteus["matches"]
+    assert {"key": "usb:0483:5740", "manufacturer": "mjbots", "product": "fdcanusb"} in [
+        {key: match[key] for key in ("key", "manufacturer", "product")} for match in moteus["matches"]]
 
 
 # ----- devices now: which driver claims each one, and how ----------------------------------------------------------
@@ -469,5 +471,5 @@ def test_part_types_and_utilities_reach_the_registry_rows(tmp_path):
     drivers = {d["name"]: d for d in registry.Registry([tmp_path / "*"]).latest(wait_s=10)["drivers"]}
     assert drivers["driver_moteus"]["part_types"] == ["servo"]
     assert drivers["driver_moteus"]["utilities"] == [{"name": "identify", "title": "Identify", "summary": "Wiggle", "side_effect": "moves",
-                                                      "needs_owner": False}]
+                                                      "needs_owner": False, "exclusive": False, "contract": None, "module": None}]
     assert drivers["driver_plain"]["utilities"][0]["needs_owner"] is True

@@ -248,7 +248,9 @@
     }
     const full = { ...env, value: reading.value, sources, live };
     const age = typeof reading.age_s === 'number' ? `read ${reading.age_s < 1 ? 'just now' : `${Math.round(reading.age_s)} s ago`}` : '';
-    const note = `<div class="cp-note">${esc(cp.page.title)} page${cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp.stale ? ' · <b>stale</b>' : ''}</div>`;
+    // WHY (build contract v1 §2; Zach, 2026-12-11, goal (a)): a page drawn from the registry's contract before any owner runs says so
+    const behind = cp.source === 'registry' ? `<div class="cp-note" data-cp-registry>From the contract — no owner attached; values appear when it runs.${(cp.children || []).length ? ` Behind it: ${esc(cp.children.join(', '))}.` : ''}</div>` : '';
+    const note = `${behind}<div class="cp-note">${esc(cp.page.title)} page${cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp.stale ? ' · <b>stale</b>' : ''}</div>`;
     // WHY env.note === false: the State tab stacks several Sections and draws the page's note once above them, not once per block
     return `<div class="cp-page" data-cp-page="${esc(cp.id)}" data-cp-section="${esc(section.title)}">${env.note === false ? '' : note}${section.panels.map((panel) => panelHtml(panel, full)).join('')}</div>`;
   }

@@ -61,11 +61,24 @@ RESET = Action(
                    ("device_free", "Nothing else has it open")),
     kind=CHANGES)
 
-OFFERED = (RESET_PORT, RESET)
+# WHY a host utility (Zach, 2026-12-11, goal (c), approved: "pressing a utility with no owner = launcher.ensure then run"): the
+# device's owner is started by robot_drivers' launcher (`robot-drivers launch`, PEP 0006 step 3, amended by PEP 0007), called as a
+# subprocess (io_diagnostics/launcher.py); RobotDx imports no driver. Offered on a row a registry match with a contract claims.
+START_OWNER = Action(
+    name="start_owner", title="Start owner",
+    description="start this device's owner process (robot-drivers launch)",
+    danger="changes", scope="device",
+    confirm="Start {name}'s owner? robot-drivers launch runs the driver's like_keras owner for it; the owner then holds the device.",
+    preconditions=(("launcher_available", "robot_drivers' launcher is installed"),),
+    kind=CHANGES)
+
+OFFERED = (RESET_PORT, RESET, START_OWNER)
 NAMES = tuple(action.name for action in OFFERED)
 SPECS = {RESET_PORT.name: SPEC, RESET.name: RESET_SPEC}
-# the preconditions the host evaluates itself for these utilities (Host._evaluate_utility)
-CHECKS = frozenset({"device_present", "no_run_active", "reset_privilege", "device_free", "host_live", "ladder_runnable"})
+# the preconditions the host evaluates itself for these utilities (Host._evaluate_utility; launcher_available and owner_running in
+# Host.evaluate, from io_diagnostics/launcher.py)
+CHECKS = frozenset({"device_present", "no_run_active", "reset_privilege", "device_free", "host_live", "ladder_runnable",
+                    "launcher_available", "owner_running"})
 BOARD_PATH = re.compile(r"(.+)/can/(\d+)")
 
 
@@ -117,7 +130,7 @@ def row_target(path: str, layer) -> tuple[dict | None, str, int | None] | None:
     return (*usb, None) if usb is not None else board_target(path, layer)
 
 
-def target(name: str, path: str, layer) -> tuple[dict | None, str, int | None] | None:
+def target(name: str, path: str, layer, *, claimed: bool = False) -> tuple[dict | None, str, int | None] | None:
     """Where the utility ``name`` acts from this row, or None when it is not offered here. ``reset_port``: a USB device or
     port row. ``reset``: a USB device row (never a port row: the device resets, not the socket) or a CAN board row below a
     USB adapter, which resets that board (``--node``) on its adapter."""
@@ -125,6 +138,10 @@ def target(name: str, path: str, layer) -> tuple[dict | None, str, int | None] |
     if name == RESET_PORT.name:
         usb = usb_target(path, layer)
         return (*usb, None) if usb is not None else None
+    if name == START_OWNER.name:
+        # WHY ``claimed``: only the host knows a registry match with a contract claims this row (Host._device_claim)
+        usb = usb_target(path, layer) if claimed else None
+        return (*usb, None) if usb is not None and usb[0] is not None else None
     if name == RESET.name:
         entity = layer.entities.get(path)
         if entity is not None and entity.kind == "port":

@@ -172,6 +172,17 @@ def _expand(key: str) -> str:
     return key.replace(HOSTNAME, socket.gethostname() or "computer")
 
 
+def _version_and_catalog(project: Path) -> tuple[str, dict]:
+    """The driver's ``<version>+<sha12>`` (the last-seen utility cache's key) and where its contract catalog is read from
+    (``{state, path, source}`` only: the row names the catalog, never carries it). Both read files only: no process, no import."""
+
+    from io_diagnostics import utility_cache  # noqa: PLC0415  WHY lazily: stdlib, and io_facts stays importable on its own
+    from io_facts import contract_catalog  # noqa: PLC0415
+
+    found = contract_catalog.load(project)
+    return utility_cache.driver_version(project), {"state": found["state"], "path": found["path"], "source": found["source"]}
+
+
 def declared_drivers(project: Path) -> list[dict]:
     """One row per ``[[driver]]`` of ``project``'s robot-driver.toml (read statically: nothing runs, nothing is imported).
     A file that does not parse, or declares no driver, is one row that says so (``error``), never a blank registry."""
@@ -188,6 +199,7 @@ def declared_drivers(project: Path) -> list[dict]:
     entries = data.get("driver")
     if not isinstance(entries, list) or not entries:
         return [{**base, "name": project.name, "schema": schema, "error": f"{DECLARATION} declares no [[driver]]"}]
+    version, catalog = _version_and_catalog(project)
     rows = []
     for entry in entries:
         if not isinstance(entry, dict):
@@ -195,16 +207,25 @@ def declared_drivers(project: Path) -> list[dict]:
         matches = []
         for item in entry.get("match", []) if isinstance(entry.get("match", []), list) else []:
             if isinstance(item, dict) and isinstance(item.get("key"), str):
-                matches.append({"key": _expand(item["key"]), "manufacturer": item.get("manufacturer"), "product": item.get("product")})
+                # WHY contract / children passed on (robot-driver/2, robot_drivers 2240400): the device row's contract names its page and
+                # standard utilities before any owner runs; children are what an owner finds behind it (build contract v1 §1)
+                children = item.get("children") if isinstance(item.get("children"), list) else []
+                matches.append({"key": _expand(item["key"]), "manufacturer": item.get("manufacturer"), "product": item.get("product"),
+                                "contract": item.get("contract") if isinstance(item.get("contract"), str) else None,
+                                "children": [child for child in children if isinstance(child, str)]})
         # WHY utilities here (reserved [[driver.utility]]: robot_models' Utility + needs_owner): a device's page can offer its
         # owner-free utilities before attach; robot-drivers check validates them, this only passes well-typed ones on
         raw = entry.get("utility", [])
         utilities = [{"name": item["name"], "title": item.get("title"), "summary": item.get("summary"),
-                      "side_effect": item.get("side_effect"), "needs_owner": item.get("needs_owner", True) is not False}
+                      "side_effect": item.get("side_effect"), "needs_owner": item.get("needs_owner", True) is not False,
+                      "exclusive": item.get("exclusive") is True,
+                      "contract": item.get("contract") if isinstance(item.get("contract"), str) else None,
+                      "module": item.get("module") if isinstance(item.get("module"), str) else None}
                      for item in (raw if isinstance(raw, list) else []) if isinstance(item, dict) and isinstance(item.get("name"), str)]
         name = entry.get("name") if isinstance(entry.get("name"), str) else project.name
         rows.append({**base, "name": name, "schema": schema, "part_types": list(entry.get("part_types") or []),
                      "patterns": [match["key"] for match in matches], "matches": matches, "utilities": utilities,
+                     "version": version, "catalog": catalog,
                      "error": None if "name" in entry else f"a [[driver]] in {DECLARATION} has no name"})
     return rows
 

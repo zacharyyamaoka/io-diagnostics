@@ -59,6 +59,42 @@ def _overlay(*items: dict | None) -> dict:
     return out
 
 
+def _preconditions(preconditions) -> list[dict]:
+    """Evaluated precondition dicts as they are; an Action's ``((check, text), ...)`` as dicts nobody evaluated yet (checked when it
+    runs). WHY kept, not dropped (verifier finding, 2026-12-11): a precondition the page never shows is one the person never reads."""
+
+    out = []
+    for entry in preconditions or ():
+        if isinstance(entry, dict):
+            out.append(dict(entry))
+        elif isinstance(entry, (tuple, list)) and len(entry) == 2:
+            out.append({"check": str(entry[0]), "text": str(entry[1]), "state": "unknown", "detail": "checked when it runs",
+                        "resolves": "at_run"})
+    return out
+
+
+def ownerless_for(driver: dict, contract_key: str | None) -> list[dict]:
+    """The registry row ``driver``'s owner-free utilities (``needs_owner = false``) offered on a row of contract ``contract_key``.
+
+    A utility naming a contract is offered on that contract's rows. One naming NONE applies to every contract the driver's matches
+    claim and the ``children`` behind them, never to another driver's device or an unrelated contract. WHY explicit (verifier
+    finding, 2026-12-11): ``merge`` alone would offer a contract-less utility on any row it is handed."""
+
+    if not contract_key:
+        return []
+    claimed = set()
+    for match in driver.get("matches") or ():
+        claimed.update(key for key in [match.get("contract"), *(match.get("children") or [])] if isinstance(key, str) and key)
+    out = []
+    for item in driver.get("utilities") or ():
+        if not isinstance(item, dict) or item.get("needs_owner", True) is not False:
+            continue
+        wanted = item.get("contract")
+        if wanted == contract_key or (wanted is None and contract_key in claimed):
+            out.append(dict(item))
+    return out
+
+
 def _item(raw: dict, *, source: str, owner_state: str) -> dict:
     """``actions_json``'s item from a Utility-shaped (``summary``, ``side_effect``) or Action-shaped dict."""
 
@@ -69,7 +105,7 @@ def _item(raw: dict, *, source: str, owner_state: str) -> dict:
     item = {"name": raw["name"], "title": title, "description": description, "danger": danger,
             "scope": raw.get("scope") or "device", "kind": raw.get("kind") or ("touches" if danger == "query" else "changes"),
             "confirm": raw.get("confirm") or f"{title}: {description}" if description else (raw.get("confirm") or title),
-            "preconditions": list(preconditions) if all(isinstance(entry, dict) for entry in preconditions) else [],
+            "preconditions": _preconditions(preconditions),
             "state": raw.get("state") or "ready", "reason": raw.get("reason") or "", "executable": bool(raw.get("executable", False)),
             "owner": raw.get("owner") or (HOST_OWNER if source == "host" else ""),
             "second_confirm": raw.get("second_confirm") or "", "confirmations": list(raw.get("confirmations") or []),

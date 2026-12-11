@@ -62,6 +62,9 @@ class Parsed:
     icons: dict[int, str] = field(default_factory=dict)  # record index -> optional icon hint on an Entity line
     rejected: list[tuple[int, str]] = field(default_factory=list)  # (line number, why)
     lines: int = 0
+    # an owner's live utility list per row, ``{"path", "contract", "utilities": [{name, title, summary, side_effect}], "stamp"}``
+    # (plugins/component_subscriber.py ``utilities`` records): kept beside the records, never a record of the tree
+    utilities: list[dict] = field(default_factory=list)
 
 
 def parse_lines(text: str, *, replay: bool = False) -> Parsed:
@@ -85,6 +88,18 @@ def parse_lines(text: str, *, replay: bool = False) -> Parsed:
             continue
         if kind == "action":
             parsed.rejected.append((number, "a bare Action: actions travel inside their Entity's 'actions'"))
+            continue
+        if kind == "utilities":
+            # WHY its own list (RobotDx device pages, build contract v1 §2): the host caches it per driver + version and merges it
+            # into the row's Utilities; it is not a diagnostics record and has no place in the contract's record kinds
+            items = data.get("utilities")
+            if not isinstance(data.get("path"), str) or not isinstance(items, list) or not all(
+                    isinstance(item, dict) and isinstance(item.get("name"), str) for item in items):
+                parsed.rejected.append((number, "a utilities record has a path and a list of {name, title, summary, side_effect}"))
+                continue
+            parsed.utilities.append({"path": data["path"], "contract": str(data.get("contract") or ""),
+                                     "utilities": [{key: item.get(key) for key in ("name", "title", "summary", "side_effect")}
+                                                   for item in items], "stamp": data.get("stamp")})
             continue
         if kind not in ("entity", "status", "event", "state", "config", "frame", "reading"):
             parsed.rejected.append((number, f"record {kind!r} is not entity, status, event, state, config, frame or reading"))
@@ -239,6 +254,7 @@ class RunOutcome:
     stderr_tail: str
     message: str
     verb: str = "diagnose"  # diagnose | probe
+    utilities: list = field(default_factory=list)  # Parsed.utilities: an owner's live utility list per row (paths RELATIVE)
 
     def summary(self) -> dict:
         return {"started": self.started, "duration_s": round(self.duration_s, 3), "outcome": self.outcome,
@@ -491,7 +507,7 @@ def _outcome(spec, device, device_path, started, duration, outcome, returncode, 
     return RunOutcome(plugin=spec.name, device_id=str(device.get("id", "")), device_path=device_path, started=started,
                       duration_s=duration, outcome=outcome, returncode=returncode, records=parsed.records,
                       received=parsed.received, icons=parsed.icons, rejected=parsed.rejected, problems=problems,
-                      stderr_tail=tail, message=message)
+                      stderr_tail=tail, message=message, utilities=list(parsed.utilities))
 
 
 def host_status(spec: PluginSpec, outcome: RunOutcome, hardware_id: str, now: float) -> DiagnosticStatus:

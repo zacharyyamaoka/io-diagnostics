@@ -415,19 +415,81 @@ def row_path(component: str, system: str) -> str:
     return "/".join(steps)
 
 
+REQUEST, RESPONSE = "request", "response"  # a part's utility port pair (driver_moteus_owner 4ec5c25; lk call's <x>_request/<x>_response)
+
+
+def _port_dir(sheet: Mapping, ref: str) -> str:
+    """The direction ("in" / "out") of the leaf port an exposed name points at, from the DESCRIBE sheet; "" when it does not say."""
+
+    leaf, _, port = ref.split(",")[0].strip().rpartition(".")
+    return str((((sheet.get("components") or {}).get(leaf) or {}).get("ports") or {}).get(port, {}).get("dir") or "")
+
+
+def _utility_rows(info: Mapping) -> list[dict] | None:
+    """A component's ``params.utilities`` (``[[name, title, summary, side_effect], ...]``, robot_components c5cfeb3) as dicts; None when
+    its sheet carries no list (an older robot_components: no live list is known, which is not an empty one)."""
+
+    rows = (info.get("params") or {}).get("utilities")
+    if not isinstance(rows, list):
+        return None
+    out = []
+    for row in rows:
+        if isinstance(row, (list, tuple)) and len(row) == 4 and all(isinstance(item, str) for item in row):
+            out.append(dict(zip(("name", "title", "summary", "side_effect"), row)))
+    return out
+
+
 def owner_rows(sheet: Mapping, contract_of_impl: Mapping[str, str]) -> list[dict]:
-    """Every component of the owner's deployment as a row: ``{path, via, contract, ports: {source: exposed name}}``, parents
-    first. ``contract_of_impl`` maps a component class name to its contract key (robot_drivers.COMPONENT_CLASS, inverted)."""
+    """Every component of the owner's deployment as a row: ``{path, via, contract, ports: {source: exposed name}, request, utilities}``,
+    parents first. ``contract_of_impl`` maps a component class name to its contract key (robot_drivers.COMPONENT_CLASS, inverted).
+
+    WHY the direction is read: the owner now exposes each part's ``request`` INPUT beside its outputs (driver_moteus_owner 4ec5c25); an
+    exposed input is never a value to read here, only the port a utility is called on."""
 
     system, rows = sheet["system"], []
+    exposed = sheet.get("exposed", {})
     for component, info in sheet.get("components", {}).items():
         path = row_path(component, system)
         impl = str(info.get("impl", "")).rpartition(":")[2]
-        ports = {source: name for source, port in {**PORTS, **EXTRA_PORTS}.items() for name, ref in sheet.get("exposed", {}).items()
-                 if ref == f"{component}.{port}"}
+        ports = {source: name for source, port in {**PORTS, **EXTRA_PORTS}.items() for name, ref in exposed.items()
+                 if ref == f"{component}.{port}" and _port_dir(sheet, ref) != "in"}
+        request = next((name for name, ref in exposed.items() if ref == f"{component}.{REQUEST}" and _port_dir(sheet, ref) != "out"),
+                       None)
         rows.append({"path": path, "via": path.rpartition("/")[0] or None, "contract": contract_of_impl.get(impl, ""),
-                     "ports": ports})
+                     "ports": ports, "request": request, "utilities": _utility_rows(info)})
     return sorted(rows, key=lambda row: (row["path"].count("/"), row["path"]))
+
+
+def utilities_line(row: Mapping, *, source: str) -> dict | None:
+    """The row's live utility list as one ``utilities`` record (the host caches it per driver + version), or None when the owner's
+    sheet carries none for it."""
+
+    if row.get("utilities") is None:
+        return None
+    return {"schema": SCHEMA, "record": "utilities", "path": row["path"], "contract": row.get("contract") or "",
+            "utilities": [dict(item) for item in row["utilities"]], "source": source, "stamp": time.time()}
+
+
+def decode_reply(reply: Mapping) -> dict:
+    """A utility's answer on ``<part>__response`` (a ``plain()`` UserResponse) as a UtilityResult dict, decoded the way
+    robot_components.hardware.utility_result does: ``done`` carries ``header.meta`` {utility, ok, dry_run, value.<key>} as JSON
+    strings; anything else is a refusal whose text says why."""
+
+    meta = ((reply.get("header") or {}).get("meta") or {}) if isinstance(reply, Mapping) else {}
+    name = str(meta.get("utility", ""))
+    if reply.get("status") != "done":
+        return {"name": name, "ok": False, "message": str(reply.get("text") or reply.get("status") or "refused"), "dry_run": False,
+                "values": {}}
+
+    def loads(text, default):
+        try:
+            return json.loads(text)
+        except (TypeError, ValueError):
+            return default
+
+    values = {key[len("value."):]: loads(value, value) for key, value in meta.items() if key.startswith("value.")}
+    return {"name": name, "ok": bool(loads(meta.get("ok"), False)), "message": str(reply.get("text") or ""),
+            "dry_run": bool(loads(meta.get("dry_run"), False)), "values": values}
 
 
 def label_of(state: Any, fallback: str) -> str:
@@ -448,6 +510,19 @@ class NoOwner(RuntimeError):
     """The device is claimed by its driver but no owner deployment answers on its socket: RobotDx starts none (it only attaches)."""
 
 
+def owner_address(table: Mapping, device: Mapping) -> str:
+    """``unix:<socket>`` of the device's owner, the first of its names that answers. Raises NoOwner (RobotDx starts none here)."""
+
+    keys = device_keys(device)
+    socket_path = next((path for key in keys if answers(path := sockets_dir() / f"{key}.sock")), None)
+    if socket_path is None:
+        hint = f" (by hand: {table['owner_hint'].format(serial=device.get('serial') or '', key=keys[0] if keys else '')})" \
+            if table.get("owner_hint") else ""
+        where = sockets_dir() / f"{keys[0]}.sock" if keys else "no socket (the device has no USB ids)"
+        raise NoOwner(f"claimed by {table['plugin']}; no owner answers at {where}{hint}")
+    return f"unix:{socket_path}"
+
+
 def read_owner(table: dict, device: Mapping, *, wait_s: float) -> tuple[list[dict], str]:
     """Attach to the device's owner, the like_keras deployment serving ``$XDG_RUNTIME_DIR/like_keras/<device key>.sock``, and read
     its rows. Returns ``(rows, the attach address)``; each row gains ``got`` / ``missing`` per page source. Raises NoOwner.
@@ -458,14 +533,7 @@ def read_owner(table: dict, device: Mapping, *, wait_s: float) -> tuple[list[dic
     from robot_drivers.component import COMPONENT_CLASS  # noqa: PLC0415
 
     contract_of_impl = {impl: key for key, impl in COMPONENT_CLASS.items()}
-    keys = device_keys(device)
-    socket_path = next((path for key in keys if answers(path := sockets_dir() / f"{key}.sock")), None)
-    if socket_path is None:
-        hint = f" (by hand: {table['owner_hint'].format(serial=device.get('serial') or '', key=keys[0] if keys else '')})" \
-            if table.get("owner_hint") else ""
-        where = sockets_dir() / f"{keys[0]}.sock" if keys else "no socket (the device has no USB ids)"
-        raise NoOwner(f"claimed by {table['plugin']}; no owner answers at {where}{hint}")
-    address = f"unix:{socket_path}"
+    address = owner_address(table, device)
     _, client = _client(address, f"robotdx pid {os.getpid()}", 2.0)
     try:
         sheet = client.sheet
@@ -498,6 +566,8 @@ def owner_lines(table: dict, device: Mapping, *, source: str, period_s: float, w
                           "values": [{"key": "via", "value": f"like_keras owner at {address}"}]}]
     for row in rows:
         title = label_of(row["got"].get("state"), row["path"] or source)
+        if (line := utilities_line(row, source=source)) is not None:
+            lines.append(line)
         found = records_for(row["path"], title, row["contract"] or "", row["got"], row["missing"], source=source,
                             period_s=period_s, address=address, via=row["via"] or "")
         if not row["path"]:
@@ -510,11 +580,24 @@ def owner_lines(table: dict, device: Mapping, *, source: str, period_s: float, w
 # ---------------------------------------------------------------------------------------------------- verbs
 
 
+def catalog_utilities(keys: list[str]) -> dict[str, list[dict]]:
+    """{contract: its standard utilities} from robot_drivers' catalog (the owner-free fallback: what the contract offers when no
+    owner says); {} with a robot_drivers that has no catalog yet."""
+
+    try:
+        from robot_drivers import catalog  # noqa: PLC0415
+
+        contracts = catalog.build()["contracts"]
+    except Exception:  # noqa: BLE001  WHY: an older robot_drivers in the component env; describe must still answer
+        return {}
+    return {key: [dict(item) for item in (contracts.get(key) or {}).get("utilities") or []] for key in keys if key in contracts}
+
+
 def describe(table: dict) -> dict:
     keys = list(dict.fromkeys([table["contract"], *table.get("contracts", [])]))
     pages = {key: page for key in keys if (page := page_json(contract_for(key)))}
     return {"schema": SCHEMA, "name": table["plugin"], "matches": table.get("matches", ["host"]), "actions": [],
-            "contract": table["contract"], "pages": pages,
+            "contract": table["contract"], "pages": pages, "utilities": catalog_utilities(keys),
             "via": "like_keras component ports (current_state, current_config, diagnostics)"}
 
 
@@ -554,21 +637,69 @@ def diagnose(table: dict) -> list[dict]:
     return lines
 
 
+CALL_TIMEOUT_S = 10.0
+
+
+def act(table: dict, action: str, path: str, *, dry_run: bool) -> int:
+    """One utility on one row, over the owner's own port: ``lk call <addr> <part>__request '{verb: <u>, args: [1.0]}'`` (``args
+    (1.0,)`` = the dry run, robot_components' utility convention). Prints one ``action-result`` line; exit 0 answered, 2 refused.
+
+    WHY a write on the part's request port and nothing else (docs/peps/0012): RobotDx reaches a part only through its like_keras
+    component; the owner runs the utility, RobotDx only asks."""
+
+    common = {"schema": SCHEMA, "record": "action-result", "action": action, "path": path, "dry_run": dry_run, "source": table["plugin"]}
+
+    def answer(code: int, **fields) -> int:
+        print(json.dumps({**common, "stamp": time.time(), **fields}, default=str))
+        return code
+
+    device = json.loads(os.environ.get("IO_DIAGNOSTICS_DEVICE") or "{}")
+    try:
+        address = owner_address(table, device)
+    except NoOwner as error:
+        return answer(2, ok=False, code="NoOwner", message=str(error))
+    from like_keras import ports  # noqa: PLC0415
+
+    try:
+        client = ports.PortClient(address, f"robotdx pid {os.getpid()}", timeout_s=2.0)
+    except ports.Answer as error:
+        return answer(2, ok=False, code="NoOwner", message=str(error.reply.get("refused") or error))
+    try:
+        row = next((row for row in owner_rows(client.sheet, {}) if row["path"] == path), None)
+        if row is None or not row["request"]:
+            return answer(2, ok=False, code="NoRequestPort",
+                          message=f"the owner at {address} exposes no request port for {path or 'the device'}")
+        text = json.dumps({"verb": action, "args": [1.0] if dry_run else []})
+        try:
+            found = ports.call(client, row["request"], text, reply_spec=None, timeout_s=CALL_TIMEOUT_S)
+        except ports.Answer as error:
+            reply = error.reply.get("reply") if isinstance(error.reply.get("reply"), Mapping) else None
+            if reply is not None:
+                result = decode_reply(reply)
+                return answer(2, ok=False, message=result["message"], values=result["values"])
+            return answer(2, ok=False, code="Refused", message=str(error.reply.get("refused") or error))
+    finally:
+        client.close()
+    result = decode_reply(found["reply"])
+    return answer(0 if result["ok"] else 2, ok=result["ok"], message=result["message"], values=result["values"],
+                  dry_run=result["dry_run"] if found["reply"].get("status") == "done" else dry_run, ms=found.get("ms"))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--component", required=True, help="the declaration's [component] table as JSON")
     parser.add_argument("verb", choices=("describe", "diagnose", "probe", "act"))
     parser.add_argument("--device", default="")
+    parser.add_argument("--action", default="")
+    parser.add_argument("--path", default="", help="act: the row (component) under the device the utility is for; \"\" = the device")
+    parser.add_argument("--dry-run", action="store_true")
     arguments, _ = parser.parse_known_args(argv)
     table = json.loads(arguments.component)
     if arguments.verb == "describe":
         print(json.dumps(describe(table)))
         return 0
     if arguments.verb == "act":
-        # WHY: an action is a write on the component's ports (set_state / set_config / request); none is declared yet
-        print(json.dumps({"ok": False, "error": "no actions: RobotDx writes to a part only through its component's ports, and "
-                                                "this declaration offers none yet"}))
-        return 2
+        return act(table, arguments.action, arguments.path, dry_run=arguments.dry_run)
     for line in diagnose(table):
         print(json.dumps(line, allow_nan=False))
     return 0

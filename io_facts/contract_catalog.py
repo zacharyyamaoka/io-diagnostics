@@ -33,9 +33,16 @@ def robot_drivers_home() -> Path:
     return Path(os.environ.get(HOME_ENV) or Path.home() / "robot_drivers").expanduser()
 
 
+def _python_version(path: Path) -> tuple:
+    folder = path.parts[-4]  # .../lib/python3.N/site-packages/robot_drivers/contracts.json
+    minor = folder.removeprefix("python3.")
+    return (int(minor) if minor.isdigit() else -1, folder)
+
+
 def _env_paths(project: Path) -> list[Path]:
     site = project / ".venv" / "lib"
-    found = sorted(site.glob(f"python3.*/site-packages/robot_drivers/{CATALOG}"), reverse=True)  # newest python first
+    # WHY by number: as text python3.9 sorts after python3.13; the newest python's copy is the env's live one
+    found = sorted(site.glob(f"python3.*/site-packages/robot_drivers/{CATALOG}"), key=_python_version, reverse=True)
     return [path for path in found if path.is_file()]
 
 

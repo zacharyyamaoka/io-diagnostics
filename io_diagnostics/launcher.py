@@ -13,6 +13,7 @@ Stdlib only.
 from __future__ import annotations
 
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -38,16 +39,37 @@ def launcher_bin() -> Path:
     return Path(os.environ.get(BIN_ENV) or Path.home() / "robot_drivers" / ".venv" / "bin" / "robot-drivers").expanduser()
 
 
+NAME_CHARS = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:@-]*")
+
+
+def _hex4(text: str) -> str:
+    try:
+        return f"{int(text, 16):04x}"
+    except ValueError:
+        return text
+
+
 def device_name(device_key: str) -> str:
-    """PEP 0006's owner name: the key without its ``@port`` when a serial names the device; the port is kept when there is none
-    (``"usb:0483:5740:272813EF@1-3"`` -> ``"usb:0483:5740:272813EF"``)."""
+    """PEP 0006's owner name, as robot_drivers.launcher.device_name (the naming authority) writes it: the key without its ``@port``
+    when a serial names the device, the port kept when there is none (``"usb:0483:5740:272813EF@1-3"`` ->
+    ``"usb:0483:5740:272813EF"``; ``"usb:3564:fef4@1-5.1.1"`` stays), vendor and product ids as four lower-case hex digits.
+    Raises ValueError for a name like_keras refuses (a ``/``: ``can:pi3hat/3``, ``tty:/dev/ttyACM0``), as robot_drivers refuses it.
+
+    WHY a stdlib mirror and not robot_drivers' own: RobotDx imports no driver (docs/peps/0015). It is pinned against robot_drivers'
+    function in that env and a golden table copied from it (tests/test_device_utilities_wire_fixes.py)."""
 
     transport, _, body = device_key.partition(":")
-    if transport != "usb" or "@" not in body:
-        return device_key
-    ids, _, _port = body.rpartition("@")
-    parts = ids.split(":", 2)
-    return f"usb:{ids}" if len(parts) == 3 and parts[2] else device_key
+    name = device_key
+    if transport == "usb":
+        ids, at, port = body.rpartition("@") if "@" in body else (body, "", "")
+        parts = ids.split(":", 2)
+        vid = _hex4(parts[0]) if parts and parts[0] else ""
+        pid = _hex4(parts[1]) if len(parts) > 1 and parts[1] else ""
+        serial = parts[2] if len(parts) > 2 else ""
+        name = ":".join(["usb", vid, pid] + ([serial] if serial else [])) + ("" if serial or not port else f"@{port}")
+    if "/" in name or not NAME_CHARS.fullmatch(name):
+        raise ValueError(f"{name!r} cannot be an owner name (a '/' or another character like_keras names refuse)")
+    return name
 
 
 def _runtime_dir(runtime_dir) -> Path:
@@ -75,7 +97,11 @@ def attach_address(device_key: str, *, runtime_dir=None) -> str | None:
     the full key, else None."""
 
     folder = _runtime_dir(runtime_dir) / SOCKET_DIR
-    for name in dict.fromkeys((device_name(device_key), device_key)):
+    try:
+        names = [device_name(device_key), device_key]
+    except ValueError:
+        return None  # WHY: a name like_keras refuses has no socket (robot_drivers refuses to launch it too)
+    for name in dict.fromkeys(name for name in names if "/" not in name):
         path = folder / f"{name}.sock"
         if _answers(path):
             return f"unix:{path}"
@@ -130,6 +156,8 @@ def ensure(device_key: str, *, run=subprocess.run, timeout_s: float = LAUNCH_TIM
     if binary is None:
         raise NoLauncher("no launcher yet: robot_drivers PEP 0006 step 3 has not landed; start the owner by hand: "
                          + (owner_hint or "(no owner hint)"))
+    # WHY the key, not the name: `robot-drivers launch` resolves either (robot_drivers.launcher.resolve: a key with serial and port
+    # is matched against the plugged device by both, the tree's key is the current one) and names the owner itself
     try:
         done = run([binary, "launch", device_key], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout_s)
     except subprocess.TimeoutExpired:

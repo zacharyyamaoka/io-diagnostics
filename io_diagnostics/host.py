@@ -17,7 +17,9 @@ import os
 import re
 import shutil
 import socket
+import secrets
 import string
+import subprocess
 import sys
 import tempfile
 import threading
@@ -38,6 +40,7 @@ from io_diagnostics.config_edit import ConfigEditor
 from io_diagnostics import expected as expected_module
 from io_diagnostics import history as history_module
 from io_diagnostics import host_utilities, usb_reset
+from io_diagnostics import device_page, device_utilities, launcher, utility_cache
 from io_diagnostics import logview as logview_module
 from io_diagnostics import not_run as not_run_module
 from io_diagnostics import probe as probe_module
@@ -48,7 +51,7 @@ from io_diagnostics import stock_diagnostics as stock_diagnostics_module
 from io_diagnostics import tree
 from io_diagnostics.faults import Faults
 from io_diagnostics import terminal as terminal_module
-from io_diagnostics.plugins import PAUSED_CODE, Pause, load_plugins, match_devices, pause_of, source_stamp
+from io_diagnostics.plugins import PAUSED_CODE, Pause, PluginSpec, load_plugins, match_devices, pause_of, source_stamp
 from io_facts import open_files
 from io_diagnostics.runner import (CHECK_SOURCE, HOST_SOURCES, RUNNER_SOURCE, RUNNING, Follower, Gates, Job, Presencer, RunOutcome, Scheduler, Watcher, absolute,
                                    _outcome, _records, act_argv, describe, follow_period, follow_status, host_status, plugin_env, rebase,
@@ -84,6 +87,12 @@ GATE_CACHE_S = 2.0
 # the Run page, or checked by the driver on the bus right before it sends anything (it refuses, nothing sent). Only a
 # precondition that says what the action needs to exist blocks while unknown.
 PERSON_CHECKS = frozenset({"joint_free", "joint_clear", "joints_clear", "target_in_view"})
+OWNERLESS_TIMEOUT_S = 600.0  # an owner-free run may flash firmware or calibrate; its terminal shows it meanwhile
+OWNERLESS_DRY_RUN_S = 60.0
+STDERR_TAIL_ACT = 800
+OWNERLESS_PREFIX = "ownerless:"  # the PluginSpec name of an owner-free utility's run: ownerless:<driver>
+CONFIRM_WINDOW_S = 300.0  # RobotDx's own confirm token lasts as long as the page's (server.ActGate)
+OWNER_FAMILY = ("live", "cached", "standard")
 BLOCK_WHEN_UNKNOWN = {"config_recorded": "no recorded configuration for this board"}
 OS_GATES = frozenset({"port_free", "bus_lock_free", "camera_free"})
 GATE_READING = "being read"  # a gate nobody has an answer to yet: a page asked before the first pass over /proc came back
@@ -785,6 +794,18 @@ class _ActPlan:
     registered: Action
     node: int | None
     new_id: int | None
+    # a utility whose real run RobotDx's own dry-run token gates (an owner's or an owner-free one): its dry run carries that token
+    confirm_gate: bool = False
+
+
+def _node_arg(rel: str, node: int | None) -> str:
+    """An owner-free utility's ``--node``: the board id the page passed, else the row under the device (``can11`` -> ``can/11``,
+    the ``<bus>/<id>`` form driver_moteus.ownerless reads)."""
+
+    if node is not None:
+        return str(node)
+    found = re.fullmatch(r"([A-Za-z_]+?)(\d+)", rel.rpartition("/")[2])
+    return f"{found[1]}/{found[2]}" if found else rel
 
 
 def _diagnostics_match(entity) -> tuple[str, str]:
@@ -894,6 +915,14 @@ class Host:
         # the Configuration tab: edit sessions, each setting's edit state, every write's Activity event (config_edit.py), and the
         # person's pins / order / folded folders (arrangements.py: beside settings.toml; memory only without one)
         self.config_editor = ConfigEditor(self, self.watch_grace_s)
+        # RobotDx device pages and utilities (build contract v1 §2; Zach, 2026-12-11, approved): the driver registry that names a
+        # plugged device's contract (None: no registry pages or merged utilities, a host built by hand or a replay), the folder of the
+        # owners' last-seen utility lists (None: memory only), each job's live list per row, and RobotDx's own confirm tokens
+        self.device_registry = None
+        self.utility_cache_dir: Path | None = None
+        self.live_utilities: dict[tuple, dict[str, dict]] = {}
+        self._confirms: dict[str, dict] = {}
+        self._confirms_lock = threading.Lock()
         self.commands = CommandConsoles(self)  # the Command tab's sessions and console processes (command.py, docs/command-v1.md)
         self.arrangements = Arrangements(Path(settings_file).parent / ARRANGEMENTS_FILE if settings_file else None)
         # the person's dashboards as files (dashboards.py), beside settings.toml; none without one (a host built by hand)
@@ -1437,6 +1466,9 @@ class Host:
                         message=f"it dropped off USB during this {outcome.verb}, which then ended ({outcome.message or outcome.outcome}); "
                                 "the new connection is read again")
                 job.last = outcome
+                if outcome.outcome == "ok":
+                    # WHY replaced whole: an owner's run reports its complete layout (PEP 0016); no utilities = no owner answers now
+                    self.live_utilities[job.key] = {item["path"]: item for item in outcome.utilities}
             else:
                 status = follow_status(job.spec, follower, hardware_id, now)
                 # WHY re-said at most once per period while nothing changes: it is the follower's heartbeat, not news
@@ -1454,6 +1486,8 @@ class Host:
         self.history.observe(observed, now, source=("job", *job.key))
         if observed or fresh_events:
             self.notify("plugin")
+        if follower is None and outcome.outcome == "ok" and outcome.utilities:
+            self._cache_utilities(job, outcome.utilities)
 
     # --- the on-connect probe (docs/probe-on-connect.md) -------------------------------------------------------------
     def _probe_timeout(self, job: Job) -> float | None:
@@ -2527,6 +2561,8 @@ class Host:
             current = merged.parent.get(current)
         job_rel = self._watch_target(path, view)
         extra = self._page_json(path, view, job_rel)
+        if extra.get("contract_page") is None:
+            extra["contract_page"] = self._registry_page(path, view)
         names = self._names(view)
         below = path + "/"
         # WHY lazily, and the names once: the 20 it sends were picked after every event of the log had been serialized, each with the whole name table built
@@ -2971,6 +3007,13 @@ class Host:
             if firmware.level == OK:
                 return False, versions
             return None, firmware.message or versions
+        if check == "launcher_available":
+            found = launcher.available()
+            return (True, found) if found else (False, "no launcher yet: robot_drivers PEP 0006 step 3 (robot-drivers launch) is not installed")
+        if check == "owner_running":
+            claim = self._device_claim(path, view)
+            address = launcher.attach_address(claim["device_key"]) if claim else None
+            return (True, f"its owner answers at {address}") if address else (False, "no owner answers")
         if check in host_utilities.CHECKS:
             return self._evaluate_utility(check, path, view)
         if check == "board_idle":
@@ -3145,7 +3188,10 @@ class Host:
         entity = view.merged.entities[path]
         fill = self._fill(path, view)
         out = []
+        hosts: set[int] = set()
         for action in self._entity_actions(path, entity, view):
+            if any(action is mine for mine in host_utilities.OFFERED):
+                hosts.add(len(out))
             paused = self._pause_for(path, entity, action.name, view)
             results = [self._paused_precondition(paused_sentence(paused[1]))] if paused else []
             for check, text in action.preconditions:
@@ -3188,9 +3234,294 @@ class Host:
                         "owner": host_utilities.OWNER if any(action is mine for mine in host_utilities.OFFERED) else entity.owner,
                         "second_confirm": second["detail"] if second else "", "confirmations": confirmations,
                         **({"fix": fix} if fix else {}), "last_run": self._last_run(path, action.name)})
+        out = self._merged_utilities(path, entity, view, [item for index, item in enumerate(out) if index not in hosts],
+                                     [item for index, item in enumerate(out) if index in hosts])
         if view.composition is not None and path in view.composition.by_path:
             out += self.batch_actions_json(path, view)
         return out
+
+    # --- device pages and utilities from the driver registry (build contract v1 §2; docs/peps/0018) ---------------------------
+    def _device_claim(self, path: str, view: View) -> dict | None:
+        """Which registry driver claims the physical device at or above ``path``, and what that means for this row: ``{driver, match,
+        contract (this row's), device_path, rel, device, device_key, owner_state, job}``; None with no registry (or still reading), off
+        a USB device, or when no driver claims it. The claim is developer._claim, the one the Developer view shows."""
+
+        if self.device_registry is None or path not in view.merged.entities:
+            return None
+        found = self.device_registry.latest(wait_s=0)
+        if found.get("state") != "read":
+            return None  # WHY: a page never waits on the registry; the next read has it
+        device_path = tree.nearest_device(path, view.merged, view.layer)
+        device = view.layer.devices.get(view.layer.device_of_path.get(device_path)) if device_path else None
+        attrs = (device or {}).get("attrs") or {}
+        if not device or device.get("bus") != "usb" or not attrs.get("port") or not attrs.get("vid") or attrs.get("is_hub"):
+            return None
+        from io_diagnostics import developer  # noqa: PLC0415  WHY lazily: the Developer view's module, read only here
+
+        key = developer._usb_key(attrs, device.get("serial"))
+        row = {"keys": [key], "vendor": device.get("vendor") or "", "product": device.get("product") or ""}
+        claims = [(driver, claim) for driver in found.get("drivers", []) if not driver.get("error")
+                  and (claim := developer._claim(row, driver))]
+        if not claims:
+            return None
+        driver, claim = next(((d, c) for d, c in claims if not c["weak"]), claims[0])
+        match = next((item for item in driver.get("matches") or () if item.get("key") == claim["pattern"]), {"key": claim["pattern"]})
+        match = {**match, "part_types": list(driver.get("part_types") or [])}
+        rel = relative(path, device_path) or ""
+        job = self._owning_job(path, view.merged.entities[path], view)
+        live = (self.live_utilities.get(job.key) or {}) if job is not None else {}
+        if rel == "":
+            contract = device_page.match_contract(match)
+        else:
+            reading = job.cache.readings.get(rel) if job is not None else None
+            contract = (live.get(rel) or {}).get("contract") or getattr(reading, "page", None) or None
+        owner = "none"
+        if device_page.match_contract(match):
+            owner = "up" if launcher.attach_address(key) else "down"
+        return {"driver": driver, "match": match, "contract": contract, "device_path": device_path, "rel": rel, "device": device,
+                "device_key": key, "owner_state": owner, "job": job, "live": live.get(rel) if owner == "up" else None}
+
+    def _registry_page(self, path: str, view: View) -> dict | None:
+        """The row's page from its contract when nothing reported one (no owner yet): device_page.registry_page over the catalog in
+        the claiming driver's env. WHY (Zach, 2026-12-11, goal (a)): a plugged device shows its page before any owner runs."""
+
+        claim = self._device_claim(path, view)
+        if claim is None or not claim["contract"]:
+            return None
+        from io_facts import contract_catalog  # noqa: PLC0415
+
+        catalog = contract_catalog.load(Path(claim["driver"]["project"]))
+        match = claim["match"] if claim["rel"] == "" else {"contract": claim["contract"]}
+        return device_page.registry_page(match, catalog, owner_state=claim["owner_state"])
+
+    def _owner_hint(self, job: Job | None, claim: dict) -> str:
+        """How to start the device's owner by hand: the owning component plugin's ``owner_hint``, filled; "" when none declares one."""
+
+        command = list(job.spec.command) if job is not None else []
+        table = {}
+        if "--component" in command[:-1]:
+            try:
+                table = json.loads(command[command.index("--component") + 1])
+            except ValueError:
+                table = {}
+        hint = str(table.get("owner_hint") or "")
+        serial = str(claim["device"].get("serial") or "")
+        try:
+            return hint.format(serial=serial, key=claim["device_key"]) if hint else ""
+        except (KeyError, IndexError, ValueError):
+            return hint
+
+    def _merged_utilities(self, path: str, entity, view: View, plugin: list[dict], host: list[dict]) -> list[dict]:
+        """The row's Utilities: device_utilities.merge over the plugin's own actions, the registry's owner-free utilities, the owner's
+        (live > last seen > the contract's standard list) and the host's. A row no registry contract claims keeps today's list, each
+        item saying its source."""
+
+        claim = self._device_claim(path, view)
+        if claim is None or not claim["contract"]:
+            return [{**item, "source": source, "owner_state": "none", "starts_owner": False}
+                    for source, items in (("plugin", plugin), ("host", host)) for item in items]
+        from io_facts import contract_catalog  # noqa: PLC0415
+
+        driver, contract = claim["driver"], claim["contract"]
+        catalog = contract_catalog.load(Path(driver["project"]))
+        standard = ((catalog.get("contracts") or {}).get(contract) or {}).get("utilities")
+        cached = None
+        if self.utility_cache_dir is not None and driver.get("version"):
+            found = utility_cache.load(self.utility_cache_dir, driver["name"], driver["version"]) or {}
+            cached = (found.get("by_contract") or {}).get(contract)
+        live = (claim["live"] or {}).get("utilities")
+        owner_state = claim["owner_state"]
+        launcher_ok = owner_state == "down" and launcher.available() is not None
+        try:
+            name = launcher.device_name(claim["device_key"])
+        except ValueError:
+            name = claim["device_key"]
+        items = device_utilities.merge(contract_key=contract, standard=standard, live=live, cached=cached,
+                                       ownerless=device_utilities.ownerless_for(driver, contract), plugin=plugin, host=host,
+                                       owner_state=owner_state, launcher_ok=launcher_ok,
+                                       owner_hint=self._owner_hint(claim["job"], claim), device_name=name)
+        for item in items:
+            if item["source"] in OWNER_FAMILY or item["source"] == "ownerless":
+                item["owner"] = item.get("owner") or driver["name"]
+                item["last_run"] = self._last_run(path, item["name"])
+        return items
+
+    def _cache_utilities(self, job: Job, rows: list[dict]) -> None:
+        """An owner's live lists (one per row) into the last-seen cache of the driver + version that claims the job's device."""
+
+        if self.utility_cache_dir is None or self.device_registry is None:
+            return
+        view = self.view()
+        device_path = self.layer.device_paths.get(str(job.device.get("id")), job.device_path)
+        claim = self._device_claim(device_path, view) if device_path in view.merged.entities else None
+        if claim is None or not claim["driver"].get("version"):
+            return
+        by_contract: dict[str, list[dict]] = {}
+        for row in rows:
+            if not row.get("contract"):
+                continue
+            known = by_contract.setdefault(row["contract"], [])
+            known += [item for item in row["utilities"] if item["name"] not in {seen["name"] for seen in known}]
+        if by_contract:
+            try:
+                utility_cache.save(self.utility_cache_dir, claim["driver"]["name"], claim["driver"]["version"],
+                                   claim["device_key"], by_contract)
+            except OSError:
+                pass  # WHY: a cache that cannot be written only costs the "last seen" list, never the page
+
+    def _issue_confirm(self, path: str, action: str, node: int | None, new_id: int | None) -> str:
+        token = "robotdx-" + secrets.token_urlsafe(18)
+        now = time.monotonic()
+        with self._confirms_lock:
+            self._confirms = {key: value for key, value in self._confirms.items() if now - value["issued"] <= CONFIRM_WINDOW_S}
+            self._confirms[token] = {"path": path, "action": action, "node": node, "new_id": new_id, "issued": now}
+        return token
+
+    def _redeem_confirm(self, token: str | None, path: str, action: str, node: int | None, new_id: int | None) -> str:
+        """"" when ``token`` is a dry run's for exactly this, spent now; else why not. WHY RobotDx's own: the owner and the owner-free
+        module compute no token the person read (driver_moteus.ownerless makes its own on a real run), so this one IS the gate."""
+
+        with self._confirms_lock:
+            entry = self._confirms.pop(token or "", None)
+        if entry is None:
+            return "no dry run issued this confirm token (or it was used already): dry-run the utility again"
+        if time.monotonic() - entry["issued"] > CONFIRM_WINDOW_S:
+            return f"the dry run is older than {CONFIRM_WINDOW_S:.0f} s: dry-run the utility again"
+        if (entry["path"], entry["action"], entry["node"], entry["new_id"]) != (path, action, node, new_id):
+            return f"the token is for {entry['action']} on {entry['path']}, not this"
+        return ""
+
+    def _plan_device_utility(self, view: View, entity, path: str, action: str, out: dict, *, confirm: str | None, dry_run: bool,
+                             human: bool, node: int | None, new_id: int | None):
+        """``(out, plan)`` for a utility the registry merge offers on this row (an owner's, an owner-free one, or ``start_owner``),
+        or None when the action is not one of those (the caller goes on as before).
+
+        - the owner's (live / last seen / standard): over the owning plugin's ``act`` (the subscriber: ``lk call <addr>
+          <part>__request``). With the owner down, the dry run is a plan from static data and starts NOTHING
+          (``will_start_owner``); the confirmed run calls ``launcher.ensure`` first (NoLauncher / LaunchRefused refuse).
+        - owner-free: ``<driver>/.venv/bin/python -I -m <module> --device <name> --utility <u> [--node] [--new-id] [--dry-run]``,
+          the dry run on pipes, the real run a RUN under the host's utility hold.
+        - ``start_owner``: the dry run says what would start; the confirmed run is ``launcher.ensure``.
+        Every real run needs RobotDx's own token from its dry run (``_redeem_confirm``)."""
+
+        claim = self._device_claim(path, view)
+        if claim is None or not claim["contract"]:
+            return None
+        items = {item["name"]: item for item in self.actions_json(path, view)}
+        item = items.get(action)
+        if item is None or item.get("source") not in (*OWNER_FAMILY, "ownerless") and action != host_utilities.START_OWNER.name:
+            return None
+        if item.get("source") == "host" and action != host_utilities.START_OWNER.name:
+            return None
+        driver = claim["driver"]
+
+        def refuse(code: str, message: str):
+            return {**out, "refused": code, "message": message}, None
+
+        def planned(**fields):
+            return {**out, "refused": None, "outcome": "ok", **fields}, None
+
+        out.update(plugin=driver["name"], registered_by=item["source"], title=item["title"], danger=item["danger"],
+                   device_id=str(claim["device"].get("id", "")))
+        if not human and not dry_run:
+            return refuse("NotInteractive", "not a person (stdin is not a TTY): only --dry-run runs; agents can't click")
+        if not dry_run:
+            why = self._redeem_confirm(confirm, path, action, node, new_id)
+            if why:
+                return refuse("NoDryRun", why)
+        hint = self._owner_hint(claim["job"], claim)
+        utility = {key: item.get(key) for key in ("name", "title", "description", "danger", "source", "owner_state")}
+
+        if action == host_utilities.START_OWNER.name:
+            if claim["owner_state"] == "up":
+                return refuse("NothingToDo", "its owner is running already")
+            if dry_run:
+                token = self._issue_confirm(path, action, node, new_id)
+                message = f"would run robot-drivers launch {claim['device_key']}"
+                return planned(will_start_owner=True, utility=utility, message=message,
+                               action_result={"action": action, "dry_run": True, "message": message, "confirm_token": token})
+            try:
+                address = launcher.ensure(claim["device_key"], owner_hint=hint)
+            except (launcher.NoLauncher, launcher.LaunchRefused) as error:
+                return refuse(error.code, str(error))
+            return planned(address=address, message=f"its owner answers at {address}")
+
+        registered = Action(name=action, title=item["title"], description=item.get("description") or "", danger=item["danger"],
+                            scope="device", confirm=item.get("confirm") or item["title"], kind=item.get("kind") or "changes")
+        if item["state"] == "blocked" and not (item["source"] in OWNER_FAMILY and claim["owner_state"] == "down"):
+            return refuse("Blocked", item.get("reason") or "blocked")
+
+        if item["source"] == "ownerless":
+            project = Path(driver["project"])
+            python = project / ".venv" / "bin" / "python"
+            if not python.is_file():
+                return refuse("NotInstalled", f"{driver['name']} has no env: {python} is missing (uv sync in {project})")
+            try:
+                name = launcher.device_name(claim["device_key"])
+            except ValueError:
+                name = claim["device_key"]
+            argv = [str(python), "-I", "-m", str(item.get("module") or ""), "--device", name, "--utility", action]
+            if claim["rel"] or node is not None:
+                argv += ["--node", _node_arg(claim["rel"], node)]
+            if new_id is not None:
+                argv += ["--new-id", str(new_id)]  # WHY passed through: set_id's new bus id (the module checks it)
+            if dry_run:
+                argv.append("--dry-run")
+            out["argv"] = argv
+            if dry_run:
+                return self._ownerless_dry_run(out, argv, project, path, action, node, new_id)
+            spec = PluginSpec(name=f"{OWNERLESS_PREFIX}{driver['name']}", command=tuple(argv[:4]), cwd=project, file=python,
+                              act_timeout_s=OWNERLESS_TIMEOUT_S, enabled=True)
+            device_path = claim["device_path"]
+            return out, _ActPlan(Job(spec, claim["device"], device_path), argv, device_path, entity, registered, node, new_id)
+
+        # the owner's utility, over the owning plugin's act (the component subscriber)
+        if claim["owner_state"] != "up":
+            if dry_run:
+                # WHY nothing starts here (build contract v1 §5): only the person's confirmed run starts an owner
+                token = self._issue_confirm(path, action, node, new_id)
+                message = f"no owner runs: the run starts it first (robot-drivers launch {claim['device_key']}), then {item['title']}"
+                return planned(will_start_owner=True, utility=utility, message=message,
+                               action_result={"action": action, "dry_run": True, "ok": True, "message": message,
+                                              "confirm_token": token})
+            try:
+                address = launcher.ensure(claim["device_key"], owner_hint=hint)
+            except (launcher.NoLauncher, launcher.LaunchRefused) as error:
+                return refuse(error.code, str(error))
+            out["started_owner"] = address
+        job = self._owning_job(path, entity)  # WHY again: the owner may have just started; the job is the plugin's for the device
+        if job is None:
+            return refuse("NoPlugin", f"no enabled plugin reads {entity.name}'s owner ({path})")
+        argv = act_argv(job.spec, job.device, action, node=node, dry_run=dry_run, new_id=new_id, extra=["--path", claim["rel"]])
+        out.update(plugin=job.spec.name, argv=argv)
+        device_path = self.layer.device_paths.get(str(job.device.get("id")), job.device_path)
+        return out, _ActPlan(job, argv, device_path, entity, registered, node, new_id, confirm_gate=True)
+
+    def _ownerless_dry_run(self, out: dict, argv: list[str], project: Path, path: str, action: str, node, new_id):
+        """An owner-free utility's dry run, on pipes: its one UtilityResult line, plus RobotDx's confirm token when it said ok."""
+
+        try:
+            done = subprocess.run(argv, cwd=project, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  timeout=OWNERLESS_DRY_RUN_S, env={**os.environ, "PYTHONNOUSERSITE": "1"})
+        except subprocess.TimeoutExpired:
+            return {**out, "refused": "Timeout", "outcome": "timeout", "message": f"no answer within {OWNERLESS_DRY_RUN_S:g} s"}, None
+        except OSError as error:
+            return {**out, "refused": "NotStarted", "outcome": "not_started", "message": str(error)}, None
+        lines = [line for line in (done.stdout or "").splitlines() if line.strip()]
+        try:
+            answer = json.loads(lines[-1]) if lines else {}
+        except ValueError:
+            answer = {}
+        tail = (done.stderr or "").strip()[-STDERR_TAIL_ACT:]
+        if done.returncode == 2 or (done.returncode == 0 and answer.get("ok") is False):
+            return {**out, "refused": "Refused", "outcome": "refused", "returncode": done.returncode, "action_result": answer,
+                    "message": str(answer.get("message") or "refused"), "stderr_tail": tail}, None
+        if done.returncode != 0 or not isinstance(answer, dict) or "ok" not in answer:
+            return {**out, "refused": None, "outcome": "crashed", "returncode": done.returncode, "action_result": answer or None,
+                    "message": f"exited {done.returncode}" + (f": {tail.splitlines()[-1]}" if tail else ""), "stderr_tail": tail}, None
+        answer = {**answer, "confirm_token": self._issue_confirm(path, action, node, new_id)}
+        return {**out, "refused": None, "outcome": "ok", "returncode": 0, "action_result": answer,
+                "message": str(answer.get("message") or ""), "stderr_tail": tail}, None
 
     def _reset_fix(self, path: str, view: View) -> str | None:
         """How to let this user reset the USB port (the udev rule for this device), for a reset_port its privilege blocks."""
@@ -3206,7 +3537,13 @@ class Host:
 
         actions = list(entity.actions)
         for utility in host_utilities.OFFERED:
-            if not any(action.name == utility.name for action in actions) and self._offers(utility.name, path, view.layer, view):
+            if utility is host_utilities.START_OWNER:
+                claim = self._device_claim(path, view)
+                offered = bool(claim and claim["contract"] and claim["rel"] == "" and host_utilities.target(
+                    utility.name, path, view.layer, claimed=True) is not None)
+            else:
+                offered = self._offers(utility.name, path, view.layer, view)
+            if not any(action.name == utility.name for action in actions) and offered:
                 actions.append(utility)
         return actions
 
@@ -3293,6 +3630,12 @@ class Host:
             with self.gates.hold(group, person=True):
                 result = run_act(plan.job.spec, plan.job.device, plan.device_path, plan.argv, self.clock.now,
                                  self._act_env(plan.job))
+            answer = result.get("action_result")
+            if plan.confirm_gate and result.get("outcome") == "ok" and answer is not None:
+                if answer.get("ok") is False:
+                    # WHY a refusal, not a token: the owner said no to the dry run (the utility is not its, a port is held)
+                    return {**out, **result, "refused": str(answer.get("code") or "Refused"), "message": str(answer.get("message") or "")}
+                result["action_result"] = {**answer, "confirm_token": self._issue_confirm(path, action, node, new_id)}
             return {**out, **result}
         run = self._launch_run(plan, out, interactive=False)
         run.wait()
@@ -3337,6 +3680,10 @@ class Host:
             owner, sentence = paused[0], paused_sentence(paused[1])
             out.update(plugin=owner.spec.name, device_id=str(owner.device.get("id", "")), preconditions=[self._paused_precondition(sentence)])
             return refuse(PAUSED_CODE, sentence)
+        device_utility = self._plan_device_utility(view, entity, path, action, out, confirm=confirm, dry_run=dry_run, human=human,
+                                                   node=node, new_id=new_id)
+        if device_utility is not None:
+            return device_utility
         registered, source = self._registered(job, entity, action) if job is not None else (None, "")
         if registered is None and action in host_utilities.NAMES:
             builtin = self._plan_utility(view, entity, path, action, out, confirm=confirm, dry_run=dry_run, human=human, extra=extra)
@@ -3421,7 +3768,9 @@ class Host:
             # the plugin's own stop verb (docs/runs-v1.md section 6): run by the host after a moves run that did not finish
             stop_argv = [*spec.command, "stop", "--device", device_id, *(["--node", str(plan.node)] if plan.node is not None else [])]
         label = label or f"{plan.entity.name} · {terminal_module.plain_title(plan.registered.title)}"
-        builtin = host_utilities.is_builtin(spec)
+        # WHY the host's utility hold for an owner-free run too: it opens the device itself (a vendor tool, a flash), so every plugin
+        # on that port waits and no watch of it runs meanwhile, exactly as for the host's own reset
+        builtin = host_utilities.is_builtin(spec) or spec.name.startswith(OWNERLESS_PREFIX)
         run_spec = terminal_module.RunSpec(
             plugin=spec.name, device_id=device_id, device_path=plan.device_path, path=out["path"], action=out["action"],
             title=plan.registered.title, label=label, danger=plan.registered.danger, argv=plan.argv,
@@ -4865,7 +5214,7 @@ def make_host(*, fixture: str | None = None, plugins_dir: Path | None = None, on
     if fixture is None:
         # WHY live only: the remembered devices are this machine's; a fixture or a fake machine must never add to them
         clock = FixedClock(time.time()) if once else Clock()
-        return Host(plugins_dir=plugins_dir or PLUGINS_DIR, clock=clock, os_source=LiveOs(), enable=enable,
+        host = Host(plugins_dir=plugins_dir or PLUGINS_DIR, clock=clock, os_source=LiveOs(), enable=enable,
                     state_file=default_state_dir() / SEEN_FILE, runs_dir=default_state_dir() / "runs",
                     event_log_dir=None if once else default_state_dir() / "log",
                     ledger_file=default_state_dir() / roster_module.LEDGER_FILE,
@@ -4874,6 +5223,13 @@ def make_host(*, fixture: str | None = None, plugins_dir: Path | None = None, on
                     expected_file=expected or expected_module.default_config_dir() / expected_module.EXPECTED_FILE,
                     rack_archive=default_rack_archive(), moteus_calibrations=default_moteus_calibrations(),
                     sim_cells=default_sim_cells(), **settings)
+        # WHY live only (build contract v1 §2): the registry names THIS machine's devices' contracts and owners; a fixture or a fake
+        # machine is replayed as it was recorded
+        from io_facts import registry as registry_module
+
+        host.device_registry = registry_module.Registry()
+        host.utility_cache_dir = default_state_dir()
+        return host
     document, frame = load_fixture(fixture)
     offset = frame.get("utc_offset_s")
     clock = FixedClock(frame["clock"] + at_s, offset, "fixture") if once else ReplayClock(frame["clock"], offset, offset_s)
