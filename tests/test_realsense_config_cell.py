@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -101,8 +102,15 @@ class Cell:
         os.environ.update({name: fake_cell.environment(self.world)[name] for name in self.saved})
         self.host = Host(plugins_dir=self.world / "plugins.d", clock=Clock(), os_source=MachineOs(fake_cell.MACHINE),
                          frames_dir=tmp / "frames")
-        self.host.run_all_once()
-        self.overhead, self.side = self.host.layer.device_paths["usb:6-1"], self.host.layer.device_paths["usb:6-2"]
+        self.overhead, self.side = None, None
+        # WHY up to three polls: driver_realsense d4d98f4's diagnose takes the rack bus lock EXCLUSIVE (rack_bus_lock), so the two
+        # cameras' diagnoses, run at once, sometimes refuse each other ("the rack bus lock is held"). The next poll recovers, as
+        # on the rig; the gap itself is pinned by test_two_cameras_diagnosed_at_once_both_read_the_sdk (xfail, a driver fix).
+        for _ in range(3):
+            self.host.run_all_once()
+            self.overhead, self.side = self.host.layer.device_paths["usb:6-1"], self.host.layer.device_paths["usb:6-2"]
+            if all(self.host.node(path)["config"] for path in (self.overhead, self.side)):
+                break
         self.editor, self.commands = self.host.config_editor, self.host.commands
 
     def config(self, path: str) -> dict:
@@ -142,8 +150,10 @@ def cell(tmp_path):
 def test_both_rows_show_their_configuration_from_the_drivers_config_records(cell):
     for path, serial in ((cell.overhead, OVERHEAD), (cell.side, SIDE)):
         node = cell.host.node(path)
-        assert node["entity"]["name"] == f"RealSense D435 {serial}" and node["editable"]
+        assert node["entity"]["name"] == f"RealSense D435 {serial}" and node["editable"], \
+            [(c.get("name"), c.get("level"), c.get("message")) for c in node["checks"]]
         rows = cell.config(path)
+        assert rows, (path, [(c.get("name"), c.get("level"), c.get("message")) for c in node["checks"]])
         # every writable option of the fake D435 (the driver's verified D435 rows), none of its read-only ones
         assert set(rows) == {f"color.{name}" for name in ("enable_auto_exposure", "exposure", "gain", "enable_auto_white_balance",
                                                           "white_balance", "brightness", "contrast", "gamma", "saturation", "sharpness", "hue")} \
@@ -205,9 +215,10 @@ def test_reset_one_setting_then_all_returns_the_defaults(cell):
 
 
 @needs_realsense
-def test_a_streaming_camera_refuses_a_write_and_the_other_camera_does_not(cell):
+def test_a_streaming_camera_refuses_a_write_until_its_stream_stops(cell):
     """The Command tab's Start (the shipped console, backend "real", on the fake SDK) holds the overhead camera's video nodes; the
-    driver's own camera_free precondition then refuses a write to it, and the side camera is still written. Stop frees it."""
+    driver's own camera_free precondition then refuses a write to it (and, by the driver's any-RealSense rule, to the side camera).
+    Stop frees it."""
 
     session = cell.commands.open(cell.overhead, True)
     assert session["ok"], session
@@ -223,15 +234,52 @@ def test_a_streaming_camera_refuses_a_write_and_the_other_camera_does_not(cell):
     else:
         raise AssertionError("the overhead console never streamed")
     assert cell.commands.consoles[cell.overhead].ready["serial"] == OVERHEAD
+    # WHY a heartbeat: the console stops the stream after 1 s without the page (its lease); the page polls, so does this test
+    beating = threading.Event()
+
+    def heartbeat():
+        while not beating.is_set():
+            cell.commands.poll(cell.overhead, command, 0)
+            time.sleep(0.2)
+
+    beat = threading.Thread(target=heartbeat, daemon=True)
+    beat.start()
     token = cell.edit(cell.overhead)
     refused = cell.editor.set(cell.overhead, token, "color.gain", 30)
     assert refused["state"] == "rejected" and "a RealSense is held (6-1: pid" in refused["message"], refused
     assert cell.held()[OVERHEAD]["color.gain"] == 64.0
+    # the driver's camera_free is "no other process holds A RealSense" (diagnostics.passive_preconditions scans every camera): the
+    # side camera is refused too, naming the overhead's holder. Pinned as it is today; per-camera is a driver question (lane report)
     side = cell.editor.set(cell.side, cell.edit(cell.side), "color.gain", 50)
-    assert side["state"] == "accepted"
+    assert side["state"] == "rejected" and "6-1: pid" in side["message"], side["message"]
+    assert cell.held()[SIDE]["color.gain"] == 64.0
+    beating.set()
+    beat.join()
     assert cell.commands.stop(cell.overhead, command)["ok"]
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline and any((cell.world / "root" / "proc").iterdir()):
         time.sleep(0.2)
     token = cell.edit(cell.overhead)
     assert cell.editor.set(cell.overhead, token, "color.gain", 30)["state"] == "accepted"
+
+
+@needs_realsense
+@pytest.mark.xfail(strict=True, reason="driver gap: driver_realsense/src/driver_realsense/diagnostics.py rack_bus_lock takes "
+                   "LOCK_EX | LOCK_NB, while plugins.d/intel_rgbd.toml (2026-10-29) relies on diagnose taking it SHARED")
+def test_a_diagnose_reads_the_sdk_while_the_other_camera_s_diagnose_holds_the_lock_shared(tmp_path):
+    """The pilot cell polls both D435s on the same 60 s period. While one camera's diagnose holds the rack bus lock SHARED (the rule
+    plugins.d/intel_rgbd.toml states, 2026-10-29: "two cameras ... never fail each other with BusLockHeld"), the other's must still
+    ask the SDK. Fails today: the driver locks EXCLUSIVE, so a pair polled together intermittently reads "the rack bus lock is held
+    by another process (an experiment runs)" (seen in this file's cell, 1 run in ~3, before Cell retried its first poll)."""
+
+    import fcntl
+    import subprocess
+
+    world = fake_cell.build_world(tmp_path / "world")
+    env = {**fake_cell.environment(world), "IO_DIAGNOSTICS_RECORD_VERSION": "0.2"}
+    shipped = tomllib.loads((ROOT / "plugins.d" / "intel_rgbd.toml").read_text())
+    with open(world / "root" / "rack" / "bus.lock", "a") as other_camera:
+        fcntl.flock(other_camera, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        out = subprocess.run([*shipped["command"], "diagnose", "--device", "usb:6-2"], cwd=shipped["cwd"], env=env, text=True,
+                             capture_output=True, timeout=120).stdout
+    assert "rack bus lock is held" not in out and "RealSense D435 044322072026" in out

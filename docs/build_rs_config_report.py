@@ -39,7 +39,7 @@ STEPS = [
     ("overhead-command-started", "6 · A second window streams the overhead (Command tab, Started)",
      "The SHIPPED console (backend real) on the fake SDK: colour 640×480 @30, depth aligned; its process now holds video0/1."),
     ("overhead-refused-while-streaming", "6 · …and a write to the overhead is refused",
-     "The driver's own camera_free precondition (exit 3, ActionRefused), now shown in words instead of 'the plugin exited 3'."),
+     "The driver's own camera_free precondition (exit 3, ActionRefused), now shown in words instead of 'the plugin exited 3'. Stop frees it."),
 ]
 
 
@@ -87,7 +87,7 @@ td:first-child {{ color:var(--ok); font-weight:600; }} .m, code {{ font-family:u
 <li><b>Both rows</b> show 16 settings from the driver's <code>config</code> records: values, ranges, defaults, writable, read idle (no stream).</li>
 <li><b>Edit gain on the overhead only</b>: set_config reached serial 042222070792 (confirm token = its RealSense serial), the row reads 40 back, the side camera stays 64.</li>
 <li><b>Out of range</b> (laser 400 mW): the driver's ConfigRejected on the row, nothing written. <b>Reset</b> one key, then all, returns the defaults.</li>
-<li><b>camera_free</b>: while the Command tab streams the overhead in another window, a write is refused with the driver's reason; the side camera is still writable.</li>
+<li><b>camera_free</b>: while the Command tab streams the overhead in another window, a write is refused with the driver's reason (and, by the driver's own rule, so is a write to the side camera); Stop frees it.</li>
 <li>Measured: <b>{passed} of {total}</b> key elements visible, non-zero, in the viewport and not covered (getBoundingClientRect + elementFromPoint), lane server :8844.</li>
 </ul>
 <h2>What was broken, and the fix</h2>
@@ -96,6 +96,11 @@ td:first-child {{ color:var(--ok); font-weight:600; }} .m, code {{ font-family:u
 <li><b>No "reset all" for a board that stores nothing.</b> "Revert all" needs stored values; a RealSense has none. New: <code>reset(to="default")</code> with no key (only for such a board; moteus keeps its rule) and a <b>Reset all to defaults</b> button; the Edit… confirm says there is no Save.</li>
 <li><b>A refusal said "the plugin exited 3".</b> The driver's ActionRefused message (camera held, by whom) is now the row's message.</li>
 <li><b>The test tripwire no longer guarded the moved driver.</b> <code>driver_realsense.diagnostics</code> added; only the fake world passes.</li>
+</ol>
+<h2>Driver gaps (not fixed here: driver_realsense untouched)</h2>
+<ol>
+<li><b>Two cameras' diagnoses refuse each other.</b> <code>driver_realsense/src/driver_realsense/diagnostics.py</code> <code>rack_bus_lock</code> takes <code>LOCK_EX | LOCK_NB</code>; <code>plugins.d/intel_rgbd.toml</code> (2026-10-29) relies on diagnose taking it SHARED. On the fake cell about 1 first poll in 3 showed one camera as "the rack bus lock is held by another process (an experiment runs)". Pinned: <code>test_a_diagnose_reads_the_sdk_while_the_other_camera_s_diagnose_holds_the_lock_shared</code> (xfail strict; it turns red the day the driver is fixed, so remove the mark then).</li>
+<li><b>One streaming camera blocks writes to every camera.</b> <code>passive_preconditions</code> / the act's camera_free check scans every RealSense's holders, not the target's ("No other process holds a RealSense"). With the overhead streaming during an arm session, the side camera cannot be configured. Pinned as it is; whether it should be per camera is the driver owner's call.</li>
 </ol>
 <h2>How it runs on fakes</h2>
 <p><code>tests/fixtures/realsense-fake-sdk/</code>: a <code>sitecustomize.py</code> active only with <code>IO_DIAGNOSTICS_FAKE_REALSENSE</code> set and itself on <code>PYTHONPATH</code>. In the plugin process it runs the same <code>diagnostics.main</code> with an Environment over driver_realsense's own <code>_fake_rs</code> + <code>FakeHost</code>; in the console it patches the SDK and sysfs and the console runs as shipped. Option values live in one file so every process sees the others' writes; a started stream holds its camera in the fake /proc. No driver edit. The only change to the declaration: its rack-queue <code>pause_*</code> lines are dropped (a real arm job must not pause a fake camera).</p>
