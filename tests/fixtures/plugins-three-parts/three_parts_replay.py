@@ -6,8 +6,8 @@ camera, the hyperspectral camera and the workcell lamps with no driver installed
     <python> three_parts_replay.py --plugin driver_iot_relay diagnose --device <host id>
     <python> three_parts_replay.py --plugin driver_iot_relay act --device <host id> --action switch_on (--dry-run | --confirm TOKEN)
 
-Each diagnose restamps the records to now. An act answers what the driver answered on its twin, its exit code included (the lamps'
-identify crashed: exit 1 with the driver's last stderr line).
+Each diagnose restamps the records to now. An act answers what the driver answered on its twin, its exit code included
+(all three lamp acts exit 0 since driver_iot_relay d0c2299; a driver crash would replay as its exit code and last stderr line).
 """
 
 from __future__ import annotations

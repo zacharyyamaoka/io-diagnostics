@@ -1,6 +1,6 @@
 # RobotDx declaration for driver_iot_relay: the workcell lamps (the hyper box's eight halogens behind bam_relay's relay board) as a
-# LightPart, ON ITS FIRMWARE TWIN. A copy of /home/bam/driver_iot_relay/robotdx/driver_iot_relay.toml (the driver's own
-# declaration, 3aba2a2) with enabled and command changed and matches added, each marked TWIN below. Boundary: plugins.d/README.md.
+# LightPart (robot_drivers SWITCH_LIGHT), ON ITS FIRMWARE TWIN. A copy of /home/bam/driver_iot_relay/robotdx/driver_iot_relay.toml (the driver's own
+# declaration, e8d5852) with enabled and command changed and matches added, each marked TWIN below. Boundary: plugins.d/README.md.
 # The host appends one verb to `command`; plugins/verb_args.py puts `--relay firmware_twin` after diagnose and act:
 #   describe | diagnose --relay firmware_twin --device <host id> | act --relay firmware_twin --device <host id> --action <n> ...
 # Run by hand (the relay board's sketch in Python; opens nothing):

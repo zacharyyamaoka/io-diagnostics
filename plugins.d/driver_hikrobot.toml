@@ -1,5 +1,5 @@
 # RobotDx declaration for driver_hikrobot, the hyper box's line-scan RGB camera (MV-CL043-A1GC (GigE, MV-GE1104 grabber)), ON ITS FIRMWARE TWIN.
-# A copy of /home/bam/driver_hikrobot/robotdx/driver_hikrobot.toml (the driver's own declaration, befc552) with three lines changed,
+# A copy of /home/bam/driver_hikrobot/robotdx/driver_hikrobot.toml (the driver's own declaration, c8f09eb) with three lines changed,
 # each marked TWIN below: enabled, matches and diagnose_args. Boundary: plugins.d/README.md. The host appends one verb to `command`:
 #   describe | diagnose --device <host id> --backend firmware_twin
 # and reads diagnostics-record/0 JSON lines from stdout. Run by hand (opens nothing: the twin is the camera's firmware in Python):

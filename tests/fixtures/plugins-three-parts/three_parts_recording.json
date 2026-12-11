@@ -1,6 +1,6 @@
 {
  "driver_hikrobot": {
-  "driver_commit": "befc552",
+  "driver_commit": "c8f09eb",
   "command": [
    "uv",
    "run",
@@ -172,7 +172,7 @@
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265
+    "stamp": 1796963636.2452219
    },
    {
     "expected_period_s": 60.0,
@@ -201,7 +201,7 @@
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265
+    "stamp": 1796963636.2452219
    },
    {
     "expected_period_s": 60.0,
@@ -225,7 +225,31 @@
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265
+    "stamp": 1796963636.2452219
+   },
+   {
+    "group": "settings",
+    "key": "exposure_time",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796963636.2452219,
+    "type": "float",
+    "unit": "s",
+    "value": 4.9999999999999996e-05
+   },
+   {
+    "group": "settings",
+    "key": "gain",
+    "path": "@DEVICE@/hikrobot-DA8996127",
+    "record": "config",
+    "schema": "diagnostics-record/0",
+    "source": "driver_hikrobot",
+    "stamp": 1796963636.2452219,
+    "type": "float",
+    "unit": "dB",
+    "value": 0.0
    },
    {
     "group": "image",
@@ -234,7 +258,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "type": "int",
     "unit": "px",
     "value": 4096
@@ -246,7 +270,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "type": "int",
     "unit": "lines",
     "value": 480
@@ -258,7 +282,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "type": "int",
     "unit": "px",
     "value": 0
@@ -270,33 +294,9 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "type": "string",
     "value": "RGB8Packed"
-   },
-   {
-    "group": "exposure",
-    "key": "ExposureTime",
-    "path": "@DEVICE@/hikrobot-DA8996127",
-    "record": "config",
-    "schema": "diagnostics-record/0",
-    "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
-    "type": "float",
-    "unit": "us",
-    "value": 50.0
-   },
-   {
-    "group": "exposure",
-    "key": "Gain",
-    "path": "@DEVICE@/hikrobot-DA8996127",
-    "record": "config",
-    "schema": "diagnostics-record/0",
-    "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
-    "type": "float",
-    "unit": "dB",
-    "value": 0.0
    },
    {
     "group": "line rate",
@@ -305,7 +305,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "type": "int",
     "unit": "Hz",
     "value": 5000
@@ -317,7 +317,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "type": "int",
     "unit": "Hz",
     "value": 5000
@@ -329,7 +329,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "type": "bool",
     "value": true
    },
@@ -340,7 +340,7 @@
     "record": "reading",
     "schema": "diagnostics-record/0",
     "source": "driver_hikrobot",
-    "stamp": 1796961100.44265,
+    "stamp": 1796963636.2452219,
     "value": {
      "data": {
       "dtype": "|u1",
@@ -367,7 +367,7 @@
   "act": {}
  },
  "driver_chnspec": {
-  "driver_commit": "069b990",
+  "driver_commit": "887db42",
   "command": [
    "uv",
    "run",
@@ -539,7 +539,7 @@
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911
+    "stamp": 1796963637.6570618
    },
    {
     "expected_period_s": 60.0,
@@ -573,7 +573,7 @@
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911
+    "stamp": 1796963637.6570618
    },
    {
     "expected_period_s": 60.0,
@@ -597,7 +597,7 @@
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911
+    "stamp": 1796963637.6570618
    },
    {
     "expected_period_s": 60.0,
@@ -620,31 +620,31 @@
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911
+    "stamp": 1796963637.6570618
    },
    {
-    "group": "exposure",
-    "key": "exposure_us",
+    "group": "settings",
+    "key": "exposure_time",
     "path": "@DEVICE@/chnspec-FSP261001",
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911,
+    "stamp": 1796963637.6570618,
     "type": "float",
-    "unit": "us",
-    "value": 100.0
+    "unit": "s",
+    "value": 9.999999999999999e-05
    },
    {
-    "group": "exposure",
+    "group": "settings",
     "key": "gain",
     "path": "@DEVICE@/chnspec-FSP261001",
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911,
+    "stamp": 1796963637.6570618,
     "type": "float",
-    "unit": "1",
-    "value": 2.0
+    "unit": "dB",
+    "value": 6.020599913279624
    },
    {
     "group": "line rate",
@@ -653,7 +653,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911,
+    "stamp": 1796963637.6570618,
     "type": "float",
     "unit": "Hz",
     "value": 960.0
@@ -665,7 +665,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911,
+    "stamp": 1796963637.6570618,
     "type": "bool",
     "value": true
    },
@@ -676,7 +676,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911,
+    "stamp": 1796963637.6570618,
     "type": "int",
     "value": 1
    },
@@ -687,7 +687,7 @@
     "record": "reading",
     "schema": "diagnostics-record/0",
     "source": "driver_chnspec",
-    "stamp": 1796961102.6168911,
+    "stamp": 1796963637.6570618,
     "value": {
      "data": {
       "dtype": "<u2",
@@ -916,7 +916,7 @@
   "act": {}
  },
  "driver_iot_relay": {
-  "driver_commit": "3aba2a2",
+  "driver_commit": "e8d5852",
   "command": [
    "uv",
    "run",
@@ -977,14 +977,14 @@
      "title": "Identify (flash)"
     }
    ],
-   "contract": "light",
+   "contract": "switch/light",
    "device_ids": "the RobotDx host id; the lamps are reached through --relay (default the hyper box's relay server)",
    "matches": [
     "host"
    ],
    "name": "driver_iot_relay",
    "pages": {
-    "light": {
+    "switch/light": {
      "schema": "contract-page/0",
      "sections": [
       {
@@ -1062,7 +1062,7 @@
        "title": "Settings"
       }
      ],
-     "title": "Light"
+     "title": "Switch"
     }
    },
    "period_s": 10.0,
@@ -1138,13 +1138,13 @@
       "value": false
      }
     ],
-    "message": "answers; the lamps are OFF",
+    "message": "answers (firmware twin); the lamps are OFF",
     "name": "relay",
     "path": "@DEVICE@/lamps",
     "record": "status",
     "schema": "diagnostics-record/0",
     "source": "driver_iot_relay",
-    "stamp": 1796961104.825872
+    "stamp": 1796963638.5959375
    },
    {
     "default": 0.0,
@@ -1154,7 +1154,7 @@
     "record": "config",
     "schema": "diagnostics-record/0",
     "source": "driver_iot_relay",
-    "stamp": 1796961104.825872,
+    "stamp": 1796963638.5959375,
     "type": "float",
     "unit": "s",
     "value": 0.0,
@@ -1162,17 +1162,17 @@
    },
    {
     "expected_period_s": 10.0,
-    "page": "light",
+    "page": "switch/light",
     "path": "@DEVICE@/lamps",
     "record": "reading",
     "schema": "diagnostics-record/0",
     "source": "driver_iot_relay",
-    "stamp": 1796961104.825872,
+    "stamp": 1796963638.5959375,
     "value": {
      "header": {
       "frame_id": "lamps",
       "meta": {},
-      "stamp": 1796961104.8282123
+      "stamp": 1796963638.5972016
      },
      "name": [
       "lamps"
@@ -1255,9 +1255,24 @@
       "schema": "diagnostics-record/0"
      }
     ],
-    "run": [],
-    "exit": 1,
-    "stderr": "TypeError: Object of type mappingproxy is not JSON serializable",
+    "run": [
+     {
+      "action": "identify",
+      "device": "@DEVICE@",
+      "message": "Identify (flash): done",
+      "ok": true,
+      "record": "action-result",
+      "schema": "diagnostics-record/0",
+      "values": {
+       "back_on": false,
+       "flipped_to": true,
+       "seconds": 1.0,
+       "was_on": false
+      }
+     }
+    ],
+    "exit": 0,
+    "stderr": "",
     "confirm_token": "firmware_twin"
    }
   }

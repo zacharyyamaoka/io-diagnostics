@@ -30,7 +30,7 @@ HYPER_BOX = "192.168.1.66"
 PARTS = {  # plugin -> (row, contract page key, its tabs, the identity's model)
     "driver_hikrobot": ("host/hikrobot-DA8996127", "camera/rgb", ["Stream", "Frame", "Settings"], "MV-CL043-A1GC"),
     "driver_chnspec": ("host/chnspec-FSP261001", "camera/hyperspectral", ["Stream", "Frame", "Settings"], "FS-19S"),
-    "driver_iot_relay": ("host/lamps", "light", ["State", "Command", "Settings"], "IoT Power Relay v2"),
+    "driver_iot_relay": ("host/lamps", "switch/light", ["State", "Command", "Settings"], "IoT Power Relay v2"),
 }
 
 
@@ -136,12 +136,36 @@ def test_the_lamps_carry_their_three_acts_and_the_twin_as_their_address(host):
     assert node["contract_page"]["value"]["on"] is False
 
 
-def test_the_recorded_acts_are_the_twins_answers_identify_crash_included():
-    """switch_on / switch_off answer on the twin; identify crashed in driver_iot_relay 3aba2a2 (diagnostics.act serialises
-    LightPart.run's mappingproxy ``values``): recorded as the driver shows it, and this test turns red when the driver is fixed."""
+def test_the_recorded_acts_are_the_twins_answers_identify_included():
+    """switch_on / switch_off / identify all answer on the twin. identify crashed in driver_iot_relay 3aba2a2 (diagnostics.act put
+    LightPart.run's mappingproxy ``values`` into JSON); d0c2299 prints it, and this recording (e8d5852) is the proof it works."""
 
     acts = RECORDING["driver_iot_relay"]["act"]
     assert (acts["switch_on"]["exit"], acts["switch_on"]["run"][0]["values"]) == (0, {"on": True})
     assert (acts["switch_off"]["exit"], acts["switch_off"]["run"][0]["values"]) == (0, {"on": False})
-    assert acts["identify"]["exit"] == 1 and "mappingproxy is not JSON serializable" in acts["identify"]["stderr"]
+    identify = acts["identify"]
+    assert (identify["exit"], identify["stderr"]) == (0, "")
+    assert identify["run"][0]["ok"] is True and identify["run"][0]["values"] == {"was_on": False, "flipped_to": True, "back_on": False, "seconds": 1.0}
     assert all(act["dry_run"][0]["dry_run"] and "firmware_twin" in act["dry_run"][0]["message"] for act in acts.values())
+
+
+def test_the_lamps_are_the_switch_light_page_and_the_recording_keeps_no_old_key():
+    """robot_drivers' SWITCH_LIGHT (driver_iot_relay e8d5852): describe declares it under "switch/light" and the readings carry that page."""
+
+    entry = RECORDING["driver_iot_relay"]
+    assert entry["describe"]["contract"] == "switch/light" and list(entry["describe"]["pages"]) == ["switch/light"]
+    assert {record["page"] for record in entry["diagnose"] if record["record"] == "reading"} == {"switch/light"}
+    assert '"light"' not in json.dumps(entry["describe"]["pages"]) and "firmware twin); the lamps are OFF" in json.dumps(entry["diagnose"])
+
+
+@pytest.mark.parametrize("name", ["driver_hikrobot", "driver_chnspec"])
+def test_camera_settings_are_config_lines_keyed_by_the_contracts_field_names(name):
+    """driver_hikrobot c8f09eb / driver_chnspec 887db42: group "settings" lines named exposure_time (s) and gain (dB), the SDK-named
+    duplicates gone; vendor-only nodes keep their own names under other groups."""
+
+    config = [record for record in RECORDING[name]["diagnose"] if record["record"] == "config"]
+    settings = {record["key"]: record for record in config if record["group"] == "settings"}
+    assert {"exposure_time", "gain"} <= set(settings)
+    assert (settings["exposure_time"]["unit"], settings["gain"]["unit"]) == ("s", "dB")
+    assert not [key for key in settings if key[:1].isupper()]
+    assert not [record for record in config if record["key"] in ("ExposureTime", "Gain", "ExposureTimeRaw")]

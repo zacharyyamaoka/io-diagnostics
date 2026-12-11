@@ -58,7 +58,7 @@ def main() -> None:
             _, dry, _ = run(spec, "act", "--device", DEVICE, "--action", action["name"], "--dry-run")
             token = dry[0]["confirm_token"]
             # WHY allow_crash: a driver bug is recorded as the driver shows it (exit 1, its last stderr line), never smoothed over;
-            # driver_iot_relay 3aba2a2's identify crashes (diagnostics.act puts LightPart.run's mappingproxy values into JSON).
+            # driver_iot_relay 3aba2a2 crashed in identify (fixed by d0c2299).
             code, real, stderr = run(spec, "act", "--device", DEVICE, "--action", action["name"], "--confirm", token, allow_crash=True)
             entry["act"][action["name"]] = {"dry_run": dry, "run": real, "exit": code, "stderr": stderr, "confirm_token": token}
         recording[name] = entry

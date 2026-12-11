@@ -1,5 +1,5 @@
 # RobotDx declaration for driver_chnspec, the hyper box's hyperspectral camera (FS-19S (CameraLink, Xtium-CL MX4)), ON ITS FIRMWARE TWIN.
-# A copy of /home/bam/driver_chnspec/robotdx/driver_chnspec.toml (the driver's own declaration, 069b990) with three lines changed,
+# A copy of /home/bam/driver_chnspec/robotdx/driver_chnspec.toml (the driver's own declaration, 887db42) with three lines changed,
 # each marked TWIN below: enabled, matches and diagnose_args. Boundary: plugins.d/README.md. The host appends one verb to `command`:
 #   describe | diagnose --device <host id> --backend firmware_twin
 # and reads diagnostics-record/0 JSON lines from stdout. Run by hand (opens nothing: the twin is the camera's firmware in Python):
