@@ -40,6 +40,40 @@ pre{background:var(--card);border:1px solid var(--line);padding:10px;border-radi
 <figure><img src="../../data_recorder/reports/media/contract-pages/servo-state.png" alt="Rerun servo page"><figcaption>SERVO from its page: angles in degrees, and a card linking to the joint in the kinematic tree, so the two trees stay apart.</figcaption></figure>
 </div>
 
+<h2>Update: the parts are rows under the Computer, and robotparts categories</h2>
+<div class="verdict"><b>Rows:</b> the CPU, RAM, GPU, the three drives and both network cards are now rows under bam-GPU, hidden by default (io-diagnostics <code>f66463b</code>, driver_computer <code>60719f9</code>). <b>Categories:</b> each part type has its own robotparts category with behaviour models, and this machine's nine parts are in the catalog (robotparts <code>ea45e0b</code>).</div>
+<div class="grid">
+<figure><img src="media/computer-parts/rows-hidden.png" alt="Sidebar with parts hidden"><figcaption>Default: the parts are counted in "Show 25 hidden", like the PCI functions.</figcaption></figure>
+<figure><img src="media/computer-parts/rows-shown.png" alt="Sidebar with parts shown"><figcaption>Revealed: Ryzen 9 7900X, Memory, the RTX 4080 SUPER, the three drives, enp6s0 and wlp5s0 sit directly under bam-GPU. The PCI rows for AD103, the NVMe controller, RTL8111 and MT7922 are gone, because each part took its OS row's place.</figcaption></figure>
+<figure><img src="media/computer-parts/part-model-id.png" alt="GPU row with robotparts id"><figcaption>Each part row carries its robotparts id ("model id gigabyte-rtx-4080-super-gaming-oc-16g"). driver_computer <code>fb136a3</code> maps what it reads to <code>robotparts/drivers/computer.json</code>. The Computer row carries the motherboard, <code>gigabyte-a620m-s2h</code>.</figcaption></figure>
+<figure><img src="media/computer-parts/gpu-row-page.png" alt="GPU row page"><figcaption>The GPU row opens the <code>gpu</code> contract's page: Load, Heat and power, Memory, and Fans.</figcaption></figure>
+</div>
+<ul>
+<li><b>Why they were invisible:</b> the driver reported each part as <code>part_of</code> the Computer, and RobotDx folds a <code>part_of</code> child into its parent's page. The pendulum's motor is reported <code>via</code> its board, which is why it had a row. The parts now use <code>via</code> too.</li>
+<li><b>One physical thing, one row (PEP 0010).</b> A part whose address names an OS row takes that row's place, and the OS row folds into it:
+<ul>
+<li><code>pci:</code> takes the PCI function's row (the GPU).</li>
+<li><code>net:</code> takes the network card's row.</li>
+<li><code>block:nvme0n1</code> takes its NVMe controller's row.</li>
+<li>The CPU, memory and the two SATA drives have no OS row, so they sit directly under the Computer.</li>
+</ul></li>
+<li><b>Fans:</b> there are no fan rows, because this machine exposes no fan speed to Linux (the IT8689's driver isn't loaded), and the Computer's Board › Fans check says so. The GPU's fan duty stays on the GPU page.</li>
+</ul>
+<h3>robotparts (schema 2.15, PEP 0013)</h3>
+<table><tr><th>Category</th><th>Contract</th><th>Models</th><th>This machine's part</th></tr>
+<tr><td>cpu</td><td>CPU</td><td>M1 datasheet, M2 fitted</td><td><code>amd-ryzen-9-7900x</code></td></tr>
+<tr><td>gpu</td><td>GPU</td><td>M1 datasheet</td><td><code>gigabyte-rtx-4080-super-gaming-oc-16g</code></td></tr>
+<tr><td>memory</td><td>MEMORY</td><td>M1, M2</td><td><code>corsair-cmk64gx5m2b5200c40</code> (rated 5200, running 4800 MT/s)</td></tr>
+<tr><td>disk</td><td>DISK</td><td>M1, M2</td><td><code>fikwot-fn960-4tb</code>, <code>seagate-st12000nt001</code>, <code>seagate-st8000dm004</code></td></tr>
+<tr><td>network</td><td>NETWORK_INTERFACE</td><td>M1, M2</td><td><code>realtek-rtl8111h</code>, <code>asus-pce-axe59bt</code></td></tr>
+<tr><td>fan</td><td>FAN</td><td>none yet</td><td>none: no fan here reports its speed</td></tr>
+<tr><td>motherboard</td><td>COMPUTE's <code>board</code></td><td>none</td><td><code>gigabyte-a620m-s2h</code></td></tr></table>
+<ul>
+<li><b>Built on the prior work rather than redone:</b> <code>computer_twin/</code> (2026-11-29) now calls the new model folders, and its predictions are byte-identical to before. Its hardware list was out of date (it still had the Samsung 980 PRO), so it was corrected, and the 11-29 build was kept for its recorded trace.</li>
+<li><b>The table of what the driver reads → catalog part:</b> <code>robotparts/drivers/computer.json</code>.</li>
+<li><b>Weak sources:</b> the GPU board-partner match rests on a search summary because TechPowerUp is behind a bot check, so the GPU fails its key-spec gates. FIKWOT's page names a different SSD controller from the one this drive reports.</li>
+</ul>
+
 <h2>How it fits together</h2>
 <ul>
 <li><b>The driver</b> decides what data exists, through the contract's message types.</li>
@@ -60,8 +94,8 @@ pre{background:var(--card);border:1px solid var(--line);padding:10px;border-radi
 
 <h2>Left</h2>
 <ul>
-<li><b>Your call: should CPU, RAM, storage and fans become robotparts categories?</b> Today computers are compute-atlas records, not part folders, and no part uses PEP 0008's <code>DRIVER</code> hook yet, not even moteus. I recommend giving atlas records <code>driver="computer"</code> plus a contract key, and having the driver map what it reads to catalog ids: RTX 4080 SUPER to <code>nvidia-rtx-4080-super-16gb</code>, the Ryzen to <code>amd-ryzen-9-7900x</code>.</li>
-<li><b>The Computer row's headline is confusing.</b> It shows a stale-disk note while the WARN comes from the CPU.</li>
+<li><b>Robotparts categories:</b> done, see the update above. Still missing: product photos (needed for level 2), a fan part, and published per-part M2 fits. The site build doesn't read <code>DRIVER</code>/<code>CONTRACT</code> yet.</li>
+<li><b>Folded PCI rows:</b> the inner PCI function still says "no driver diagnostics", and the network rows are labelled by interface name (<code>enp6s0</code>) rather than the card. Both are cosmetic.</li>
 <li><b>SERVO and camera pages are proven only on recorded readings.</b> Live moteus and RealSense belong to the driver session.</li>
 <li><b>driver_computer has no remote yet.</b> RobotDx runs it from <code>/home/bam/driver_computer</code>.</li>
 <li><b>Two pull-ups for you to run:</b> <code>/home/bam/data_recorder</code>'s local <code>main</code> is behind origin because of an old uncommitted <code>uv.lock</code>. Once it's clean, run <code>git -C /home/bam/data_recorder pull --ff-only</code>.</li>
