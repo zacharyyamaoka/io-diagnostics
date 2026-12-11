@@ -35,4 +35,4 @@ contract = "servo"
 contracts = ["can_bus"]
 owner = "driver_moteus_owner:adapter_deployment"
 # what the "claimed, no owner" status tells you to run by hand (the lk-owner@ unit will run the same)
-owner_hint = "env PYTHONPATH=/home/bam/.local/share/driver_moteus/198c78b/src uv run --project /home/bam/robot_components --with moteus==1.0.0 python -m driver_moteus_owner {serial}"
+owner_hint = "env PYTHONPATH=/home/bam/.local/share/driver_moteus/6db417a/src uv run --project /home/bam/robot_components --with moteus==1.0.0 python -m driver_moteus_owner {serial}"
