@@ -1,0 +1,127 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Component Launcher</title><style>
+:root{--bg:#fbfbfa;--fg:#1d1d1f;--muted:#5f6368;--card:#fff;--line:#e3e3e0;--ok:#1a7f37;--warn:#9a6700;--code:#f3f3f1}
+@media (prefers-color-scheme:dark){:root{--bg:#151517;--fg:#ececec;--muted:#a0a0a6;--card:#1e1e21;--line:#333338;--ok:#3fb950;--warn:#d29922;--code:#232327}}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif;margin:0;padding:24px 16px}
+main{max-width:980px;margin:0 auto} h1{font-size:24px;margin:0 0 4px} h2{font-size:18px;margin:28px 0 8px;border-top:1px solid var(--line);padding-top:16px}
+.v{font-weight:600} .muted{color:var(--muted)} table{border-collapse:collapse;width:100%;font-size:14px} td,th{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:10px;overflow-x:auto;font-size:12.5px;line-height:1.45} code{background:var(--code);padding:1px 4px;border-radius:4px}
+.ok{color:var(--ok);font-weight:600} .warn{color:var(--warn);font-weight:600} ul{padding-left:20px}
+</style></head><body><main>
+<h1>Component Launcher</h1>
+<p class="v">Plug-in → one owner → attach works end to end on the real user systemd with a fake driver, and the real fdcanusb owner comes up behind the device-free wrapper. All four repos landed on main and were pushed. The udev half waits for your one sudo line.</p>
+<p class="muted">robot_drivers PEP 0006 (now accepted, with dated amendments) · 2026-12-11 · Claude Opus 5.5</p>
+
+<h2>Where it landed</h2>
+<table><tr><th>Repo</th><th>Commits on main (tests first, then code)</th><th>Size</th><th>What</th></tr>
+<tr><td>like_keras</td><td><code>a05d62f</code> → <code>9e4b772</code></td><td>6 files, +682 −18</td><td>CONTRACT A77, <code>like_keras.names</code>: the name lock (flock), a CONTROL replace hand-off, the queue, the "replaced" exit 10, <code>:</code> allowed in names. The racy connect-then-unlink step is gone.</td></tr>
+<tr><td>robot_drivers</td><td><code>6707b83</code> → <code>f79d9b7</code>, <code>5cb8ea8</code>, <code>1bac58a</code> → <code>0c39be1</code></td><td>12 files, +1893 −15</td><td><code>robot_drivers.launcher</code> (launch / owners / owner / install-rules / pure plan() / udev_rules), <code>part =</code> | <code>owner =</code> + <code>part_type</code> enforced by <code>check</code>, <code>robot-drivers deploy</code></td></tr>
+<tr><td>driver_moteus</td><td><code>1fba9e3</code> → <code>6f1e366</code></td><td>3 files, +90</td><td><code>owner = "driver_moteus_owner.launch:deployment"</code> on both fdcanusb matches; a new thin <code>launch.py</code> (device → <code>adapter_deployment(serial)</code>)</td></tr>
+<tr><td>io-monitor</td><td><code>9988219</code> → <code>fbd55a1</code></td><td>5 files, +395 −21</td><td>Registry reads the deployed drivers. Sockets are matched by owner name. New columns: owner state, pid, started by, why, deployed sha. The release gate covers the deployment.</td></tr></table>
+
+<h2>The lifecycle on the real user manager (fake driver, no device)</h2>
+<p><code>tools/launcher_lifecycle.py</code> drives the installed <code>lk-owner@.service</code>. Each step below is a real systemctl call or a real like_keras client writing at 50 Hz:</p>
+<ul>
+<li><b>launch</b> starts the unit.</li>
+<li><b>launch again</b> attaches; the MainPID stays the same.</li>
+<li><b>A by-hand <code>--replace</code></b> takes the name. The unit's owner queues, the writer reads <code>REFUSED "replaced"</code>, then reconnects and writes to the new pid.</li>
+<li><b>The by-hand owner leaves</b>, and the queued owner takes the name back.</li>
+<li><b><code>launch --replace</code></b> on our own unit is a stock restart.</li>
+<li><b><code>systemctl --user stop</code></b> stops it and leaves no socket file.</li>
+</ul>
+<pre>== 1. launch: nothing owns it, so the unit starts and the owner answers
+$ robot-drivers launch net:lkfake0
+  unix:/run/user/1000/like_keras/net:lkfake0.sock
+$ systemctl --user --no-pager status lk-owner@net:lkfake0.service -n 0
+  ● lk-owner@net:lkfake0.service - like_keras owner of net:lkfake0 (robot_drivers launcher)
+       Loaded: loaded (/home/bam/.config/systemd/user/lk-owner@.service; static)
+      Drop-In: /home/bam/.config/systemd/user/lk-owner@net:lkfake0.service.d
+               └─fake-driver.conf
+       Active: active (running) since Fri 2026-12-11 14:56:43 MST; 36ms ago
+         Docs: https://github.com/zacharyyamaoka/robot_drivers/blob/main/docs/peps/0006-the-component-launcher-is-robot-drivers-registry-driving.md
+     Main PID: 293781 (python3)
+       Status: &quot;serving net:lkfake0 at unix:/run/user/1000/like_keras/net:lkfake0.sock&quot;
+        Tasks: 27 (limit: 75986)
+       Memory: 31.4M (peak: 32.6M)
+          CPU: 2.722s
+       CGroup: /user.slice/user-1000.slice/user@1000.service/app.slice/app-lk\x2downer.slice/lk-owner@net:lkfake0.service
+               └─293781 /home/bam/robot_drivers/.venv/bin/python3 -m robot_drivers.launcher serve --name net:lkfake0 --device net:lkfake0 --target fake_launcher_driver:deployment --kind owner
+  socket answers: served by pid 293781; unit MainPID 293781
+== 2. launch again: it attaches, nothing new starts
+$ robot-drivers launch net:lkfake0
+  unix:/run/user/1000/like_keras/net:lkfake0.sock
+  same address: True; MainPID still 293781 (unchanged: True)
+== 3. a client attaches and writes (lk.attach, 50 Hz)
+  rows written by pids [293781]
+== 4. a by-hand owner takes the name with --replace; the unit&#x27;s owner queues; the client follows
+$ robot-drivers owner net:lkfake0 --replace &amp;   (pid 294093)
+write refused: the lease is held by robot-drivers owner pid 294093 (fake_launcher_driver:deployment) (replaced by robot-drivers owner pid 294093 (fake_launcher_driver:deployment): reconnect and write again)
+write refused: the lease is held by robot-drivers owner pid 294093 (fake_launcher_driver:deployment) (replaced by robot-drivers owner pid 294093 (fake_launcher_driver:deployment): reconnect and write again)
+write refused: the lease is held by robot-drivers owner pid 294093 (fake_launcher_driver:deployment) (replaced by robot-drivers owner pid 294093 (fake_launcher_driver:deployment): reconnect and write again)
+  name now served by pid 294093 (the by-hand owner); unit still active, MainPID 293781 waiting in line
+reconnected to unix:/run/user/1000/like_keras/net:lkfake0.sock (the deployment dropped this slow reader)
+  rows since the hand-off written by pids [293781, 294093]  (the client reconnected and wrote again)
+== 5. the by-hand owner leaves: the queued unit owner takes the name back
+  by-hand owner exit -15
+reconnected to unix:/run/user/1000/like_keras/net:lkfake0.sock (the deployment dropped this slow reader)
+  name served by pid 293781 (= unit MainPID 293781); rows since by pids [293781]
+== 6. launch --replace while our own unit owns it: a stock restart, a new owner pid
+$ robot-drivers launch net:lkfake0 --replace
+  unix:/run/user/1000/like_keras/net:lkfake0.sock
+reconnected to unix:/run/user/1000/like_keras/net:lkfake0.sock (the deployment dropped this slow reader)
+  MainPID 293781 -&gt; 294849; served by pid 294849
+== 7. owners
+$ robot-drivers owners
+  net:lkfake0  owned (launch)  pid 294849 lk-owner@net:lkfake0.service (fake_launcher_driver:deployment)
+== 8. stop: stock systemctl
+$ systemctl --user stop lk-owner@net:lkfake0.service
+  socket file left behind: False; unit inactive
+cleaned up: /home/bam/.config/systemd/user/lk-owner@net:lkfake0.service.d removed, lk-owner@net:lkfake0.service stopped</pre>
+
+<h2>Tests</h2>
+<ul><li>like_keras <code>tests/test_names.py</code>: <span class="ok">8 passed in 8.27s</span>. It covers 4 starters racing (exactly one wins), dead-owner recovery after SIGKILL, replace with a reconnecting <code>lk.attach</code> writer, the queued owner taking the name back, exit 10 without a queue, and the refusals.<br>
+On the full suite (<code>-k 'not dora'</code>), the change adds 8 passes. The same 23 failures appear with and without the change: a fresh worktree has no native <code>build/</code>.</li>
+<li>robot_drivers <code>test_launcher.py</code> + <code>test_deploy.py</code> + <code>test_device_registry.py</code>: <span class="ok">105 passed in 4.77s</span>. Full suite: 956 passed. plan() has one table test per PEP row plus 4 more. <code>systemd-analyze --user verify</code> and <code>udevadm verify</code> pass on the generated files. A spy part proves building the default owner never calls the part.</li>
+<li>driver_moteus <code>test_owner_launch.py</code> + <code>test_owner.py</code>: <span class="ok">16 passed</span>. io-monitor <code>test_owner_names.py</code> + <code>test_developer_view.py</code>: <span class="ok">58 passed</span>. Release gate: <span class="ok">GREEN 3/3</span> on the deployment.</li></ul>
+<p>Mutation tests (the gate must go red on each):</p><pre>test_a_usb_match_must_run_something_and_a_bus_or_cpu_match_may_not  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[part = &quot;a:b&quot;\nowner = &quot;c:d&quot;-[&quot;servo&quot;]-resolved0-declares both]  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[owner = &quot;not a path&quot;-[&quot;servo&quot;]-resolved1-is not &quot;package.module:callable&quot;]  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[part = &quot;pkg.mod&quot;-[&quot;servo&quot;]-resolved2-is not &quot;package.module:callable&quot;]  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[owner = &quot;pkg:missing&quot;-[&quot;servo&quot;]-resolved3-does not resolve to a callable]  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[part = &quot;pkg:part&quot;-[&quot;servo&quot;, &quot;camera/rgbd&quot;]-resolved4-part = needs part_type]  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[part = &quot;pkg:part&quot;-[]-resolved5-part = needs part_type]  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[part = &quot;pkg:part&quot;\npart_type = &quot;camera/thermal&quot;-[&quot;servo&quot;]-resolved6-part_type &#x27;camera/thermal&#x27; is not]  PASSED
+test_the_gate_is_red_on_each_wrong_run_declaration[owner = &quot;pkg:o&quot;\npart_type = &quot;servo&quot;-[&quot;servo&quot;]-resolved7-part_type is for a part = match]  PASSED
+test_the_resolver_imports_in_the_drivers_env_and_calls_nothing  PASSED
+test_building_the_default_owner_calls_nothing_on_the_part[servo]  PASSED
+test_building_the_default_owner_calls_nothing_on_the_part[camera/rgbd]  PASSED</pre>
+<p>The same mutation on the real repo: changing driver_moteus' owner to <code>driver_moteus_owner.launch:nope</code> made <code>robot-drivers check</code> go red with <code>AttributeError: module 'driver_moteus_owner.launch' has no attribute 'nope'</code>. The file was restored.</p>
+
+<h2>Deploy: the launcher runs pinned drivers, never dev checkouts</h2>
+<p>The CANFD session found the bug: <code>launch</code> read driver_moteus' dev checkout, which a peer had on a codex branch. <code>robot-drivers deploy</code> fixes it. It checks each driver's origin/main in a candidate worktree. Green moves <code>~/.local/share/robot-drivers/drivers/&lt;name&gt;</code>; red keeps the old pin.</p><pre>DEPLOYED driver_chnspec c3d9fef10 (from nothing)
+DEPLOYED driver_computer 2047ce761 (from nothing)
+DEPLOYED driver_hikrobot 90ca0209d (from nothing)
+DEPLOYED driver_iot_relay 1c395ec67 (from nothing)
+DEPLOYED driver_moteus 6f1e366ae (from nothing)
+DEPLOYED driver_obsbot b6e2318d8 (from nothing)
+DEPLOYED driver_realsense 897e267de (from nothing)
+DEPLOYED robot_drivers 0c39be1df (from nothing)</pre>
+
+<h2>The real fdcanusb owner, behind the device-free wrapper</h2>
+<p><code>no_device_run.py -- robot-drivers owner usb:1209:2323:272813EF</code> ran the deployed moteus owner. It served the name, every tty open was denied, and I stopped it by pid. In the sandbox the scan says "scan failed: Permission denied", not "not scanned", so the result is a <code>self</code>-only system whose reads are refused, not the zero-open "absent" path.</p><pre>robot-drivers owner usb:1209:2323:272813EF: start driver_moteus_owner.launch:deployment as usb:1209:2323:272813EF (driver_moteus, /home/bam/.local/share/robot-drivers/drivers/driver_moteus/.venv/bin/python)
+ready unix:/run/user/1000/like_keras/usb:1209:2323:272813EF.sock
+read_config refused: SerialException: [Errno 13] could not open port /dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if01: [Errno 13] Permission denied: &#x27;/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if01&#x27;
+read refused: RuntimeError: &#x27;fdcanusb 272813EF&#x27;: can status failed: open failed: SerialException: [Errno 13] could not open port /dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if01: [Errno 13] Permission denied: &#x27;/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if01&#x27;</pre>
+
+<h2>Needs you: one sudo line</h2>
+<p>Writing <code>/etc/udev/rules.d</code> needs root. Everything else is installed: <code>~/.config/systemd/user/lk-owner@.service</code>, <code>lk-plug@.service</code>, and the staged rules for 33 devices. Run this once, then replug a device or run <code>robot-drivers launch</code>:</p>
+<pre>sudo install -m 0644 /home/bam/.config/robot_drivers/90-lk-owner.rules /etc/udev/rules.d/90-lk-owner.rules &amp;&amp; sudo udevadm control --reload</pre><p>The fdcanusb lines it installs:</p><pre># driver_moteus: usb:1209:2323 product &#x27;fdcanusb&#x27; manufacturer &#x27;mjbots&#x27; -&gt; driver_moteus_owner.launch:deployment
+# driver_moteus: usb:0483:5740 product &#x27;fdcanusb&#x27; manufacturer &#x27;mjbots&#x27; -&gt; driver_moteus_owner.launch:deployment</pre>
+
+<h2>Not verified, and why</h2>
+<ul><li><b>A real plug event</b> (udev → lk-plug@ → owner, and stop on unplug) has not run. It needs the sudo line, and the hardware was off. The stop chain (BindsTo, then PropagatesStopTo) is stock systemd, read from the man pages on this box, but no real unplug has tested it.</li>
+<li>Only devices <b>with a serial</b> start on plug-in. A no-serial name needs escaping inside the udev string, so it is <code>launch</code> by hand for now.</li>
+<li><b>driver_moteus' own <code>python -m driver_moteus_owner</code></b> still uses the <code>&lt;key&gt;@&lt;port&gt;.sock</code> symlink. Its like_keras pin (7f7c62a) predates A77, and <code>__init__.py</code> was under a peer's edit. The launcher path doesn't use it.</li>
+<li><b>robot_drivers itself</b> (the unit's ExecStart) and the like_keras source it puts first on PYTHONPATH still come from their main checkouts, not a pin.</li>
+<li>The io-monitor launcher stub (<code>io_diagnostics/launcher.py</code>, untracked in the peer's device-utilities worktree) was not edited. It already is the thin <code>robot-drivers launch</code> call, and its CLI contract matches.</li></ul>
+</main></body></html>
