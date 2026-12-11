@@ -1,0 +1,31 @@
+{
+  "_why": "The Developer view's fake machine: the rack fixture (extends) plus who may open each /dev node and who has it open. 'stat' and 'user' stand in for what a fake root cannot carry (a test cannot chown a file to root:dialout); io_facts.dev_access reads them only under a fake root. Invented: tview and a python3 both holding the fdcanusb (the double-opener that silently steals bytes), the user in video and plugdev but not dialout, and in netdev's group only by /etc/group (added since login).",
+  "extends": "sysfs-rack-fixture.json",
+  "files": {
+    "etc/passwd": "root:x:0:0:root:/root:/bin/bash\nbam:x:1000:1000:bam:/home/bam:/bin/bash\n",
+    "etc/group": "root:x:0:\ndialout:x:20:\nvideo:x:44:bam\nplugdev:x:46:bam\nnetdev:x:120:bam\nbam:x:1000:\n",
+    "proc/7001/comm": "tview\n",
+    "proc/7001/cmdline": "/usr/bin/python3\u0000/home/bam/.local/bin/tview\u0000--target\u00001\u0000",
+    "proc/7002/comm": "python3\n",
+    "proc/7002/cmdline": "/usr/bin/python3\u0000-m\u0000driver_moteus.owner\u0000",
+    "proc/7003/comm": "obsbot-node\n",
+    "proc/7003/cmdline": "/usr/bin/obsbot-node\u0000"
+  },
+  "symlinks": {
+    "proc/7001/fd/3": "/dev/ttyACM0",
+    "proc/7002/fd/4": "/dev/ttyACM0",
+    "proc/7003/fd/7": "/dev/video12"
+  },
+  "stat": {
+    "/dev/ttyACM0": {"mode": "0o20660", "uid": 0, "gid": 20},
+    "/dev/ttyUSB0": {"mode": "0o20660", "uid": 0, "gid": 20},
+    "/dev/ttyS1": {"mode": "0o20660", "uid": 0, "gid": 20},
+    "/dev/video0": {"mode": "0o20660", "uid": 0, "gid": 44},
+    "/dev/video1": {"mode": "0o20660", "uid": 0, "gid": 44},
+    "/dev/video12": {"mode": "0o20660", "uid": 0, "gid": 44},
+    "/dev/video13": {"mode": "0o20660", "uid": 0, "gid": 44},
+    "/dev/video20": {"mode": "0o20660", "uid": 0, "gid": 120},
+    "/dev/EtherCAT0": {"mode": "0o20600", "uid": 0, "gid": 0}
+  },
+  "user": {"uid": 1000, "gid": 1000, "gids": [1000, 44, 46]}
+}
