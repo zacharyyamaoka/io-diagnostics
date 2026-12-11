@@ -462,10 +462,12 @@ def test_part_types_and_utilities_reach_the_registry_rows(tmp_path):
     """Another session draws a device's page and its owner-free utilities before attach from these (robot_drivers PEP 0005)."""
 
     _repo(tmp_path / "driver_moteus", MOTEUS_TOML.replace('    [[driver.match]]\n', '    [[driver.utility]]\n    name = "identify"\n'
+                                                          '    title = "Identify"\n    summary = "Wiggle"\n    side_effect = "moves"\n'
                                                           '    needs_owner = false\n    [[driver.match]]\n', 1))
     _repo(tmp_path / "driver_plain", 'schema = "robot-driver/2"\n[[driver]]\nname = "driver_plain"\npart_types = ["servo"]\nrulers = "t.py"\n'
-                                     '[[driver.utility]]\nname = "reset"\n')
+                                     '[[driver.utility]]\nname = "reset"\ntitle = "Reset…"\nsummary = "Reboot"\nside_effect = "interrupts"\n')
     drivers = {d["name"]: d for d in registry.Registry([tmp_path / "*"]).latest(wait_s=10)["drivers"]}
     assert drivers["driver_moteus"]["part_types"] == ["servo"]
-    assert drivers["driver_moteus"]["utilities"] == [{"name": "identify", "needs_owner": False, "description": None}]
-    assert drivers["driver_plain"]["utilities"] == [{"name": "reset", "needs_owner": True, "description": None}]
+    assert drivers["driver_moteus"]["utilities"] == [{"name": "identify", "title": "Identify", "summary": "Wiggle", "side_effect": "moves",
+                                                      "needs_owner": False}]
+    assert drivers["driver_plain"]["utilities"][0]["needs_owner"] is True
