@@ -1,6 +1,6 @@
 // The Developer view in the real page, headless Chrome, on a fake machine (tests/data/developer-fixture.json: tview and a python3 both
-// holding the fdcanusb, a user not in dialout, a group added since login) with the real driver_moteus and driver_realsense read in
-// their own envs. No plugin runs, nothing opens a device. Positions are getBoundingClientRect.
+// holding the fdcanusb, a user not in dialout, a group added since login) with the real driver_moteus and driver_realsense registry
+// entries (their robot-driver.toml files, read with tomllib). No plugin runs, nothing opens a device. Positions are getBoundingClientRect.
 //
 //   node /home/bam/io-diagnostics/tests/test_developer_page.js
 //
@@ -18,7 +18,7 @@ const { check } = H;
 
 const SHOTS = process.env.IO_DIAG_DEV_SHOTS || '';
 const VIEWPORT = { width: 1440, height: 900 };
-const DRIVERS = ['/home/bam/driver_moteus', '/home/bam/driver_realsense'].filter((dir) => fs.existsSync(path.join(dir, '.venv')));
+const DRIVERS = ['/home/bam/driver_moteus', '/home/bam/driver_realsense'].filter((dir) => fs.existsSync(path.join(dir, 'robot-driver.toml')));
 
 function startMachineHost() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'developer-page-'));
@@ -69,7 +69,7 @@ const CONTRAST_JS = (selector) => {
 };
 
 (async () => {
-  if (DRIVERS.length < 2) { console.log('SKIP: driver_moteus / driver_realsense envs not on this machine'); process.exit(0); }
+  if (DRIVERS.length < 2) { console.log('SKIP: driver_moteus / driver_realsense not on this machine'); process.exit(0); }
   const server = await startMachineHost();
   const browser = await chromium.launch({ executablePath: H.CHROME, headless: true });
   let code = 1;
@@ -107,13 +107,13 @@ const CONTRAST_JS = (selector) => {
       check(`${tag} who "you" are, and the group added since login`, /You: bam/.test(you) && /log out and back in\): netdev/.test(you), you);
 
       const drivers = await rowsOf(page, 'driver-registry');
-      const moteus = drivers.find((cells) => cells[1] === 'moteus');
+      const moteus = drivers.find((cells) => cells[1] === 'driver_moteus');
       check(`${tag} the registry lists moteus with its fdcanusb ids`, moteus && /usb:0483:5740/.test(moteus.join(' ')) && /fdcanusb/.test(moteus.join(' ')), moteus);
 
       const devices = await rowsOf(page, 'devices-now');
       check(`${tag} devices: problems first`, devices.length > 3 && devices[0][0].includes('warn') && devices[devices.length - 1][0] === '', devices.map((cells) => cells[0]));
       const adapter = devices.find((cells) => cells[1] === 'fdcanusb');
-      check(`${tag} the fdcanusb: moteus, vid:pid only, its two holders`, adapter && /moteus · vid:pid only/.test(adapter[2]) && /7001 tview, 7002 python3/.test(adapter[2]), adapter);
+      check(`${tag} the fdcanusb: driver_moteus by vid:pid + product string (its robot-driver.toml), its two holders`, adapter && /driver_moteus · vid:pid \+ product string/.test(adapter[2]) && /7001 tview, 7002 python3/.test(adapter[2]), adapter);
       const webcam = devices.find((cells) => /C920e/.test(cells[1]));
       check(`${tag} the webcam: unclaimed and calm`, webcam && webcam[0] === '' && /^unclaimed/.test(webcam[2]), webcam);
 
@@ -139,7 +139,7 @@ const CONTRAST_JS = (selector) => {
       await page.waitForSelector('.dv-open-rec', { timeout: 8000 });
       await page.waitForTimeout(400);
       const opened = await page.evaluate(() => { const el = [...document.querySelectorAll('.dv-open-rec')].find((x) => x.getBoundingClientRect().width > 0); return el ? { text: el.textContent, w: el.getBoundingClientRect().width } : null; });
-      check(`${tag} a row opens with its reason`, opened && opened.w > 300 && /vid:pid only/.test(opened.text) && /other devices use this id too/.test(opened.text), opened && opened.w);
+      check(`${tag} a row opens with its reason`, opened && opened.w > 300 && /vid:pid \+ product string/.test(opened.text) && /opened by 2 processes/.test(opened.text), opened && opened.w);
 
       const contrast = await page.evaluate(CONTRAST_JS, '[data-panel="devices-now"] tbody tr td:nth-child(3)');
       check(`${tag} table text legible (contrast >= 4.5)`, contrast.ratio >= 4.5, contrast);

@@ -52,11 +52,14 @@ def no_device_opens(monkeypatch):
 
 
 def registry_of(*drivers: tuple[str, list[str]], strings: dict | None = None) -> dict:
-    """A registry read as the probe returns it: each driver's name, module and pattern keys."""
+    """A registry read as io_facts.registry returns it from robot-driver.toml files: each driver's name and its
+    ``[[driver.match]]`` entries (``strings``: ``{driver: {key: product}}``, the product string a match also checks)."""
 
-    return {"state": "read", "drivers": [{"name": name, "module": f"driver_{name}", "project": f"/home/bam/driver_{name}",
-                                          "env": f"/home/bam/driver_{name}/.venv", "patterns": patterns,
-                                          "strings": (strings or {}).get(name, {}), "error": None} for name, patterns in drivers]}
+    return {"state": "read", "drivers": [
+        {"name": name, "project": f"/home/bam/{name}", "declaration": f"/home/bam/{name}/robot-driver.toml",
+         "schema": "robot-driver/2", "part_types": [], "patterns": patterns,
+         "matches": [{"key": key, "manufacturer": None, "product": (strings or {}).get(name, {}).get(key)} for key in patterns],
+         "error": None} for name, patterns in drivers]}
 
 
 MOTEUS_PATTERNS = ["usb:0483:5740", "usb:1209:2323", "can:pi3hat:1", "can:pi3hat:2"]
@@ -117,11 +120,11 @@ def test_the_stdlib_matcher_agrees_with_robot_msgs_itself():
     assert json.loads(done.stdout) == [expected for _, _, expected in MATCH_CASES]
 
 
-# ----- the registry: driver projects that register under robotparts.drivers ---------------------------------------
-def _project(folder: Path, name: str, *, git_dir: bool = True, entry: bool = True) -> Path:
+# ----- the registry: every repo's robot-driver.toml, read with tomllib (robot_drivers PEP 0005, docs/peps/0015) -------
+def _repo(folder: Path, toml: str | None, *, git_dir: bool = True) -> Path:
     folder.mkdir(parents=True)
-    group = f'\n[project.entry-points."robotparts.drivers"]\n{name} = "driver_{name}"\n' if entry else ""
-    (folder / "pyproject.toml").write_text(f'[project]\nname = "driver-{name}"\nversion = "0.3.1"\n{group}')
+    if toml is not None:
+        (folder / "robot-driver.toml").write_text(textwrap.dedent(toml))
     if git_dir:
         (folder / ".git").mkdir()
     else:
@@ -129,36 +132,122 @@ def _project(folder: Path, name: str, *, git_dir: bool = True, entry: bool = Tru
     return folder
 
 
-def test_driver_projects_are_main_checkouts_that_register_in_the_group(tmp_path):
-    _project(tmp_path / "driver_moteus", "moteus")
-    _project(tmp_path / "driver_moteus-foc", "moteus", git_dir=False)  # a worktree: a copy, not another driver
-    _project(tmp_path / "driver_notes", "notes", entry=False)
-    found = registry.find_driver_projects([tmp_path / "driver_*"])
-    assert [project.name for project in found] == ["driver_moteus"]
-    assert registry.declared_drivers(found[0]) == [{"name": "moteus", "module": "driver_moteus", "project": str(found[0]),
-                                                    "version": "0.3.1"}]
+MOTEUS_TOML = """\
+    schema = "robot-driver/2"
+    [[driver]]
+    name = "driver_moteus"
+    part_types = ["servo"]
+    rulers = "tests/test_driver_rulers.py"
+    [[driver.match]]
+    key = "usb:0483:5740"
+    manufacturer = "mjbots"
+    product = "fdcanusb"
+    [[driver.match]]
+    key = "can:pi3hat:1"
+"""
 
 
-def test_the_probe_reads_entry_points_and_matches_in_the_drivers_own_interpreter(tmp_path):
-    site = tmp_path / "site"
-    (site / "driver_fake").mkdir(parents=True)
-    (site / "driver_fake" / "__init__.py").write_text("")
-    (site / "driver_fake" / "discovery.py").write_text(
-        'MATCHES = ("usb:0483:5740", "can:pi3hat:1")\nMATCH_STRINGS = {"usb:0483:5740": ("fdcanusb",)}\n')
-    info = site / "driver_fake-0.1.dist-info"
-    info.mkdir()
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: driver-fake\nVersion: 0.1\n")
-    (info / "entry_points.txt").write_text("[robotparts.drivers]\nfake = driver_fake\n")
-    found = registry.probe(sys.executable, extra_path=[site])
-    assert found == [{"name": "fake", "module": "driver_fake", "patterns": ["usb:0483:5740", "can:pi3hat:1"],
-                      "strings": {"usb:0483:5740": ["fdcanusb"]}, "error": None}]
+def test_the_registry_is_every_repos_robot_driver_toml(tmp_path):
+    _repo(tmp_path / "driver_moteus", MOTEUS_TOML)
+    _repo(tmp_path / "driver_moteus-foc", MOTEUS_TOML, git_dir=False)  # a worktree: a copy, not another driver
+    _repo(tmp_path / "driver_chnspec", """\
+        schema = "robot-driver/2"
+        [[driver]]
+        name = "driver_chnspec"
+        part_types = ["camera/hyperspectral"]
+        rulers = "tests/test_driver_rulers.py"
+    """)
+    _repo(tmp_path / "notes", None)  # no robot-driver.toml: not a driver
+    found = registry.read_projects(registry.find_driver_projects([tmp_path / "*"]))
+    by_name = {item["name"]: item for item in found["drivers"]}
+    assert sorted(by_name) == ["driver_chnspec", "driver_moteus"]
+    moteus = by_name["driver_moteus"]
+    assert moteus["patterns"] == ["usb:0483:5740", "can:pi3hat:1"]
+    assert moteus["matches"][0] == {"key": "usb:0483:5740", "manufacturer": "mjbots", "product": "fdcanusb"}
+    assert moteus["project"] == str(tmp_path / "driver_moteus") and moteus["error"] is None
+    assert by_name["driver_chnspec"]["patterns"] == [] and by_name["driver_chnspec"]["error"] is None
 
 
-def test_the_real_moteus_driver_registers_its_fdcanusb_ids():
-    if not (MOTEUS / ".venv/bin/python").exists():
-        pytest.skip("driver_moteus has no env on this machine")
-    found = {item["name"]: item for item in registry.probe(str(MOTEUS / ".venv/bin/python"))}
-    assert {"usb:0483:5740", "usb:1209:2323", "can:pi3hat:1"} <= set(found["moteus"]["patterns"])
+def test_a_schema_1_declaration_loads_and_claims_nothing(tmp_path):
+    _repo(tmp_path / "driver_old", 'schema = "robot-driver/1"\n[[driver]]\nname = "driver_old"\npart_types = ["servo"]\nrulers = "t.py"\n')
+    found = registry.read_projects(registry.find_driver_projects([tmp_path / "*"]))
+    assert found["drivers"][0]["name"] == "driver_old" and found["drivers"][0]["patterns"] == []
+
+
+def test_a_declaration_that_does_not_parse_is_a_problem_row_not_a_blank_registry(tmp_path):
+    _repo(tmp_path / "driver_moteus", MOTEUS_TOML)
+    _repo(tmp_path / "driver_broken", "[[driver]\nname = \n")
+    found = registry.read_projects(registry.find_driver_projects([tmp_path / "*"]))
+    broken = next(item for item in found["drivers"] if item["project"].endswith("driver_broken"))
+    assert "robot-driver.toml" in broken["error"]
+    assert any(item["name"] == "driver_moteus" for item in found["drivers"])
+    view = developer.build([], found, root=None, holders=None, sockets=[])
+    row_ = next(item for item in view["drivers"] if item["project"].endswith("driver_broken"))
+    assert row_["health"] == "▲ warn"
+
+
+def test_the_hostname_placeholder_is_this_machine(tmp_path, monkeypatch):
+    monkeypatch.setattr(registry.socket, "gethostname", lambda: "bam-GPU")
+    _repo(tmp_path / "driver_computer", """\
+        schema = "robot-driver/2"
+        [[driver]]
+        name = "driver_computer"
+        part_types = ["compute"]
+        rulers = "t.py"
+        [[driver.match]]
+        key = "host:{hostname}"
+    """)
+    found = registry.read_projects(registry.find_driver_projects([tmp_path / "*"]))
+    assert found["drivers"][0]["patterns"] == ["host:bam-GPU"]
+
+
+def test_reading_the_registry_imports_no_driver_and_runs_nothing(tmp_path, monkeypatch):
+    """The host stays stdlib-only and passive: robot-driver.toml is read with tomllib, no subprocess, no driver import."""
+
+    _repo(tmp_path / "driver_moteus", MOTEUS_TOML)
+
+    def refuse(*args, **kwargs):
+        raise AssertionError(f"the registry ran a process: {args}")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    before = set(sys.modules)
+    reg = registry.Registry([tmp_path / "*"])
+    found = reg.latest(wait_s=10)
+    assert [item["name"] for item in found["drivers"]] == ["driver_moteus"]
+    assert not {name for name in set(sys.modules) - before if name.startswith(("driver_", "robot_drivers", "robot_msgs"))}
+    assert not (ROOT / "io_facts" / "registry_probe.py").exists()
+
+
+def test_the_registry_rereads_when_a_declaration_changes(tmp_path):
+    repo = _repo(tmp_path / "driver_moteus", MOTEUS_TOML)
+    reg = registry.Registry([tmp_path / "*"])
+    assert len(reg.latest(wait_s=10)["drivers"][0]["patterns"]) == 2
+    text = (repo / "robot-driver.toml").read_text() + '[[driver.match]]\nkey = "can:pi3hat:2"\n'
+    (repo / "robot-driver.toml").write_text(text)
+    os.utime(repo / "robot-driver.toml", (1e9, 2e9))
+    reg.latest()
+    assert len(reg.latest(wait_s=10)["drivers"][0]["patterns"]) == 3
+
+
+def test_the_public_matcher_functions_stay():
+    """Another lane builds the adapter -> bus -> boards tree on these: their names and shapes are a contract."""
+
+    assert registry.parse_key("usb:0483:5740:272813EF@1-3") == ("usb", {"vendor_id": 0x483, "product_id": 0x5740, "serial": "272813EF",
+                                                                         "port_path": "1-3"})
+    assert registry.key_matches("usb:0483:5740", "usb:0483:5740:272813EF@1-3")
+    assert registry.pattern_fields("usb:0483:5740") == ["vid", "pid"]
+    assert callable(registry.Registry)
+
+
+def test_the_real_registry_lists_every_driver_repo_on_this_machine():
+    if 'schema = "robot-driver/2"' not in (MOTEUS / "robot-driver.toml").read_text(errors="replace") if (MOTEUS / "robot-driver.toml").exists() else True:
+        pytest.skip("driver_moteus has no schema-2 robot-driver.toml on this machine")
+    found = registry.read_projects(registry.find_driver_projects(registry.DEFAULT_ROOTS))
+    names = {item["name"] for item in found["drivers"]}
+    assert {"driver_moteus", "driver_chnspec", "driver_hikrobot", "driver_iot_relay"} <= names
+    moteus = next(item for item in found["drivers"] if item["name"] == "driver_moteus")
+    assert {"key": "usb:0483:5740", "manufacturer": "mjbots", "product": "fdcanusb"} in moteus["matches"]
 
 
 # ----- devices now: which driver claims each one, and how ----------------------------------------------------------
@@ -175,14 +264,14 @@ def test_a_vid_pid_only_claim_is_a_weak_match_with_its_reason(machine, no_device
 
 
 def test_a_claim_the_driver_checks_by_product_string_is_strong(machine):
-    reg = registry_of(("moteus", MOTEUS_PATTERNS), strings={"moteus": {"usb:0483:5740": ["fdcanusb"]}})
+    reg = registry_of(("moteus", MOTEUS_PATTERNS), strings={"moteus": {"usb:0483:5740": "fdcanusb"}})
     adapter = row(build(machine, reg)["devices"], "id", FDCANUSB)
     assert adapter["match"] == "vid:pid + product string"
     assert not any("vid:pid only" in reason for reason in adapter["why"])
 
 
 def test_a_product_string_that_disagrees_means_the_driver_does_not_claim_it(machine):
-    reg = registry_of(("moteus", MOTEUS_PATTERNS), strings={"moteus": {"usb:0483:5740": ["candleLight"]}})
+    reg = registry_of(("moteus", MOTEUS_PATTERNS), strings={"moteus": {"usb:0483:5740": "candleLight"}})
     adapter = row(build(machine, reg)["devices"], "id", FDCANUSB)
     assert adapter["drivers"] == [] and adapter["answer"].startswith("unclaimed")
 
@@ -213,12 +302,18 @@ def test_the_driver_rows_say_what_each_claims_and_which_devices_it_has_now(machi
     assert realsense["claims_now"] == ["Intel(R) RealSense(TM) Depth Camera 405 "] or realsense["claims_now"][0].startswith("Intel(R) RealSense")
 
 
-def test_a_driver_whose_env_cannot_be_read_is_a_problem_row():
-    reg = {"state": "read", "drivers": [{"name": "obsbot", "module": "driver_obsbot", "project": "/home/bam/driver_obsbot", "env": None,
-                                         "patterns": [], "strings": {}, "error": "no .venv: run uv sync in /home/bam/driver_obsbot"}]}
-    view = developer.build([], reg, root=None, holders=None, sockets=[])
-    obsbot = row(view["drivers"], "name", "obsbot")
-    assert obsbot["health"] == "▲ warn" and "no .venv" in obsbot["answer"]
+def test_a_driver_that_claims_no_device_is_registered_and_calm():
+    view = developer.build([], registry_of(("driver_chnspec", [])), root=None, holders=None, sockets=[])
+    chnspec = row(view["drivers"], "name", "driver_chnspec")
+    assert chnspec["health"] == "" and chnspec["answer"] == "registered, claims no device"
+
+
+def test_a_manufacturer_string_must_match_too(machine):
+    reg = registry_of(("moteus", MOTEUS_PATTERNS))
+    reg["drivers"][0]["matches"][0].update(manufacturer="mjbots", product="fdcanusb")
+    assert row(build(machine, reg)["devices"], "id", FDCANUSB)["match"] == "vid:pid + product string"
+    reg["drivers"][0]["matches"][0].update(manufacturer="STMicroelectronics")
+    assert row(build(machine, reg)["devices"], "id", FDCANUSB)["drivers"] == []
 
 
 # ----- permissions & ports: who may open a node, who has it open --------------------------------------------------
@@ -354,25 +449,6 @@ def test_a_claim_on_a_devices_netdev_is_the_netdevs_not_the_whole_devices(machin
     assert nic["node_claims"] == ["enx00e04c680001: computer"]
     onboard = row(view["devices"], "id", "net:enp6s0")
     assert onboard["drivers"] == ["computer"] and onboard["match"] == "interface name"
-
-
-def test_the_probe_reads_matches_from_the_package_when_it_has_no_discovery_module(tmp_path):
-    site = tmp_path / "site"
-    (site / "driver_pc").mkdir(parents=True)
-    (site / "driver_pc" / "__init__.py").write_text('MATCHES = ("host:bam-GPU", "net:")\n')
-    info = site / "driver_pc-0.1.dist-info"
-    info.mkdir()
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: driver-pc\nVersion: 0.1\n")
-    (info / "entry_points.txt").write_text("[robotparts.drivers]\npc = driver_pc\n")
-    (site / "driver_none").mkdir()
-    (site / "driver_none" / "__init__.py").write_text("")
-    info = site / "driver_none-0.1.dist-info"
-    info.mkdir()
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: driver-none\nVersion: 0.1\n")
-    (info / "entry_points.txt").write_text("[robotparts.drivers]\nnone = driver_none\n")
-    found = {item["name"]: item for item in registry.probe(sys.executable, extra_path=[site])}
-    assert found["pc"]["patterns"] == ["host:bam-GPU", "net:"] and found["pc"]["error"] is None
-    assert found["none"]["patterns"] == [] and "declares no MATCHES" in found["none"]["error"]
 
 
 def test_a_claimed_interface_with_no_dev_node_needs_no_owner_process(machine):
