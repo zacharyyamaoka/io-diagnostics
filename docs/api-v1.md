@@ -311,6 +311,7 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   "contract_page": null,
   "entity": {"schema": "diagnostics-record/0", "record": "entity", "path": "...", "...": "contract to_dict(Entity)"},
   "links": {"joint:can11_hinge": "host/usb1/port-1-3/usb-1-3/can/11/can11_hinge"},
+  "joint_sign": null,
   "setup": {"role": "device", "file": "/home/bam/.config/io-diagnostics/expected.toml", "note": "", "editable": true,
             "rigs": ["1-DOF test rack"], "rig": "1-DOF test rack", "expected": true, "retired": null,
             "nodes_expected": ["can/1", "can/14", "can/15"], "node_notes": {"can/15": "being replaced"},
@@ -331,6 +332,11 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   `entity.assembly` (a joint's parts: role, robotparts `model_id`, the part's row `path` or none) and `entity.declared_by` (the
   hardware folder that declares a row no driver discovers; such a row gets no link `badge`) ride in `entity` as the record has them.
   An assembly line's own `declared_by` (docs/peps/0009) names the robot description it comes from when that is not the joint's folder.
+
+- `joint_sign` (additive, 2026-12-11, lane rack-gaps): `null` for every row but a joint whose board (`entity.via`) sends its sign on its
+  latest reading (`sources.joint`, driver_moteus 61c9ae7); then `{"sign": 1 | -1, "provenance": "measured" | "nominal" | "unstated",
+  "source": <the folder's citation, or "">, "board": <the board's path>}`. The joint entity carries no sign (the record's Entity has no
+  field for it), so the host reads it off the board, and only when the reading's `name` is this joint's.
 
 - `composite`: `null` for every entity but a composite row, where it is that composite's object as `GET /api/v1/state`
   `composition.composites[]` carries it. A composite's `actions` hold its plugin's own and, for each standard action that all (or, with
