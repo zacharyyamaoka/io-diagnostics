@@ -3,7 +3,10 @@
 // what its page shows (robot_models.interfaces.pages, sent as JSON by the part's plugin in describe `pages`), the driver owns the
 // data (a `reading` record per entity), RobotDx owns the drawing, here. No page per type, no robot_models in the browser.
 //
-//   IOContractPage.sections(cp)                -> [{index, title}]: one entity-page tab per Section
+//   IOContractPage.sections(cp)                -> [{index, title}]: every Section, in page order
+//   IOContractPage.placeOf(section)            -> 'state' | 'config' | 'command': where it is drawn (docs/peps/0017): a State or
+//                                                 Configuration block, or the Command Panel (web/command/, opened from Utilities)
+//   IOContractPage.sectionsIn(cp, place)       -> the Sections drawn there, in page order
 //   IOContractPage.plotFields(cp, index)       -> the dotted fields that section plots (what /api/v1/reading?fields= asks for)
 //   IOContractPage.render(cp, index, live, env) -> the section's HTML
 //   IOContractPage.plugins[name] = (panel, value, env) => html    a part's own Custom panel; without it the panel is skipped
@@ -187,7 +190,7 @@
       const current = value ? display(at(value, field.path), field.unit) : { text: '', unit: '' };
       return `<label class="cp-frow"><span>${esc(field.label)}</span><input disabled value="${esc(current.text)}" placeholder="${esc(field.type || '')}"><span class="cp-unit">${esc(current.unit || field.unit || '')}</span></label>`;
     }).join('');
-    const where = panel.kind === 'command_form' ? 'Utilities' : 'Configuration';
+    const where = panel.kind === 'command_form' ? 'the Command console' : 'Configuration';
     // WHY read-only: the page never writes (v1: an act runs only from the Utilities / Configuration flows, with their gates)
     return `<section class="cp-panel cp-form" data-cp-kind="${esc(panel.kind)}">${head(panel)}<div class="cp-dim">${panel.generated ? `generated from the ${esc(panel.source)} type · ` : ''}sent from ${where}, never from this page</div>`
       + `<form class="cp-fields" onsubmit="return false">${rows || '<span class="cp-dim">no fields</span>'}</form></section>`;
@@ -215,6 +218,18 @@
     if (!cp || !cp.page || !Array.isArray(cp.page.sections)) return [];
     return cp.page.sections.map((section, index) => ({ index, title: section.title }));
   }
+  // Where a Section is drawn (docs/peps/0017): a Section of settings forms only is a Configuration block; of command forms only, the
+  // Command Panel's (its own page, opened from Utilities: never inline); anything else (values, plots, streams, links, mixed) State's.
+  function placeOf(section) {
+    const kinds = ((section && section.panels) || []).map((panel) => panel.kind);
+    if (kinds.length && kinds.every((kind) => kind === 'settings_form')) return 'config';
+    if (kinds.length && kinds.every((kind) => kind === 'command_form')) return 'command';
+    return 'state';
+  }
+  // the sections drawn at `place`, in page order: [{index, title}]
+  function sectionsIn(cp, place) {
+    return sections(cp).filter((s) => placeOf(cp.page.sections[s.index]) === place);
+  }
   function plotFields(cp, index) {
     const section = cp && cp.page && cp.page.sections[index];
     return section ? section.panels.filter((p) => p.kind === 'plot').flatMap((p) => fieldsOf(p).map((f) => f.path)) : [];
@@ -234,7 +249,8 @@
     const full = { ...env, value: reading.value, sources, live };
     const age = typeof reading.age_s === 'number' ? `read ${reading.age_s < 1 ? 'just now' : `${Math.round(reading.age_s)} s ago`}` : '';
     const note = `<div class="cp-note">${esc(cp.page.title)} page${cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp.stale ? ' · <b>stale</b>' : ''}</div>`;
-    return `<div class="cp-page" data-cp-page="${esc(cp.id)}" data-cp-section="${esc(section.title)}">${note}${section.panels.map((panel) => panelHtml(panel, full)).join('')}</div>`;
+    // WHY env.note === false: the State tab stacks several Sections and draws the page's note once above them, not once per block
+    return `<div class="cp-page" data-cp-page="${esc(cp.id)}" data-cp-section="${esc(section.title)}">${env.note === false ? '' : note}${section.panels.map((panel) => panelHtml(panel, full)).join('')}</div>`;
   }
 
   const CSS = `
@@ -276,5 +292,13 @@ a.cp-link { cursor: pointer; }
     document.head.appendChild(style);
   }
 
-  root.IOContractPage = { sections, plotFields, render, display, plugins, PANELS, injectCss, at };
+  // the page's one-line note (its title, contract, how fresh), for a tab that stacks several Sections
+  function noteHtml(cp, live) {
+    const reading = (live && live.reading) || cp || {};
+    const age = typeof reading.age_s === 'number' ? `read ${reading.age_s < 1 ? 'just now' : `${Math.round(reading.age_s)} s ago`}` : '';
+    const title = cp && cp.page ? cp.page.title : '';
+    return `<div class="cp-note" data-cp-note>${esc(title)} page${cp && cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp && cp.stale ? ' · <b>stale</b>' : ''}</div>`;
+  }
+
+  root.IOContractPage = { sections, sectionsIn, placeOf, noteHtml, plotFields, render, display, plugins, PANELS, injectCss, at };
 })(typeof window !== 'undefined' ? window : globalThis);

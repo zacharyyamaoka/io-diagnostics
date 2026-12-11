@@ -92,10 +92,9 @@ async function measure(page, selector, what) {
     await shot(page, 'tree-fivebar-boards-and-motors.png');
 
     // ---- a c1: State ---------------------------------------------------------------------------------------------------
-    const tabs = await page.$$eval('[data-d6-tab]', (els) => els.map((el) => [el.dataset.d6Tab, el.innerText.trim()]));
-    const tabId = (title) => (tabs.find(([, t]) => t === title) || [])[0];
-    check('a c1 has State, Settings and Command tabs', Boolean(tabId('State') && tabId('Settings') && tabId('Command')), JSON.stringify(tabs));
-    await H.goTab(page, tabId('State'));
+    const tabs = await page.$$eval('[data-d6-tab]', (els) => els.map((el) => el.dataset.d6Tab));
+    check('a c1 has the same five tabs as every part (docs/peps/0017)', tabs.join() === 'diagnostics,state,config,log,utilities', JSON.stringify(tabs));
+    await H.goTab(page, 'state');
     await page.waitForTimeout(800);
     const link = await page.$('[data-cp-kind="link"] a[data-go]');
     check('State: the servo page links "joint w1" to its joint row', Boolean(link) && (await link.getAttribute('data-go')) === at('14/w1'), link ? await link.getAttribute('data-go') : 'no link');
@@ -106,7 +105,7 @@ async function measure(page, selector, what) {
     await shot(page, 'c1-can14-state.png');
 
     // ---- a c1: Settings ------------------------------------------------------------------------------------------------
-    await H.goTab(page, tabId('Settings'));
+    await H.goTab(page, 'config');
     await page.waitForTimeout(500);
     const settings = await page.$$eval('[data-cp-kind="settings_form"] .cp-frow span:first-child', (els) => els.map((el) => el.innerText.trim()));
     check('Settings: the servo contract\'s settings form draws its fields', ['max effort', 'max velocity', 'watchdog timeout'].every((f) => settings.includes(f)), JSON.stringify(settings));
@@ -119,31 +118,37 @@ async function measure(page, selector, what) {
     await shot(page, 'c1-can14-settings.png');
 
     // ---- a c1: Command, on a twin started from a c1's own dump ---------------------------------------------------------
-    await H.goTab(page, 'command');
-    await page.waitForFunction(() => /console open on the firmware twin/.test((document.querySelector('.iocon-out') || {}).innerText || ''), null, { timeout: 60000 });
-    await page.waitForTimeout(800);
-    const tq = await page.textContent('[data-cmd-tqkey]');
+    await H.goTab(page, 'utilities');
+    check('Utilities: the "Open Command Panel" launcher, no console on the page', Boolean(await page.$('[data-d6-launcher="command"]')) && !(await page.$('[data-cmd]')));
+    await shot(page, 'c1-can14-utilities.png');
+    const cmd = await H.openCommandPanel(page);
+    await cmd.waitForFunction(() => /console open on the firmware twin/.test((document.querySelector('.iocon-out') || {}).innerText || ''), null, { timeout: 60000 });
+    await cmd.waitForTimeout(800);
+    const tq = await cmd.textContent('[data-cmd-tqkey]');
     check('Command: the c1 twin\'s own current limit (2 A) and the torque it allows', /the 2 A current limit caps it at 1\.0\d N·m/.test(tq), tq);
-    const limits = await page.textContent('[data-cmd-limits]');
+    const limits = await cmd.textContent('[data-cmd-limits]');
     check('Command: the c1 dump has no servopos bounds', /−∞° … ∞°/.test(limits), limits);
-    await page.fill('.iocon-in-row input', 'conf get motor.Kv');
-    await page.press('.iocon-in-row input', 'Enter');
-    await page.waitForFunction(() => /157\.474/.test(document.querySelector('.iocon-out').innerText), null, { timeout: 15000 }).catch(() => {});
-    const out = await page.textContent('.iocon-out');
+    await cmd.fill('.iocon-in-row input', 'conf get motor.Kv');
+    await cmd.press('.iocon-in-row input', 'Enter');
+    await cmd.waitForFunction(() => /157\.474/.test(document.querySelector('.iocon-out').innerText), null, { timeout: 15000 }).catch(() => {});
+    const out = await cmd.textContent('.iocon-out');
     check('Command: conf get motor.Kv answers the GIM4305\'s 157.474 (the c1 dump), not the JMC\'s', /157\.474/.test(out), out.slice(-300));
-    await measure(page, '[data-cmd-dial]', 'Command: dial');
-    await measure(page, '.iocon-in-row input', 'Command: console input');
-    await measure(page, '[data-cmd-stop]', 'Command: STOP button');
-    await shot(page, 'c1-can14-command.png');
+    await measure(cmd, '[data-cmd-dial]', 'Command: dial');
+    await measure(cmd, '.iocon-in-row input', 'Command: console input');
+    await measure(cmd, '[data-cmd-stop]', 'Command: STOP button');
+    await shot(cmd, 'c1-can14-command.png');
+    await cmd.close();
 
     // ---- an r4.11 beside it: the r4.11 dump ----------------------------------------------------------------------------
-    await H.open(page, base, at('11'));
-    await H.goTab(page, 'command');
-    await page.waitForFunction(() => /console open on the firmware twin/.test((document.querySelector('.iocon-out') || {}).innerText || ''), null, { timeout: 60000 });
-    await page.waitForTimeout(800);
-    const tq11 = await page.textContent('[data-cmd-tqkey]');
+    await H.open(page, base, at('11'), 'command');
+    check('an old ?page=command link opens Utilities, where the launcher is', (await H.tabOf(page)) === 'utilities', await H.tabOf(page));
+    const cmd11 = await H.openCommandPanel(page);
+    await cmd11.waitForFunction(() => /console open on the firmware twin/.test((document.querySelector('.iocon-out') || {}).innerText || ''), null, { timeout: 60000 });
+    await cmd11.waitForTimeout(800);
+    const tq11 = await cmd11.textContent('[data-cmd-tqkey]');
     check('Command: an r4.11 keeps the r4.11 dump (4 A)', /the 4 A current limit/.test(tq11), tq11);
-    await shot(page, 'r4-11-can11-command.png');
+    await shot(cmd11, 'r4-11-can11-command.png');
+    await cmd11.close();
 
     // ---- the GIM4305 row ------------------------------------------------------------------------------------------------
     await H.open(page, base, at('14/motor'));

@@ -114,7 +114,15 @@ function watchErrors(page, base) {
   page.on('response', (response) => { if (response.status() >= 400) watch.errors.push(`${response.status()} ${response.url().replace(base, '')}`); });
   return watch;
 }
+// Utilities' "Open Command Panel" launcher (docs/peps/0017): the part's command surface opens in a tab of its own (web/command/);
+// returns that page once its header names the part
+async function openCommandPanel(page) {
+  const [panel] = await Promise.all([page.context().waitForEvent('page'), page.click('[data-d6-launch="command"]')]);
+  await panel.waitForLoadState('domcontentloaded');
+  await panel.waitForFunction(() => /^Command · /.test((document.querySelector('[data-cmdp-title]') || {}).textContent || ''), null, { timeout: 15000 });
+  return panel;
+}
 const goTo = (page, entityPath) => page.evaluate((target) => { select(target); pushNav(); render(); }, entityPath).then(() => page.waitForFunction((p) => S.node && S.node.node.path === p, entityPath, { timeout: 15000 }));
 
 module.exports = { ROOT, PLAYWRIGHT, CHROME, SHOTS, VIEWPORT, BOARD, BOARD2, CAMERA, ADAPTER, check, tally, summary, fixtureHost, startServer, stopServer, getJson, wait, waitFor,
-  newContext, ready, open, tabOf, goTab, watchErrors, goTo, fs, os, path };
+  newContext, ready, open, tabOf, goTab, watchErrors, goTo, openCommandPanel, fs, os, path };

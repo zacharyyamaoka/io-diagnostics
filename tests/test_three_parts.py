@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "plugins-three-parts"
 RECORDING = json.loads((FIXTURE / "three_parts_recording.json").read_text())
 HYPER_BOX = "192.168.1.66"
-PARTS = {  # plugin -> (row, contract page key, its tabs, the identity's model)
+PARTS = {  # plugin -> (row, contract page key, its page's section titles, the identity's model)
     "driver_hikrobot": ("host/hikrobot-DA8996127", "camera/rgb", ["Stream", "Frame", "Settings"], "MV-CL043-A1GC"),
     "driver_chnspec": ("host/chnspec-FSP261001", "camera/hyperspectral", ["Stream", "Frame", "Settings"], "FS-19S"),
     "driver_iot_relay": ("host/lamps", "switch/light", ["State", "Command", "Settings"], "IoT Power Relay v2"),

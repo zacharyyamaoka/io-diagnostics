@@ -80,8 +80,9 @@ Fixture frames: `F1` (18:11, plug: 28B3A25D's bus error-passive, CAN 15 fault 33
 
 ## The entity page: State, Configuration, a live watch (docs/state-config-v1.md)
 
-Click an entity: a header that stays above tabs (Diagnostics, State, Configuration, Log, Utilities, and a driver's own, like the
-Computer's Processes). State is live while its tab shows (the page's heartbeat keeps the plugin's query-only `watch` running; it
+Click an entity: a header that stays above the same five tabs on every part (Diagnostics, State, Configuration, Log, Utilities;
+docs/peps/0017). What a part adds, a driver's own table like the Computer's Processes or a contract page's Sections, is a headed
+block inside one of them. State is live while its tab shows (the page's heartbeat keeps the plugin's query-only `watch` running; it
 stops about 10 s after you leave), with image tiles for cameras. Configuration is the same for every driver, folders from dot
 notation, pinned and ordered rows kept per entity kind, and editable live (Edit…, Enter applies, the board reads it back; Save to
 board, Revert all; safety keys ask twice and are written only to a stopped board). The fixture joint and camera that drive it
@@ -116,7 +117,7 @@ holds the lock, so nothing polls when nobody looks.
 ## Contract pages: every part drawn from its contract (docs/contract-pages.md)
 
 A driver sends its contract's page as data (robot_models PEP 0007: "describe the page, don't draw it") and a `reading` per entity;
-ONE renderer per panel kind draws it (`web/detail/contract-page.js`): each section a tab, children as nested entries with their
+ONE renderer per panel kind draws it (`web/detail/contract-page.js`): each section a headed block in State or Configuration, or on the Command Panel that Utilities opens (docs/peps/0017), children as nested entries with their
 own pages, units converted for a person (angles in degrees), a part's own Custom panel drawn only when RobotDx has its plugin.
 The Computer is the first: `plugins.d/computer.toml` runs `/home/bam/driver_computer` (robot_models COMPUTE), so the host row nests
 CPU, Memory, each GPU, fan, disk and network interface, the clock and the USB buses, and its `Parts` check rolls their health up.

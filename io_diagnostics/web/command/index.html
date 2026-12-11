@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command · RobotDx</title>
+<link rel="icon" href="data:,">
+<!-- The Command Panel: a part's command surface on a page of its own, opened from the part's Utilities ("Open Command Panel"),
+     never drawn inside the entity page (docs/peps/0017; Zach, 2026-12-11: "helps keep robotdx even more light weight which is
+     ideal!"). It reuses the Command console (detail/command.js, docs/command-v1.md) and the contract page's command forms
+     (detail/contract-page.js); nothing here is a second implementation. ?path=<entity path> names the part. -->
+<script>
+  // before the first paint: the classic page's stored skin and light/dark (web/index.html does the same)
+  (function () {
+    var html = document.documentElement, skin = null, mode = null;
+    try { skin = localStorage.getItem('io-diagnostics.skin'); mode = localStorage.getItem('io-diagnostics.mode'); } catch (_) {}
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    html.dataset.skin = skin || 'shadcn';
+    html.dataset.mode = mode === 'light' || mode === 'dark' ? mode : (dark ? 'dark' : 'light');
+  })();
+</script>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../skins/shadcn.css">
+<style>
+  html, body { margin: 0; }
+  body { background: var(--io-surface); color: var(--io-text); font: var(--io-font-size)/1.4 var(--io-font-ui); }
+  .cp-top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 14px 18px 10px; border-bottom: 1px solid var(--io-border-soft); }
+  .cp-top h1 { margin: 0; font: 600 17px var(--io-font-ui); color: var(--io-text-strong); }
+  .cp-top .muted, .muted { color: var(--io-muted); font-size: 12.5px; }
+  .link { color: var(--io-accent-text); cursor: pointer; text-decoration: var(--io-link-decoration); }
+  main { padding: 14px 18px 40px; }
+  .cmdp-sec { margin: 0 0 18px; }
+  .cmdp-sec > h2 { margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--io-border-soft); font: 600 14px var(--io-font-ui); color: var(--io-text-strong); }
+</style>
+</head>
+<body>
+<header class="cp-top"><h1 data-cmdp-title>Command</h1><span class="muted" data-cmdp-sub></span><a class="link" data-cmdp-back href="../">back to RobotDx</a></header>
+<main data-cmdp></main>
+<script src="../detail/contract-page.js"></script>
+<script src="../detail/console.js"></script>
+<script src="../detail/verbs/moteus.js"></script>
+<script src="../detail/command.js"></script>
+<script src="../detail/verbs/obsbot.js"></script>
+<script src="../detail/verbs/realsense.js"></script>
+<script src="../detail/command-cameras.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

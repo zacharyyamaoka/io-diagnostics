@@ -7,7 +7,7 @@ status: accepted
 date: 2026-12-10
 decided_by: Zach
 supersedes:
-superseded_by: "[[0006-a-computer-s-sub-parts-are-parts-with-their-own-pages]]"
+superseded_by: ["[[0006-a-computer-s-sub-parts-are-parts-with-their-own-pages]]", "[[0017-every-part-s-page-shows-the-same-five]]"]
 related: ["[[Decisions/robot_models/0007-page-described-as-data|robot_models 0007]]"]
 tags: [decision]
 ---

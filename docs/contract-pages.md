@@ -52,7 +52,7 @@ no values: the form lists its fields' types, as before.
 
 - `JobCache.readings` keeps the latest reading per entity, `reading_log` its last `SERIES_MAX_AGE_S` (120 s).
 - `GET /api/v1/node` answers `contract_page`: `{id, page, problem, contract, value, stamp, age_s, stale}` (`contract` is the
-  page's key: a GPU of the Computer reads `gpu`), or `null` when the entity has no reading (its page keeps the standard tabs).
+  page's key: a GPU of the Computer reads `gpu`), or `null` when the entity has no reading (its State shows the live values).
 - `GET /api/v1/reading?path=<entity>&fields=a.b,c[&since=<host time>]`: the latest reading and, per dotted field (what the
   shown section plots), its recent values `[[received, value]]`; an array field gives a list per point (one line per element).
 - The Computer's plugin may now own entities below the host row (`host/cpu-0`, `host/gpu-0000-01-00-0`, ...); before, the
@@ -60,8 +60,13 @@ no values: the form lists its fields' types, as before.
 
 ## The page's side
 
-- Each Section of the page is a tab, right after Diagnostics. The State tab goes when a page is there: the contract page IS the
-  entity's state. Configuration, Log, Utilities and a driver's own tabs (Processes) stay.
+- The tab bar is the same five tabs on every part, always: **Diagnostics · State · Configuration · Log · Utilities**
+  (docs/peps/0017, superseding 0005's "each Section is a tab"; Zach, 2026-12-11: "we should have the exact same tabs basically for
+  each thing, so I always know where to look"). Each Section is a headed block (its title the heading) inside one of them:
+  settings forms only → Configuration, above its own rows; command forms only → the Command Panel (`web/command/?path=<part>`,
+  opened from Utilities' "Open Command Panel" row, never inline); anything else → State, stacked in page order with a jump list from two
+  blocks on, then a driver's own tabs (Processes) as blocks too. A Section of Custom panels only with no RobotDx plugin draws no
+  block. Old `?page=page-N` links open State.
 - One renderer per panel kind. `values`: a table. `plot`: the field's recent values, one line per array element. `stream`: the
   driver's declared image stream, else a placeholder naming what it would show. `link`: "→ joint j2". Forms: read-only,
   marked with RobotDx's danger class (changes / moves); the page never writes (an act runs from Utilities / Configuration with
@@ -70,7 +75,8 @@ no values: the form lists its fields' types, as before.
 - Units are converted at display only: rad -> °, rad/s -> °/s, B -> KiB..TiB, B/s, bit/s -> b/s..Gb/s, Hz -> MHz/GHz, s -> a
   duration above two minutes, degC -> °C. A `stamp` field (`header.stamp`, epoch seconds) reads as a local date and time. A plot converts every point to its field's display unit before drawing; its axis names
   the unit only when every field shares it.
-- Live data: while a page tab shows, `/api/v1/reading` once a second for that section's plotted fields.
+- Live data: while State shows, `/api/v1/reading` once a second for the plotted fields of all its blocks (one request: the reading
+  is one per entity); each block is patched panel by panel, so a stream's `<img>` is not reconnected every second.
 
 ## The Computer: a Part, and each sub-part a Part (PEP 0006)
 

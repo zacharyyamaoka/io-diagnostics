@@ -62,11 +62,11 @@ async function measure(page, selector, what) {
     const label = await page.$eval(`[data-t6-path="${BELT}"]`, (el) => el.innerText.trim().split('\n')[0]).catch(() => '');
     check('the tree draws the conveyor row', /conveyor/i.test(label), label);
     await measure(page, `[data-t6-path="${BELT}"]`, 'tree row: conveyor (CAN 51)');
-    const tabs = await page.$$eval('[data-d6-tab]', (els) => els.map((el) => [el.dataset.d6Tab, el.innerText.trim()]));
-    const tabId = (title) => (tabs.find(([, t]) => t === title) || [])[0];
-    check('tabs State, Command, Settings', ['State', 'Command', 'Settings'].every((t) => tabId(t)), JSON.stringify(tabs));
+    const tabs = await page.$$eval('[data-d6-tab]', (els) => els.map((el) => el.dataset.d6Tab));
+    check('the same five tabs as every part (docs/peps/0017)', tabs.join() === 'diagnostics,state,config,log,utilities', JSON.stringify(tabs));
+    const blocks = () => page.$$eval('.d6-panel .d6-blk-h', (els) => els.map((el) => el.textContent.trim()));
 
-    await H.goTab(page, tabId('State'));
+    await H.goTab(page, 'state');
     await page.waitForTimeout(1500);
     const plots = await page.$$eval('.d6-panel [data-cp-kind="plot"] .cp-head, .d6-panel [data-cp-kind="plot"] h3, .d6-panel [data-cp-kind="plot"]', (els) => els.map((el) => el.innerText.trim().split('\n')[0]));
     check('State: the Belt and Drive plots', plots.some((t) => /Belt/.test(t)) && plots.some((t) => /Drive/.test(t)), JSON.stringify(plots.slice(0, 6)));
@@ -76,15 +76,19 @@ async function measure(page, selector, what) {
     await measure(page, '.d6-panel [data-cp-kind="values"]', 'State: Now values');
     await shot(page, 'conveyor-state.png');
 
-    await H.goTab(page, tabId('Command'));
+    await H.goTab(page, 'utilities');
     await page.waitForTimeout(600);
-    const command = await page.textContent('.d6-panel [data-cp-kind="command_form"]').catch(() => '');
+    check('Utilities: an "Open Command Panel" launcher, the command form not inline', Boolean(await page.$('[data-d6-launcher="command"]')) && !(await page.$('.d6-panel [data-cp-kind="command_form"]')));
+    const panel = await H.openCommandPanel(page);
+    const command = await panel.textContent('[data-cp-kind="command_form"]').catch(() => '');
     check('Command: the ServoCommand form, marked as moving hardware, read-only', /makes hardware move/.test(command) && /never from this page/.test(command), command.trim().slice(0, 200));
-    await measure(page, '.d6-panel [data-cp-kind="command_form"]', 'Command: command form');
-    await shot(page, 'conveyor-command.png');
+    await measure(panel, '[data-cp-kind="command_form"]', 'Command: command form');
+    await shot(panel, 'conveyor-command.png');
+    await panel.close();
 
-    await H.goTab(page, tabId('Settings'));
+    await H.goTab(page, 'config');
     await page.waitForTimeout(600);
+    check('Configuration: the contract\'s Settings section is a headed block', (await blocks()).includes('Settings'), JSON.stringify(await blocks()));
     const fields = await page.$$eval('.d6-panel [data-cp-kind="settings_form"] .cp-frow span:first-child', (els) => els.map((el) => el.innerText.trim()));
     check('Settings: max speed and acceleration', fields.some((f) => /max.?speed/i.test(f)) && fields.some((f) => /acceleration/i.test(f)), JSON.stringify(fields));
     await measure(page, '.d6-panel [data-cp-kind="settings_form"]', 'Settings: settings form');

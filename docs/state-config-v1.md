@@ -161,9 +161,17 @@ FDA81D29`), the ticking last-heard clock (`heard 2 s ago`, from `heard` in `node
 hardware line (serial, firmware, model id; the rest one click away).
 
 1. **Diagnostics** (default) 2. **State** 3. **Configuration** 4. **Log** 5. **Utilities** (every action with its danger
-class, whether it can run now and its last run; a click is the page's usual dry run first), then the driver's own tabs.
+class, whether it can run now and its last run; a click is the page's usual dry run first).
 
-- **Driver tabs** are declared in `describe`: `"tabs": [{"id": "processes", "title": "Processes", "path": "", "kind":
+**These five, in this order, on every entity, always** (docs/peps/0017; Zach, 2026-12-11: "My initial instinct was that we
+should have the exact same tabs basically for each thing, so I always know where to look... I feel like that's an anti-pattern.").
+A tab with nothing to show still shows, with its empty-state line. Everything a part adds is a headed **block** inside one of
+them, never a tab of its own: a contract page's Sections (docs/contract-pages.md: State, Configuration or Utilities by their
+panels) and a driver's own tabs (State). From two blocks on, a jump list at the top of the tab. The command surface (the Command
+console, a contract's command forms) is never on this page: Utilities lists an **Open Command Panel** row that opens it in a tab of
+its own (`web/command/`; Zach, 2026-12-11: "helps keep robotdx even more light weight which is ideal!").
+
+- **Driver tabs** (drawn as blocks of State) are declared in `describe`: `"tabs": [{"id": "processes", "title": "Processes", "path": "", "kind":
   "table", "status": "Processes", "values": ["top_cpu", "top_memory"]}]`. `path` is relative to the device (`""`, or
   `"host"` for the Computer). A `table` tab draws each named value of the named status (its name, or the part after "<who>: ") as a sortable table: a tab-separated
   text whose first line is the header; a column named `*_bytes` is drawn as bytes, `*_percent` as %. The Computer's
@@ -171,9 +179,10 @@ class, whether it can run now and its last run; a click is the page's usual dry 
 - **Badges**, quiet, none when all is well: Diagnostics shows the worst non-OK level's mark and the count of rows not OK;
   Log the number of warnings or errors that arrived since the tab was last shown.
 - **Navigation:** the tab is in the URL (`?page=<id>`, so back and forward work); it is remembered per entity kind, so
-  another board opens on the same tab. Ctrl+PageUp / Ctrl+PageDown, or 1-9 / the arrow keys with the tab bar focused.
-- **Live data:** the `watch` heartbeat runs only while the State tab is showing. Diagnostics, Log and a driver tab read what
-  the host already polls.
+  another board opens on the same tab. An id from before the five-tab rule (`page-N`, `processes`) opens State; `command` opens
+  Utilities, where the Open Command Panel row is. Ctrl+PageUp / Ctrl+PageDown, or 1-9 / the arrow keys with the tab bar focused.
+- **Live data:** the `watch` heartbeat runs only while the State tab is showing (for a part with a contract page, the
+  `/api/v1/reading` poll instead). Diagnostics, Log and a driver's tables read what the host already polls.
 
 ## 8. Editing a setting (the Configuration tab)
 

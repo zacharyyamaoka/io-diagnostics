@@ -325,7 +325,7 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
 ```
 
 - `command` (additive, 2026-12-10, docs/command-v1.md): `{"supported": false}` unless the entity's plugin declares a `[console]` that
-  accepts it; then the page draws a Command tab, driven through `POST /api/v1/command` (open / line / stream / poll / stop / close).
+  accepts it; then Utilities lists "Open Command Panel", which opens the console on its own page (`web/command/`, docs/peps/0017), driven through `POST /api/v1/command` (open / line / stream / poll / stop / close).
 
 - `links` (additive, 2026-12-10, docs/peps/0008): for each name a contract page's Link panel shows (`"<to>:<name>"`, e.g. the servo's
   `joint:can11_hinge`), the row of that kind and name, nearest this one; `{}` when nothing resolves (the page then draws a label).

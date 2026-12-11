@@ -47,7 +47,7 @@ const VIDEO = process.env.IO_DIAG_VIDEO || '';
     const watch = H.watchErrors(page, base);
 
     // ---- the adapter: CAN_BUS page -----------------------------------------------------------------------------------
-    await H.open(page, base, ADAPTER, 'page-0');
+    await H.open(page, base, ADAPTER, 'state');
     await page.waitForTimeout(1200);
     const bus = await panel(page);
     check('the adapter is drawn with the CAN bus contract page', Boolean(await page.$('[data-cp-page="can_bus"]')) && /contract can_bus/.test(bus), bus.slice(0, 200));
@@ -56,7 +56,7 @@ const VIDEO = process.env.IO_DIAG_VIDEO || '';
     await shot(page, 'adapter-can-bus-page.png');
 
     // ---- the board: its Joint link opens the joint -------------------------------------------------------------------
-    await H.open(page, base, BOARD, 'page-0');
+    await H.open(page, base, BOARD, 'state');
     await page.waitForTimeout(800);
     const link = await page.$('[data-cp-kind="link"] a[data-go]');
     check('the servo page\'s Joint link is a link to the joint row', Boolean(link) && (await link.getAttribute('data-go')) === JOINT,
@@ -123,12 +123,12 @@ const VIDEO = process.env.IO_DIAG_VIDEO || '';
       await tour.waitForTimeout(1500);
       await tour.click(`[data-t6-path="${ADAPTER}"]`);
       await tour.waitForFunction((p) => S.node && S.node.node.path === p, ADAPTER, { timeout: 15000 });
-      await tour.click('[data-d6-tab="page-0"]');
+      await tour.click('[data-d6-tab="state"]');
       await tour.waitForTimeout(2500);
       await tour.click(`[data-t6-path="${BOARD}"]`);
       await tour.waitForFunction((p) => S.node && S.node.node.path === p, BOARD, { timeout: 15000 });
       await tour.waitForTimeout(800);
-      if (!(await tour.$('[data-cp-kind="link"] a[data-go]'))) await tour.click('[data-d6-tab="page-0"]');
+      if (!(await tour.$('[data-cp-kind="link"] a[data-go]'))) await tour.click('[data-d6-tab="state"]');
       await tour.waitForTimeout(2200);
       await tour.click('[data-cp-kind="link"] a[data-go]');
       await tour.waitForFunction((p) => S.node && S.node.node.path === p, JOINT, { timeout: 15000 });

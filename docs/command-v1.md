@@ -1,5 +1,10 @@
 # The Command tab (v1)
 
+*Since 2026-12-11 (docs/peps/0017) the console is not on the entity page at all: every part shows the same five tabs, and Utilities
+lists an **Open Command Panel** row that opens `web/command/index.html?path=<part>` in a tab of its own (the same `IOCommandTab`
+mount, plus the contract's command forms). The session starts when that page opens and ends when it closes. "The Command tab"
+below means that page.*
+
 A device's Command tab drives it from the entity page: **the device's own GUI on the left, a console you type into on the
 right**, a draggable boundary between them (remembered; double-click resets). Every GUI action prints, in the console, the
 exact line it sent, tagged `GUI`, so the GUI teaches the syntax. The first one is the moteus servo's, proposal 1 "Dial +

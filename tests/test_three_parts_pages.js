@@ -1,8 +1,9 @@
 // Three new parts in the real page (lane three-parts, 2026-12-10, hardware off), on fixture F1's Computer:
 //   - the Hikrobot line-scan camera, the CHNSpec hyperspectral camera and the workcell lamps are each their own row under the Computer;
 //   - each row's contract page id is the driver's (cameras camera/rgb, camera/hyperspectral; the lamps switch/light, robot_drivers' SWITCH_LIGHT);
-//   - each row's tabs are its contract page's sections (cameras: Stream, Frame, Settings; lamps: State, Command, Settings);
-//   - every tab draws its panels, key elements MEASURED (visible, non-zero, inside the viewport, not covered), not just present;
+//   - each row has the same five tabs as every part (docs/peps/0017), its contract page's sections headed blocks inside them
+//     (cameras: Stream, Frame in State, Settings in Configuration; lamps: State in State, Command in Utilities, Settings in Configuration);
+//   - every block draws its panels, key elements MEASURED (visible, non-zero, inside the viewport, not covered), not just present;
 //   - the lamps' three acts are on their Utilities, and each camera's "open" check says it is the firmware twin.
 //
 //   node tests/test_three_parts_pages.js                     replays tests/fixtures/plugins-three-parts (no driver installed)
@@ -78,15 +79,29 @@ async function measure(page, selector, what) {
       const label = await page.$eval(`[data-t6-path="${part.row}"]`, (el) => el.innerText.trim().split('\n')[0]).catch(() => '');
       check(`${part.name}: the tree draws its row`, part.label.test(label), label);
       await measure(page, `[data-t6-path="${part.row}"]`, `${part.name}: tree row`);
-      const tabs = await page.$$eval('[data-d6-tab]', (els) => els.map((el) => [el.dataset.d6Tab, el.innerText.trim()]));
-      const tabId = (title) => (tabs.find(([, t]) => t === title) || [])[0];
-      check(`${part.name}: tabs ${part.tabs.join(', ')}`, part.tabs.every((t) => tabId(t)), JSON.stringify(tabs));
+      const tabs = await page.$$eval('[data-d6-tab]', (els) => els.map((el) => el.dataset.d6Tab));
+      check(`${part.name}: the same five tabs as every part`, tabs.join() === 'diagnostics,state,config,log,utilities', JSON.stringify(tabs));
       for (const title of part.tabs) {
-        if (!tabId(title)) continue;
-        await H.goTab(page, tabId(title));
-        await page.waitForTimeout(700);
         const kind = part.panels[title];
-        const selector = `.d6-panel [data-cp-kind="${kind}"]`;
+        // a section of settings forms is Configuration's block, of command forms Utilities', anything else State's
+        if (kind === 'command_form') {
+          // a command-form Section is on the Command Panel, opened from Utilities' launcher (docs/peps/0017), never inline
+          await H.goTab(page, 'utilities');
+          check(`${part.name} ${title}: Utilities has the "Open Command Panel" launcher, no inline form`, Boolean(await page.$('[data-d6-launcher="command"]')) && !(await page.$('.d6-panel [data-cp-kind="command_form"]')));
+          const panel = await H.openCommandPanel(page);
+          check(`${part.name} ${title}: the Command Panel draws its ${kind} panel`, Boolean(await panel.$(`[data-cp-kind="${kind}"]`)));
+          await measure(panel, `[data-cp-kind="${kind}"]`, `${part.name} ${title}: ${kind} panel`);
+          await shot(panel, `${part.name}-${title.toLowerCase()}.png`);
+          await panel.close();
+          continue;
+        }
+        const tab = kind === 'settings_form' ? 'config' : 'state';
+        await H.goTab(page, tab);
+        await page.waitForTimeout(700);
+        const blocks = await page.$$eval('.d6-panel .d6-blk-h', (els) => els.map((el) => el.textContent.trim()));
+        check(`${part.name} ${title}: a headed block of ${tab}`, blocks.includes(title), JSON.stringify(blocks));
+        const block = await page.$$eval('.d6-panel [data-d6-block]', (els, t) => (els.find((el) => el.querySelector('.d6-blk-h').textContent.trim() === t) || { dataset: {} }).dataset.d6Block, title);
+        const selector = `.d6-panel [data-d6-block="${block}"] [data-cp-kind="${kind}"]`;
         check(`${part.name} ${title}: draws its ${kind} panel`, Boolean(await page.$(selector)));
         await measure(page, selector, `${part.name} ${title}: ${kind} panel`);
         if (kind === 'settings_form') {

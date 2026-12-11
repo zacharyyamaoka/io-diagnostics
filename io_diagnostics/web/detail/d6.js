@@ -3,7 +3,9 @@
 // name and model, the connection badge, the ticking "heard 2 s ago", the Utilities menu the shell draws, the hardware line),
 // then TABS, not one long scroll: Diagnostics (health only), State (the entity's live values: numbers as one-line rows with a
 // sparkline, images as stream tiles), Configuration (read-only, the same for every driver), Log (this entity and below, with
-// its Raw channel), Utilities (every action with its danger and last run), then a driver's own tabs (the Computer's Processes).
+// its Raw channel), Utilities (every action with its danger and last run). Those five, in that order, on EVERY part (docs/peps/0017): a
+// contract page's Sections and a driver's own tabs (the Computer's Processes) are headed blocks inside them; the command surface opens
+// on a page of its own (web/command/) from Utilities' "Open Command Panel" row.
 // State and Diagnostics never show each other's field: a value is never drawn as health, health never as a number.
 //
 // The live data: while State shows, POST /api/v1/watch (every 3 s) keeps its query watch alive. One /values bootstrap loads
@@ -360,25 +362,22 @@
 
   // --------------------------------------------------------------------------------- the tab bar ----
   const kindKey = (node) => KEYS.tab + (node.kind || 'device');
-  function tabsFor(detail) {
-    // contract pages (docs/contract-pages.md): one tab per Section of the part's contract page, right after Diagnostics. WHY the
-    // State tab goes when a page is there: the contract page IS the entity's state, drawn from its contract (robot_models PEP 0007)
-    const cp = detail && detail.contract_page;
-    // the Command tab (docs/command-v1.md): only where the host says the entity's plugin declares a console for it
-    const command = detail && detail.command && detail.command.supported ? [{ id: 'command', title: 'Command' }] : [];
-    // WHY the contract page's own "Command" section goes when the real tab is there: it is a read-only form that points at Utilities, and two
-    // tabs named Command on one page is one too many
-    const page = cp && root.IOContractPage ? root.IOContractPage.sections(cp).map((s) => ({ id: `page-${s.index}`, title: s.title, contract: s.index }))
-      .filter((s) => !(command.length && /^command$/i.test(s.title))) : [];
-    const base = page.length ? BASE_TABS.filter((tab) => tab.id !== 'state') : BASE_TABS;
-    return [base[0], ...page, ...base.slice(1), ...command, ...((detail && detail.tabs) || []).map((tab) => ({ id: tab.id, title: tab.title, driver: tab }))];
-  }
+  // WHY the same five tabs on every part, always, in this order (Zach, 2026-12-11: "My initial instinct was that we should have the
+  // exact same tabs basically for each thing, so I always know where to look... I feel like that's an anti-pattern."): a contract
+  // page's Sections and a driver's own tabs (Processes) are headed BLOCKS inside these tabs, never tabs of their own (State: values,
+  // plots, streams, links, driver tables; Configuration: settings forms). The command surface (the console, command forms) is not on
+  // this page at all: Utilities lists an "Open Command Panel" launcher. Home Assistant's fixed device page, not Device Manager's
+  // per-class tabs. See docs/peps/0017-every-part-s-page-shows-the-same-five.md
+  function tabsFor() { return BASE_TABS; }
+  // A tab id from before PEP 0017 (?page=page-2, ?page=processes, a remembered 'command'): the Command console's launcher is in
+  // Utilities, everything else that was a tab of its own is a block in State
+  const legacyTab = (id) => (id === 'command' ? 'utilities' : 'state');
   function activeTab(ctx, node, tabs) {
     const ids = tabs.map((tab) => tab.id);
     if (U.forced && U.forced.path === node.path && ids.includes(U.forced.tab)) return U.forced.tab;
-    if (ctx.page && ids.includes(ctx.page)) return ctx.page;
+    if (ctx.page) return ids.includes(ctx.page) ? ctx.page : legacyTab(ctx.page);
     const remembered = read(kindKey(node));
-    return ids.includes(remembered) ? remembered : 'diagnostics';
+    return ids.includes(remembered) ? remembered : remembered ? legacyTab(remembered) : 'diagnostics';
   }
   function logBadge(node, ctx) {
     const events = (ctx.activity && ctx.activity.events) || [];
@@ -678,21 +677,6 @@
     const keep = LogView.inst && LogView.el && LogView.el.isConnected ? LogView.el.innerHTML : '';
     return `<div class="d6-log" data-d6-log>${keep}</div>`;
   }
-  // The Command tab (detail/command.js, window.IOCommandTab): like the Log, the panel hands back its own HTML on every redraw so morph
-  // keeps the console, the dial and the caret; leaving the tab unmounts it, which closes the session (the board gets d stop)
-  function commandPanel() {
-    if (!root.IOCommandTab) return '<div class="muted">The Command tab did not load (detail/command.js).</div>';
-    const el = typeof document !== 'undefined' && document.querySelector('[data-d6-cmd]');
-    const keep = el && root.IOCommandTab.mounted() ? el.innerHTML : '';
-    return `<div class="d6-cmd" data-d6-cmd>${keep}</div>`;
-  }
-  function bindCommand(container, node, active, detail) {
-    if (!root.IOCommandTab) return;
-    const el = active === 'command' ? container.querySelector('[data-d6-cmd]') : null;
-    if (!el) { root.IOCommandTab.unmount(); return; }
-    const command = (detail && detail.command) || {};
-    root.IOCommandTab.mount(el, { path: node.path, name: node.name, backend: command.backend, panel: command.panel, verbs: command.verbs });
-  }
   function bindLog(container, node, active) {
     const el = active === 'log' ? container.querySelector('[data-d6-log]') : null;
     if (!el || !window.IOActivityLog) {
@@ -759,7 +743,8 @@
     const h = ctx.h;
     const u = h.util;
     const actions = [...(detail.actions || [])].filter((action) => !CONFIG_ACTIONS.has(action.name)).sort((a, b) => (DANGER_ORDER.indexOf(a.danger) - DANGER_ORDER.indexOf(b.danger)) || a.title.localeCompare(b.title));
-    if (!actions.length) return '<div class="muted">This entity registers no utilities.</div>';
+    const launch = commandLauncher(node, detail, h);
+    if (!actions.length && !launch) return '<div class="muted">This entity registers no utilities.</div>';
     const now = ctx.state && ctx.state.clock ? ctx.state.clock.now : null;
     const rows = actions.map((action) => {
       const busy = u.busy(action);
@@ -777,10 +762,32 @@
         + `<td class="d6-ud">${h.esc(DANGER[action.danger] || action.danger)}</td><td class="d6-us" title="${h.esc(status)}">${h.esc(status)}${fix}</td><td class="d6-ul">${last}</td>`
         + `<td class="d6-ub"><button class="btn d6-run" data-util="${h.esc(action.name)}"${runnable ? '' : ' disabled'}>${u.flow(action) === 'confirm' ? 'Run…' : 'Run'}</button></td></tr>`;
     }).join('');
-    return `<div class="d6-dim d6-ulead">${actions.length} utilit${actions.length === 1 ? 'y' : 'ies'} · ${h.esc(actions[0].owner || 'its plugin')} runs them · the same buttons as the Utilities menu in the header</div>`
+    const lead = actions.length ? `${actions.length} utilit${actions.length === 1 ? 'y' : 'ies'} · ${h.esc(actions[0].owner || 'its plugin')} runs them · the same buttons as the Utilities menu in the header`
+      : 'no utilities of its own';
+    return `<div class="d6-dim d6-ulead">${lead}</div>`
       + '<table class="d6-ut"><colgroup><col class="c-ic"><col class="c-name"><col class="c-effect"><col class="c-status"><col class="c-last"><col class="c-btn"></colgroup>'
       + '<thead><tr><th class="d6-ui"><span class="d6-vh">Icon</span></th><th>Utility</th><th>Effect</th><th>Status</th><th>Last run</th><th class="d6-ub"><span class="d6-vh">Run</span></th></tr></thead>'
-      + `<tbody>${rows}</tbody></table>`;
+      + `<tbody>${launch}${rows}</tbody></table>`;
+  }
+  // WHY a launcher, never the command surface inline (Zach, 2026-12-11, on drawing the command form in Utilities: "helps keep robotdx
+  // even more light weight which is ideal!"): the Command console (a console process, a 50 Hz resend, a session that takes the board)
+  // and the contract's command forms open on a page of their own, web/command/?path=<part>, from this one row; the entity page stays
+  // a light read-only view. The row shows only when the part has a command surface: its plugin declares a console (node.command) or
+  // its contract page has a command-form Section. Its danger is that Section's side effect, else "makes hardware move".
+  // See docs/peps/0017-every-part-s-page-shows-the-same-five.md
+  function commandLauncher(node, detail, h) {
+    const cp = detail && detail.contract_page;
+    const sections = cp && root.IOContractPage ? root.IOContractPage.sectionsIn(cp, 'command') : [];
+    const console_ = Boolean(detail && detail.command && detail.command.supported);
+    if (!console_ && !sections.length) return '';
+    const effects = sections.flatMap((s) => cp.page.sections[s.index].panels.map((panel) => panel.side_effect)).filter(Boolean);
+    const danger = console_ || !effects.length ? 'moves' : DANGER_ORDER.reduce((worst, d) => (effects.includes(d) ? d : worst), 'query');
+    const what = [console_ ? 'the console' : '', ...sections.map((s) => `${s.title} form`)].filter(Boolean).join(' and ');
+    const href = `command/?path=${enc(node.path)}`;
+    return `<tr class="d6-ur" data-d6-launcher="command"><td class="d6-ui"><svg class="ic"><use href="#i-servo"/></svg></td>`
+      + `<td class="d6-un"><b>Open Command Panel</b><small>${h.esc(what)}, on a page of its own: commands are sent from there, never from here</small></td>`
+      + `<td class="d6-ud">${h.esc(DANGER[danger])}</td><td class="d6-us">Ready</td><td class="d6-ul"><span class="d6-faint">opens a new tab</span></td>`
+      + `<td class="d6-ub"><a class="btn d6-run" data-d6-launch="command" href="${h.esc(href)}" target="_blank" rel="noopener">Open</a></td></tr>`;
   }
 
   // -------------------------------------------------------------------------------- driver tabs ----
@@ -1036,6 +1043,12 @@
 .d6-modal-c p { margin: 6px 0; font-size: 12.5px; }
 .d6-modal-b { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .d6-log { min-height: 320px; margin: 0 -18px; }
+.d6-jl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 2px 0 12px; font-size: 12.5px; }
+.d6-jl a { cursor: pointer; }
+.d6-blk { margin: 0 0 18px; }
+.d6-blk-h { margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--io-border-soft); font: 600 14px var(--io-font-ui); color: var(--io-text-strong); }
+.d6-blk .cp-page { padding-bottom: 0; }
+a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
 .d6-log .al-badge { cursor: pointer; }
 `;
   function injectCss() {
@@ -1063,26 +1076,61 @@
   function panelHtml(active, tabs, node, detail, ctx) {
     switch (active) {
       case 'diagnostics': return diagnosticsPanel(node, detail, ctx);
-      case 'state': return statePanel(node, detail, ctx);
-      case 'config': return configPanel(node, detail, ctx);
+      case 'state': return stateTab(node, detail, ctx);
+      case 'config': return blockedTab(contractBlocks(node, detail, ctx, 'config'), { id: 'own', title: 'Configuration', html: configPanel(node, detail, ctx) }, ctx);
       case 'log': return logPanel(node);
       case 'utilities': return utilitiesPanel(node, detail, ctx);
-      case 'command': return commandPanel();
-      default: {
-        const tab = tabs.find((item) => item.id === active);
-        return tab.contract !== undefined ? contractPanel(node, detail, ctx, tab.contract) : driverPanel(node, detail, ctx, tab.driver);
-      }
+      default: return '';
     }
   }
 
+  // ----------------------------------------------------------------------------- blocks in a tab ----
+  // A tab that stacks several things draws each as a headed block (its title as the heading) and, from two blocks on, a jump list at
+  // the top (docs/peps/0017). A block: {id, title, html}.
+  function blocksHtml(blocks, ctx) {
+    const h = ctx.h;
+    const shown = blocks.filter((b) => b.html);
+    if (!shown.length) return '';
+    const jump = shown.length >= 2 ? `<nav class="d6-jl" data-d6-jumplist aria-label="Jump to"><span class="muted">Jump to</span>${shown.map((b) => `<a class="link" tabindex="0" data-d6-goto="${h.esc(b.id)}">${h.esc(b.title)}</a>`).join('')}</nav>` : '';
+    return jump + shown.map((b) => `<section class="d6-blk" data-d6-block="${h.esc(b.id)}"><h3 class="d6-blk-h">${h.esc(b.title)}</h3>${b.html}</section>`).join('');
+  }
+  // Configuration: the contract's settings blocks first, then the tab's own rows as one more block (headed only when there are other
+  // blocks to tell it from)
+  const blockedTab = (blocks, own, ctx) => (blocks.length ? blocksHtml([...blocks, own], ctx) : own.html);
+  // the contract page's Sections that `tab` draws, one block each
+  function contractBlocks(node, detail, ctx, tab) {
+    const cp = detail && detail.contract_page;
+    if (!cp || !root.IOContractPage) return [];
+    root.IOContractPage.injectCss();
+    return root.IOContractPage.sectionsIn(cp, tab)
+      // a Section of Custom panels only, none of which RobotDx has a plugin for, draws nothing: no empty block for it
+      .filter((s) => cp.page.sections[s.index].panels.some((panel) => panel.kind !== 'custom' || typeof root.IOContractPage.plugins[panel.plugin] === 'function'))
+      .map((s) => ({ id: `section-${s.index}`, title: s.title, html: contractPanel(node, detail, ctx, s.index) }));
+  }
+  // State: the contract page's state Sections (or, without a page, the live values) and a driver's own tabs, each a block
+  function stateTab(node, detail, ctx) {
+    const cp = detail && detail.contract_page;
+    const paged = Boolean(cp && root.IOContractPage);
+    const own = paged ? contractBlocks(node, detail, ctx, 'state') : [{ id: 'values', title: 'Values', html: statePanel(node, detail, ctx) }];
+    const drivers = ((detail && detail.tabs) || []).map((tab) => ({ id: `driver-${tab.id}`, title: tab.title, html: driverPanel(node, detail, ctx, tab) }));
+    const blocks = [...own, ...drivers];
+    const note = paged && own.length ? root.IOContractPage.noteHtml(cp, PageLive.path === node.path ? PageLive.data : null) : '';
+    if (!blocks.length) return '<div class="muted">This entity reports no state of its own.</div>';
+    // WHY no heading on a lone live-values block: it is the whole tab, as it always was
+    if (blocks.length === 1 && blocks[0].id === 'values') return blocks[0].html;
+    return note + blocksHtml(blocks, ctx);
+  }
+
   // -------------------------------------------------------------------------------- contract pages ----
-  // The tab draws one Section of the part's contract page with the shared renderer (detail/contract-page.js); its live data is
-  // /api/v1/reading (the latest reading and the plotted fields' recent points), polled once a second while the tab shows.
-  const PageLive = { path: null, index: -1, data: null, timer: null, inflight: false, fields: '' };
+  // A block draws one Section of the part's contract page with the shared renderer (detail/contract-page.js); its live data is
+  // /api/v1/reading (the latest reading and the plotted fields' recent points), polled once a second while State shows. WHY one poll
+  // for every State block, not only the visible ones: the reading is one per entity, so asking for every block's plotted fields is
+  // still one request a second, and a block scrolled into view already has its line.
+  const PageLive = { path: null, data: null, timer: null, inflight: false, fields: '' };
   const PAGE_POLL_MS = 1000;
   function stopPageLive() {
     if (PageLive.timer) clearInterval(PageLive.timer);
-    Object.assign(PageLive, { path: null, index: -1, data: null, timer: null, inflight: false, fields: '' });
+    Object.assign(PageLive, { path: null, data: null, timer: null, inflight: false, fields: '' });
   }
   // WHY sources.settings from the entity's config rows (2026-12-10, lane fivebar-wire): a settings_form reads its page's "settings"
   // source, and only a driver that sends Reading.sources (driver_moteus) filled it; every other part's form listed types alone. A
@@ -1100,33 +1148,47 @@
       sources: Object.keys(settings).length ? { settings } : {} };
   }
   function contractBody(node, detail, ctx, index) {
-    const live = PageLive.path === node.path && PageLive.index === index ? PageLive.data : null;
-    return root.IOContractPage.render(detail.contract_page, index, live, pageEnv(node, detail, ctx));
+    const live = PageLive.path === node.path ? PageLive.data : null;
+    return root.IOContractPage.render(detail.contract_page, index, live, { ...pageEnv(node, detail, ctx), note: false });
   }
-  async function pollPage(path, index, fields) {
+  // WHY child by child: a block's stream panel is an MJPEG <img>; rewriting the whole block every second reconnected it every second
+  function patch(el, html) {
+    const next = document.createElement('div');
+    next.innerHTML = html;
+    const a = el.firstElementChild;
+    const b = next.firstElementChild;
+    if (!a || !b || a.children.length !== b.children.length) { el.innerHTML = html; return; }
+    [...b.children].forEach((child, at) => { if (a.children[at].outerHTML !== child.outerHTML) a.children[at].replaceWith(child); });
+  }
+  async function pollPage(path, fields) {
     if (PageLive.inflight) return;
     PageLive.inflight = true;
     try {
       const response = await fetch(`/api/v1/reading?path=${enc(path)}&fields=${enc(fields)}`, { cache: 'no-store' });
       const data = await response.json();
-      if (!response.ok || data.error || PageLive.path !== path || PageLive.index !== index) return;
+      if (!response.ok || data.error || PageLive.path !== path) return;
       PageLive.data = data;
-      const body = typeof document !== 'undefined' && document.querySelector(`[data-cp-body="${root.CSS && root.CSS.escape ? root.CSS.escape(path) : path}"]`);
-      if (body && last && last.detail && last.detail.contract_page) body.innerHTML = contractBody(last.ctx.node, last.detail, last.ctx, index);
+      if (typeof document === 'undefined' || !last || !last.detail || !last.detail.contract_page || last.ctx.node.path !== path) return;
+      const panel = last.container.querySelector('[data-d6-panel="state"]');
+      if (!panel) return;
+      for (const body of panel.querySelectorAll('[data-cp-index]')) patch(body, contractBody(last.ctx.node, last.detail, last.ctx, Number(body.dataset.cpIndex)));
+      const note = panel.querySelector('[data-cp-note]');
+      if (note) note.outerHTML = root.IOContractPage.noteHtml(last.detail.contract_page, data);
     } catch (_) { /* the next tick asks again; the page keeps the last values */ } finally { PageLive.inflight = false; }
   }
-  function startPageLive(path, index, detail) {
-    if (PageLive.path === path && PageLive.index === index) return;
+  function startPageLive(path, detail) {
+    if (PageLive.path === path) return;
     stopPageLive();
-    const fields = root.IOContractPage.plotFields(detail.contract_page, index).join(',');
-    Object.assign(PageLive, { path, index, fields });
-    pollPage(path, index, fields);
-    PageLive.timer = setInterval(() => pollPage(path, index, fields), PAGE_POLL_MS);
+    const cp = detail.contract_page;
+    const fields = [...new Set(root.IOContractPage.sectionsIn(cp, 'state').flatMap((s) => root.IOContractPage.plotFields(cp, s.index)))].join(',');
+    Object.assign(PageLive, { path, fields });
+    pollPage(path, fields);
+    PageLive.timer = setInterval(() => pollPage(path, fields), PAGE_POLL_MS);
   }
   function contractPanel(node, detail, ctx, index) {
     if (!root.IOContractPage) return '<div class="muted">The contract-page renderer did not load (detail/contract-page.js).</div>';
     root.IOContractPage.injectCss();
-    return `<div data-cp-body="${ctx.h.esc(node.path)}">${contractBody(node, detail, ctx, index)}</div>`;
+    return `<div data-cp-body="${ctx.h.esc(node.path)}" data-cp-index="${index}">${contractBody(node, detail, ctx, index)}</div>`;
   }
 
   // A page is never blank (Zach, 2026-11-04: "Pages are just there"): until its /node answers, the header, the tabs and the panel are drawn from the
@@ -1186,13 +1248,14 @@
     if (U.forced && U.forced.path === node.path) U.forced = null;
     if (!U.seen.has(node.path)) U.seen.set(node.path, ctx.state && ctx.state.clock ? ctx.state.clock.now : 0);
     if (active === 'log' && ctx.state && ctx.state.clock) U.looked.set(node.path, ctx.state.clock.now);
-    // the live loops: only while the State tab shows (docs/state-config-v1.md section 7)
-    if (active === 'state') {
+    // the live loops: only while the State tab shows (docs/state-config-v1.md section 7). A part with a contract page polls its
+    // /api/v1/reading instead of the watch: its State is the page's Sections (docs/contract-pages.md)
+    const paged = Boolean(detail.contract_page && root.IOContractPage);
+    if (active === 'state' && !paged) {
       Live.rendered = performance.now();
       if (Live.path !== node.path) startLive(node.path, Boolean(detail.watch && detail.watch.supported), (detail.streams || []).length ? Number((detail.watch || {}).period_s) || 0 : 0);
     } else if (Live.path) stopLive();
-    const pageTab = tabs.find((tab) => tab.id === active && tab.contract !== undefined);
-    if (pageTab) startPageLive(node.path, pageTab.contract, detail); else if (PageLive.path) stopPageLive();
+    if (active === 'state' && paged) startPageLive(node.path, detail); else if (PageLive.path) stopPageLive();
     if (StateWindow.path !== node.path) {
       StateWindow.path = node.path; StateWindow.visible.clear(); StateWindow.heights.clear(); StateWindow.counts.clear();
     }
@@ -1207,7 +1270,6 @@
     bindStateWindow(container, node.path);
     afterDraw(container);
     bindLog(container, node, active);
-    bindCommand(container, node, active, detail);
     if (er) er.config.afterDraw(container);
     if (er && er.dx) er.dx.afterDraw(container);
   }
@@ -1239,6 +1301,14 @@
     chooseTab(ctx, node, tabsFor(last.detail), tab);
   }
 
+  // the jump list: the block's heading lands under the sticky header, not behind it
+  function scrollToBlock(container, id) {
+    const block = container.querySelector(`[data-d6-block="${root.CSS && root.CSS.escape ? root.CSS.escape(id) : id}"]`);
+    if (!block) return;
+    const top = container.querySelector('.d6-top');
+    block.style.scrollMarginTop = `${(top ? top.offsetHeight : 0) + 8}px`;
+    block.scrollIntoView({ block: 'start' });
+  }
   function wire(container) {
     if (wired.has(container)) return;
     wired.add(container);
@@ -1260,6 +1330,8 @@
       }
       const tab = target.closest('[data-d6-tab]');
       if (tab) { chooseTab(ctx, node, tabsFor(detail), tab.dataset.d6Tab); return; }
+      const goto = target.closest('[data-d6-goto]');
+      if (goto) { scrollToBlock(container, goto.dataset.d6Goto); return; }
       if (target.closest('[data-d6-repoll]')) { Live.error = ''; pollOnce(node.path); ctx.redraw(); return; }
       if (target.closest('[data-d6-lb]')) { U.lightbox = null; ctx.redraw(); return; }
       const fixToggle = target.closest('[data-d6-fix]');
@@ -1323,6 +1395,7 @@
       if (!live() || !(target instanceof Element)) return;
       const { ctx, detail } = live();
       if (ER().config.key(event, ctx, detail)) return;
+      if (event.key === 'Enter' && target.closest('[data-d6-goto]')) { scrollToBlock(container, target.closest('[data-d6-goto]').dataset.d6Goto); return; }
       if (ER().dx && ER().dx.key(event, ctx)) return;
       if (event.key === 'Escape' && U.lightbox) { U.lightbox = null; ctx.redraw(); event.stopPropagation(); return; }
       if (target.closest('[data-d6-tabs]')) {
@@ -1403,7 +1476,7 @@
   root.IODetailLayouts = root.IODetailLayouts || {};
   root.IODetailLayouts.d6 = {
     name: 'Entity page',
-    description: 'A header that is always visible (name, model, connection badge, the ticking "heard 2 s ago", hardware line) and tabs: Diagnostics (health only), State (live numbers as one-line rows with a sparkline, images as stream tiles), Configuration (read-only, searchable, expected vs read), Log (this entity and below, with Raw), Utilities, and a driver\'s own tabs (the Computer\'s Processes).',
+    description: 'A header that is always visible (name, model, connection badge, the ticking "heard 2 s ago", hardware line) and tabs: Diagnostics (health only), State (live numbers as one-line rows with a sparkline, images as stream tiles), Configuration (read-only, searchable, expected vs read), Log (this entity and below, with Raw), Utilities: the same five tabs on every part, a contract page\'s Sections and a driver\'s own tables as blocks inside them.',
     order: 0,
     render,
     // WHY: /values establishes a coherent cursor/history before incremental SSE points can advance it.
