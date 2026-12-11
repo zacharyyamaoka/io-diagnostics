@@ -15,9 +15,10 @@ the claim can land on the wrong device), two drivers claiming one device, a clai
 node open, no attach socket is named after it), a node opened by two processes (pyserial opens without a lock: the second
 reader silently steals bytes), a node you may not open, an attach socket nobody answers on.
 
-WHY an attach socket is matched to a device by its file name being the device's key (``usb:0483:5740:272813EF@1-3.sock``):
-the planned owner process per device names its socket by that key (Zach, 2026-12-11); until that is decided the rule is
-only "the name IS the key", nothing parsed out of it. See docs/peps/0013-a-developer-view-of-the-driver-registry-and.md; the registry's
+WHY an attach socket is matched to a device by its file name being the device's owner name (``usb:0483:5740:272813EF.sock``:
+the key without the port when a serial names it, robot_drivers PEP 0006, which decided the rule 0013 left open), or, for an
+older owner, the full key (``...@1-3.sock``). Owner state, pid and "started by" come from the name's lock and its
+``lk-owner@`` unit (io_facts.owners), read-only. See docs/peps/0013-a-developer-view-of-the-driver-registry-and.md; the registry's
 source is docs/peps/0015-robotdx-reads-the-driver-registry-from-robot-driver.md.
 """
 
@@ -27,7 +28,7 @@ import os
 import socket
 from pathlib import Path
 
-from io_facts import dev_access, open_files, registry
+from io_facts import dev_access, open_files, owners as owner_facts, registry
 
 WARN = "▲ warn"  # dx/feed.js MARK.warn: a shape and a word, never only a colour; OK is empty
 SOCKET_TIMEOUT_S = 0.3
@@ -165,15 +166,26 @@ def _claim(row: dict, driver: dict, keys: list[str] | None = None) -> dict | Non
 
 # ----- the view -------------------------------------------------------------------------------------------------------
 def build(devices: list[dict], reg: dict, *, root: Path | None, holders: dict | None, sockets: list[dict],
-          user: dev_access.User | None = None) -> dict:
-    """The three tables from the OS skeleton (io_facts.skeleton), a registry read, /proc's holders and the attach sockets."""
+          user: dev_access.User | None = None, sockets_root: Path | None = None, units: dict | None = None) -> dict:
+    """The three tables from the OS skeleton (io_facts.skeleton), a registry read, /proc's holders and the attach sockets.
+    ``sockets_root`` (default: the attach socket folder) holds the owner names' locks; ``units`` the ``lk-owner@`` units
+    (io_facts.owners.units(); default: none read, so a test or a fake machine never asks this box's systemd)."""
 
     drivers = [dict(item) for item in reg.get("drivers", [])]
     rows = _device_rows(devices)
     if user is None and root is not None:
         user = dev_access.user_facts(root)
     held = {node: [f"{pid} {comm}" for pid, comm in sorted(found)] for node, found in (holders or {}).items()}  # WHY sorted: /proc lists in no order
-    by_key = {key: row for row in rows for key in [*row["keys"], row["hardware_id"]] if key}
+    for row in rows:
+        # WHY (robot_drivers PEP 0006): an owner serves the device's key WITHOUT the port when a serial names it, so the same
+        # adapter on another port keeps its address; the port stays a fact on the row
+        row["owner_name"] = owner_facts.owner_name(row["keys"][0]) if row["keys"] else ""
+    by_key = {key: row for row in rows for key in [*row["keys"], row["hardware_id"], row["owner_name"]] if key}
+    live = root is not None and Path(root) == Path("/")
+    # WHY live only by default: a fake machine (tests, a recorded rack) must not show this box's real owners
+    lock_folder = Path(sockets_root) if sockets_root is not None else (sockets_dir() if live else None)
+    if units is None and live:
+        units = owner_facts.units()
     socket_owner = {item["name"]: item for item in sockets}
 
     for row in rows:
@@ -186,8 +198,15 @@ def build(devices: list[dict], reg: dict, *, root: Path | None, holders: dict | 
             if (names := sorted(driver["name"] for driver in drivers if _claim(row, driver, keys)))]
         node_holders = [holder for node in row["nodes"] for holder in held.get(node, [])]
         owners = list(dict.fromkeys(node_holders))
-        live_sockets = [item for key in [*row["keys"], row["hardware_id"]] if (item := socket_owner.get(key)) and item["answers"]]
+        names = list(dict.fromkeys(key for key in [row["owner_name"], *row["keys"], row["hardware_id"]] if key))
+        live_sockets = [item for key in names if (item := socket_owner.get(key)) and item["answers"]]
         owners += [f"like_keras {item['name']}.sock" for item in live_sockets]
+        row.update(owner_facts.owner_of(lock_folder, row["owner_name"], (units or {}).get(row["owner_name"]))
+                   if row["owner_name"] and lock_folder is not None
+                   else {"owner_state": "no owner" if row["owner_name"] else "", "owner_pid": None, "started_by": "",
+                         "owner_why": ""})
+        if row["owner_state"] == "no owner" and live_sockets:
+            row["owner_state"] = "owned"  # an older owner that answers without the name's lock (a symlinked socket)
         row["owner"] = ", ".join(owners)
         why = []
         for name, claim in sorted(claims.items()):
@@ -199,6 +218,8 @@ def build(devices: list[dict], reg: dict, *, root: Path | None, holders: dict | 
         for node in row["nodes"]:
             if len(held.get(node, [])) > 1:
                 why.append(f"{node} opened by {len(held[node])} processes: {', '.join(held[node])}")
+        if claims and row["owner_state"] == "owner failed":
+            why.append(f"owner failed: {row['owner_why']}")
         if claims and not owners and row["nodes"]:  # WHY nodes only: a NIC is read through sysfs; nobody needs to hold it
             why.append(f"claimed by {', '.join(row['drivers'])}, no owner: no process has its node open and no like_keras attach "
                        "socket is named after it")
@@ -219,6 +240,8 @@ def build(devices: list[dict], reg: dict, *, root: Path | None, holders: dict | 
         driver["why"] = problems
         driver["health"] = WARN if problems else ""
         driver["problem"] = problems[0] if problems else ""
+        if driver.get("deployed_sha"):
+            driver["deployed"] = driver["deployed_sha"][:9] + (" · update available" if driver.get("update_available") else "")
         driver["strings"] = [f"{item['key']}: " + " / ".join(str(text) for text in (item.get("manufacturer"), item.get("product")) if text)
                              for item in _matches_of(driver) if item.get("manufacturer") or item.get("product")]
         kinds: dict[str, int] = {}
@@ -256,9 +279,11 @@ def build(devices: list[dict], reg: dict, *, root: Path | None, holders: dict | 
 
     problems = sum(1 for table in (drivers, rows, ports) for item in table if item["health"])
     unclaimed = sum(1 for row in rows if not row["drivers"])
+    source = reg.get("source") or {}
     summary = (f"{len(drivers)} drivers · {len(rows)} devices, {unclaimed} unclaimed · {len(ports)} ports"
-               + (f" · {problems} need a look" if problems else ""))
-    return {"registry_state": reg.get("state", "read"), "drivers": drivers, "devices": rows, "ports": ports,
+               + (f" · {problems} need a look" if problems else "")
+               + (f" · {source['note']}" if source.get("kind") == "dev" else ""))
+    return {"registry_state": reg.get("state", "read"), "source": source, "drivers": drivers, "devices": rows, "ports": ports,
             "user": {"name": user.name, "uid": user.uid, "groups": sorted(user.group(gid) for gid in user.gids),
                      "pending": sorted(user.group(gid) for gid in user.member_gids - user.gids)} if user else None,
             "summary": summary}
@@ -299,11 +324,18 @@ PROPERTIES = {
                 "strings": _text("USB strings", "The manufacturer / product string each USB match also checks"),
                 "claims_now": _text("Plugged in now"), "part_types": _text("Part types"), "project": _text("Repo"),
                 "declaration": _text("Declaration", "The robot-driver.toml this row is read from"), "schema": _text("Schema"),
+                "deployed": _text("Deployed", "The commit `robot-drivers deploy` pinned (what the launcher runs); "
+                                              "'update available' when origin/main is ahead"),
                 "problem": _text("Problem"), "why": _text("Everything that needs a look")},
     "devices": {"health": HEALTH, "name": _text("Device"), "answer": _text("Answer"), "drivers": _text("Driver"),
                 "match": _text("How it matched", "vid:pid only is a weak match: a generic id can be another device"),
                 "node_claims": _text("Its nodes' claims", "A driver that claims one of its interfaces or ports, not the device"),
                 "owner": _text("Owner", "Processes with its node open, and a like_keras attach socket named after it"),
+                "owner_state": _text("Owner state", "owned · no owner · owner failed (robot_drivers' launcher, PEP 0006)"),
+                "owner_name": _text("Owner name", "Its like_keras name: the key without the port when a serial names it"),
+                "owner_pid": _text("Owner pid", "The process holding the name's lock (/proc/locks)"),
+                "started_by": _text("Started by", "lk-owner@ unit, a by-hand robot-drivers owner, or a rig deployment"),
+                "owner_why": _text("Why no owner", "A failed owner unit's last journal line"),
                 "usb_id": _text("vid:pid"), "vendor": _text("Manufacturer"), "product": _text("Product"), "serial": _text("Serial"),
                 "port": _text("Physical port"), "nodes": _text("/dev nodes"), "netdevs": _text("Kernel netdevs"),
                 "by_id": _text("by-id links"), "plugged_at": _text("Plugged in at"), "kind": _text("Kind"),
@@ -330,4 +362,5 @@ def dataset(view: dict, table: str) -> dict:
 
     rows = [{name: cell(item.get(name)) for name in properties} for item in view[table]]
     return {"id": f"developer-{table}", "title": TITLES[table], "titleProperty": TITLE_PROPERTY[table], "properties": properties,
-            "rows": rows, "summary": view["summary"], "registry_state": view["registry_state"], "user": view["user"]}
+            "rows": rows, "summary": view["summary"], "registry_state": view["registry_state"], "user": view["user"],
+            "source": view.get("source") or {}}

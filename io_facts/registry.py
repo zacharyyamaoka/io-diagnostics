@@ -20,6 +20,7 @@ tests/test_developer_view.py checks it against robot_msgs itself in a driver's e
 from __future__ import annotations
 
 import glob
+import json
 import os
 import socket
 import threading
@@ -34,6 +35,10 @@ HOSTNAME = "{hostname}"  # the one placeholder a key may carry: this machine's h
 # robot_drivers' `robot-drivers check` reads them
 DEFAULT_ROOTS = (Path.home() / "*",)
 ROOTS_ENV = "IO_DIAGNOSTICS_DRIVER_ROOTS"  # os.pathsep-separated globs or folders of repos, in place of DEFAULT_ROOTS
+# WHY the deployment first (robot_drivers PEP 0006, "deploy", 2026-12-11): the launcher runs each driver's deployed commit
+# (`robot-drivers deploy`), never a dev checkout a peer may have on any branch; RobotDx shows what would run
+DEPLOY_ENV = "ROBOT_DRIVERS_DEPLOY_ROOT"
+DEV_NOTE = "reading dev checkouts: run robot-drivers deploy"
 
 FIELDS = {
     "usb": ("vendor_id", "product_id", "serial", "port_path"),
@@ -113,9 +118,54 @@ def pattern_fields(pattern: str) -> list[str]:
 
 
 # ----- projects -----------------------------------------------------------------------------------------------------
+def deploy_root() -> Path:
+    return Path(os.environ.get(DEPLOY_ENV) or Path.home() / ".local" / "share" / "robot-drivers")
+
+
+def deployed() -> dict[str, dict]:
+    """``robot-drivers deploy``'s record: driver repo name -> {sha, repo, deployed_at}; {} when nothing is deployed."""
+    try:
+        data = json.loads((deploy_root() / "deployed.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def roots_from_env() -> list[Path]:
+    """$IO_DIAGNOSTICS_DRIVER_ROOTS (the dev override), else the deployed drivers, else ~/* (dev checkouts)."""
     text = os.environ.get(ROOTS_ENV, "")
-    return [Path(part).expanduser() for part in text.split(os.pathsep) if part] or list(DEFAULT_ROOTS)
+    given = [Path(part).expanduser() for part in text.split(os.pathsep) if part]
+    if given:
+        return given
+    if deployed():
+        return [deploy_root() / "drivers" / "*"]
+    return list(DEFAULT_ROOTS)
+
+
+def source(roots: Sequence[Path]) -> dict:
+    """Where the registry is read from, in the page's words: deployed | override | dev (with a note to deploy)."""
+    deployed_glob = deploy_root() / "drivers" / "*"
+    if os.environ.get(ROOTS_ENV):
+        return {"kind": "override", "note": f"{ROOTS_ENV}: {os.pathsep.join(map(str, roots))}"}
+    if list(roots) == [deployed_glob]:
+        return {"kind": "deployed", "note": f"deployed drivers ({deploy_root()})"}
+    return {"kind": "dev", "note": DEV_NOTE}
+
+
+def _origin_main(repo: Path) -> str | None:
+    """origin/main's sha as last fetched, read from the repo's refs (no git run)."""
+    git = Path(repo) / ".git"
+    try:
+        return (git / "refs" / "remotes" / "origin" / "main").read_text().strip()
+    except OSError:
+        pass
+    try:
+        for line in (git / "packed-refs").read_text().splitlines():
+            if line.endswith(" refs/remotes/origin/main"):
+                return line.split()[0]
+    except OSError:
+        pass
+    return None
 
 
 def _expand(key: str) -> str:
@@ -167,7 +217,9 @@ def find_driver_projects(roots: Iterable[Path | str]) -> list[Path]:
         text = os.fspath(root)
         for match in sorted(glob.glob(text)) or ([] if any(ch in text for ch in "*?[") else [text]):
             project = Path(match)
-            if not (project / DECLARATION).is_file() or (project / ".git").is_file():
+            # WHY a deployed driver may be a worktree (robot-drivers deploy pins one); a dev worktree is a copy, not a driver
+            pinned = project.parent == deploy_root() / "drivers"
+            if not (project / DECLARATION).is_file() or ((project / ".git").is_file() and not pinned):
                 continue
             found.setdefault(str(project.resolve()), project)
     return [found[key] for key in sorted(found)]
@@ -176,7 +228,15 @@ def find_driver_projects(roots: Iterable[Path | str]) -> list[Path]:
 def read_projects(projects: Iterable[Path]) -> dict:
     """The registry: one row per (repo, ``[[driver]]``), from each repo's robot-driver.toml."""
 
-    return {"state": "read", "drivers": [row for project in projects for row in declared_drivers(project)]}
+    rows = [row for project in projects for row in declared_drivers(project)]
+    records = deployed()
+    for row in rows:
+        project = Path(row["project"])
+        record = records.get(project.name) if project.parent == deploy_root() / "drivers" else None
+        row["deployed_sha"] = record.get("sha") if record else None
+        head = _origin_main(Path(record["repo"])) if record and record.get("repo") else None
+        row["update_available"] = bool(record and head and head != record.get("sha"))
+    return {"state": "read", "drivers": rows}
 
 
 class Registry:
@@ -206,6 +266,7 @@ class Registry:
             if stamp != self._stamp:
                 result = read_projects(projects)
                 result["roots"] = [str(root) for root in self.roots]
+                result["source"] = source(self.roots)
                 self._result, self._stamp, self.read_at = result, stamp, time.time()
         finally:
             with self._lock:

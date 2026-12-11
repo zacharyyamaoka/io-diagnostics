@@ -5,7 +5,8 @@
 Three checks, each must be green:
 
 1. **Developer view + registry tests** (tests/test_developer_view.py) in this repo's own env.
-2. **`robot-drivers check`** over every registered driver repo (robot_drivers PEP 0005): schema, USB strings, agreement
+2. **`robot-drivers check`** over every driver repo RobotDx reads (the deployed drivers by default, robot_drivers PEP 0006
+   "deploy"; robot_drivers PEP 0005): schema, USB strings, agreement
    with each driver's discovery.MATCHES, and the plug-in replay of every recorded device.
 3. **Parity**: robot_drivers' matcher (`robot-drivers match --json`) and this host's (io_diagnostics.developer) give every
    recorded plugged device (each driver repo's tests/data/plugged/*/) the same drivers at the same strength.
@@ -30,7 +31,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 UV = os.environ.get("UV", str(Path.home() / ".local" / "bin" / "uv"))
 ROBOT_DRIVERS = Path.home() / "robot_drivers"
-TESTS = ("tests/test_developer_view.py",)
+TESTS = ("tests/test_developer_view.py", "tests/test_owner_names.py")
 
 
 def step(title: str, command: list[str], cwd: Path) -> tuple[bool, str]:
@@ -65,11 +66,21 @@ def host_claims(folder: Path, drivers: list[dict]) -> list[tuple[str, str]]:
     return sorted((d["name"], "weak" if c["weak"] else "strong") for d in drivers if (c := developer._claim(row, d)))
 
 
-def parity(roots: list[Path], robot_drivers: Path) -> tuple[bool, str]:
+def projects_of(roots: list[Path] | None) -> list[Path]:
+    """The driver repos the gate covers: under --roots when given, else what RobotDx reads (the deployed drivers,
+    `robot-drivers deploy`; dev checkouts under ~ when nothing is deployed)."""
     sys.path.insert(0, str(HERE))
     from io_facts import registry  # noqa: PLC0415
 
-    found = registry.read_projects(registry.find_driver_projects([Path(root) / "*" for root in roots]))
+    globs = [Path(root) / "*" for root in roots] if roots else registry.roots_from_env()
+    return registry.find_driver_projects(globs)
+
+
+def parity(roots: list[Path] | None, robot_drivers: Path) -> tuple[bool, str]:
+    sys.path.insert(0, str(HERE))
+    from io_facts import registry  # noqa: PLC0415
+
+    found = registry.read_projects(projects_of(roots))
     drivers = [d for d in found["drivers"] if not d.get("error")]
     folders = sorted({folder for d in drivers for folder in (Path(d["project"]) / "tests" / "data" / "plugged").glob("*/")
                       if (folder / "idVendor").is_file()})
@@ -77,8 +88,9 @@ def parity(roots: list[Path], robot_drivers: Path) -> tuple[bool, str]:
         print("[FAIL] parity: no recorded plugged device in any driver repo to compare on")
         return False, ""
     # WHY the folders before --roots: --roots takes every word after it
+    # WHY no --roots by default: robot-drivers match then reads the same deployment RobotDx does (PEP 0006 "deploy")
     command = [UV, "run", "-q", "--project", str(robot_drivers), "--frozen", "robot-drivers", "match", "--json",
-               *map(str, folders), "--roots", *map(str, roots)]
+               *map(str, folders), *(["--roots", *map(str, roots)] if roots else [])]
     done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False,
                           env={key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"})
     if done.returncode != 0:
@@ -102,7 +114,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="release_gate")
     parser.add_argument("--checkout", type=Path, default=HERE, help="the io-monitor checkout whose env and tests run")
     parser.add_argument("--robot-drivers", type=Path, default=ROBOT_DRIVERS)
-    parser.add_argument("--roots", nargs="*", type=Path, default=[Path.home()], help="folders whose */robot-driver.toml count")
+    parser.add_argument("--roots", nargs="*", type=Path, default=None,
+                        help="folders whose */robot-driver.toml count (default: the deployed drivers, as RobotDx reads them)")
     args = parser.parse_args(argv)
     print(f"release gate · {time.strftime('%Y-%m-%d %H:%M:%S')} · source {HERE} · checkout {args.checkout}")
     results = [
@@ -110,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
                                                  "-q", "-p", "no:cacheprovider", *(str(args.checkout / test) for test in TESTS)],
              args.checkout)[0],
         step("robot-drivers check (every registered driver)", [UV, "run", "-q", "--project", str(args.robot_drivers), "--frozen",
-                                                              "robot-drivers", "check", "--roots", *map(str, args.roots)],
+                                                              "robot-drivers", "check", *map(str, projects_of(args.roots))],
              args.robot_drivers)[0],
         parity(args.roots, args.robot_drivers)[0],
     ]
