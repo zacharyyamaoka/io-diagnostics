@@ -20,7 +20,7 @@ views:
     name: Driver registry
     from: drivers
     order: [health, name, answer, patterns, claims_now]
-    columnSize: { health: 84, name: 130, answer: 430, patterns: 380 }
+    columnSize: { health: 84, name: 160, answer: 400, patterns: 380 }
     sort:
       - { property: health, direction: DESC }
       - { property: name, direction: ASC }

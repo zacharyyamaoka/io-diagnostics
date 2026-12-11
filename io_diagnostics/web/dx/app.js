@@ -809,7 +809,7 @@ async function mountDeveloper(root) {
   let opened = null;
   async function read() {
     line.textContent = "Reading each driver's environment…";
-    // WHY this first: it waits for the registry's first read (each driver's own env, about a second each); the three tables then answer at once
+    // WHY this first: it waits for the registry's first read (every repo's robot-driver.toml); the three tables then answer at once
     let head = null;
     try { head = await (await fetch('/api/v1/developer/drivers', { cache: 'no-store' })).json(); } catch (err) { line.textContent = `Not read: ${err.message}`; }
     if (head && head.summary) line.textContent = head.registry_state === 'reading' ? `${head.summary} · still reading the registry` : head.summary;

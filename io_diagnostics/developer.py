@@ -4,9 +4,9 @@ every /dev node and like_keras attach socket with who may open it and who has it
 Three tables, each one calm answer per row (``answer``) with a shape-and-word ``health`` only for a problem, and the rest
 of the row one click away (data-ui's table opens a row):
 
-- **drivers**  each driver registered under ``robotparts.drivers`` (io_facts.registry, read in the driver's own env)
+- **drivers**  each driver repo's robot-driver.toml ``[[driver]]`` (io_facts.registry, read with tomllib: no driver imported)
 - **devices**  each USB device (hubs folded away) with its /dev nodes and kernel netdevs (an fdcanusb's ``can0``), and every
-               tty / video node / network interface on no USB device; the driver(s) whose ``MATCHES`` claim it
+               tty / video node / network interface on no USB device; the driver(s) whose ``[[driver.match]]`` claim it
 - **ports**    each /dev node: owner, group, mode, whether you may open it (io_facts.dev_access) and which processes have it
                open (io_facts.open_files' /proc pass); and each attach socket under ``$XDG_RUNTIME_DIR/like_keras``
 
@@ -17,7 +17,8 @@ reader silently steals bytes), a node you may not open, an attach socket nobody 
 
 WHY an attach socket is matched to a device by its file name being the device's key (``usb:0483:5740:272813EF@1-3.sock``):
 the planned owner process per device names its socket by that key (Zach, 2026-12-11); until that is decided the rule is
-only "the name IS the key", nothing parsed out of it. See docs/peps/0013-a-developer-view-of-the-driver-registry-and.md.
+only "the name IS the key", nothing parsed out of it. See docs/peps/0013-a-developer-view-of-the-driver-registry-and.md; the registry's
+source is docs/peps/0015-robotdx-reads-the-driver-registry-from-robot-driver.md.
 """
 
 from __future__ import annotations
@@ -122,11 +123,23 @@ def _device_rows(devices: list[dict]) -> list[dict]:
     return list(rows.values())
 
 
+def _matches_of(driver: dict) -> list[dict]:
+    """A driver row's ``[[driver.match]]`` entries (``{key, manufacturer, product}``); bare ``patterns`` when a row has none."""
+
+    if driver.get("matches") is not None:
+        return list(driver["matches"])
+    return [{"key": pattern, "manufacturer": None, "product": None} for pattern in driver.get("patterns") or []]
+
+
 def _claim(row: dict, driver: dict, keys: list[str] | None = None) -> dict | None:
-    """How ``driver`` claims the device ``row`` (or one of its nodes' ``keys``): ``{"pattern", "match", "weak"}``, or None."""
+    """How ``driver`` claims the device ``row`` (or one of its nodes' ``keys``): ``{"pattern", "match", "weak"}``, or None.
+
+    The same words and strength as robot_drivers' ``devices.claim`` (``robot-drivers match``); the release gate
+    (tools/release_gate.py) checks the two agree on every recorded device."""
 
     best = None
-    for pattern in driver.get("patterns") or []:
+    for item in _matches_of(driver):
+        pattern = item["key"]
         hit = next((key for key in (row["keys"] if keys is None else keys) if registry.key_matches(pattern, key)), None)
         if hit is None:
             continue
@@ -135,12 +148,12 @@ def _claim(row: dict, driver: dict, keys: list[str] | None = None) -> dict | Non
             claim = {"pattern": pattern, "match": {"tty": "serial port path", "net": "interface name"}.get(transport, transport), "weak": False}
         else:
             pinned = registry.pattern_fields(pattern)
-            strings = (driver.get("strings") or {}).get(pattern)
-            if strings:
-                text = f"{row['vendor']} {row['product']}".lower()
-                if not any(str(want).lower() in text for want in strings):
-                    continue  # WHY: the driver said which product string it wants; a generic vid:pid with another string is not its
-                claim = {"pattern": pattern, "match": "vid:pid + product string", "weak": False}
+            wanted = {"vendor": item.get("manufacturer"), "product": item.get("product")}
+            if any(text and str(text).lower() not in (row.get(field) or "").lower() for field, text in wanted.items()):
+                continue  # WHY: the driver said which string it wants; a generic vid:pid with another string is not its
+            if wanted["product"] or wanted["vendor"]:
+                claim = {"pattern": pattern, "match": "vid:pid + product string" if wanted["product"] else "vid:pid + manufacturer string",
+                         "weak": False}
             elif "serial" in pinned or "port" in pinned:
                 claim = {"pattern": pattern, "match": "vid:pid + " + " + ".join(field for field in pinned if field in ("serial", "port")), "weak": False}
             else:
@@ -206,6 +219,8 @@ def build(devices: list[dict], reg: dict, *, root: Path | None, holders: dict | 
         driver["why"] = problems
         driver["health"] = WARN if problems else ""
         driver["problem"] = problems[0] if problems else ""
+        driver["strings"] = [f"{item['key']}: " + " / ".join(str(text) for text in (item.get("manufacturer"), item.get("product")) if text)
+                             for item in _matches_of(driver) if item.get("manufacturer") or item.get("product")]
         kinds: dict[str, int] = {}
         for pattern in driver.get("patterns") or []:
             word = {"usb": "USB id", "can": "CAN bus", "eth": "IP device", "tty": "serial port", "net": "network interface",
@@ -215,7 +230,12 @@ def build(devices: list[dict], reg: dict, *, root: Path | None, holders: dict | 
         plural = {"CAN bus": "CAN buses"}
         claims = ", ".join(f"{count} {plural.get(word, word + 's') if count > 1 else word}" for word, count in kinds.items()) or "nothing"
         now = len(driver["claims_now"])
-        driver["answer"] = problems[0] if problems else f"claims {claims} · {now} device{'s' if now != 1 else ''} plugged in now"
+        if problems:
+            driver["answer"] = problems[0]
+        elif not driver.get("patterns"):
+            driver["answer"] = "registered, claims no device"  # WHY calm: a driver reached another way (a host plugin, a declared IP) is fine
+        else:
+            driver["answer"] = f"claims {claims} · {now} device{'s' if now != 1 else ''} plugged in now"
 
     ports = []
     for row in rows:
@@ -274,9 +294,11 @@ def _text(label: str, note: str | None = None) -> dict:
 
 HEALTH = _text("Health", "A shape and a word for a problem; empty when there is none.")
 PROPERTIES = {
-    "drivers": {"health": HEALTH, "name": _text("Driver"), "answer": _text("Answer"), "module": _text("Module"),
-                "version": _text("Version"), "patterns": _text("Claims (patterns)", "Its discovery.MATCHES as robot_msgs address keys"),
-                "claims_now": _text("Plugged in now"), "project": _text("Project"), "env": _text("Environment"),
+    "drivers": {"health": HEALTH, "name": _text("Driver"), "answer": _text("Answer"),
+                "patterns": _text("Claims (patterns)", "Its robot-driver.toml [[driver.match]] keys, robot_msgs address keys"),
+                "strings": _text("USB strings", "The manufacturer / product string each USB match also checks"),
+                "claims_now": _text("Plugged in now"), "part_types": _text("Part types"), "project": _text("Repo"),
+                "declaration": _text("Declaration", "The robot-driver.toml this row is read from"), "schema": _text("Schema"),
                 "problem": _text("Problem"), "why": _text("Everything that needs a look")},
     "devices": {"health": HEALTH, "name": _text("Device"), "answer": _text("Answer"), "drivers": _text("Driver"),
                 "match": _text("How it matched", "vid:pid only is a weak match: a generic id can be another device"),

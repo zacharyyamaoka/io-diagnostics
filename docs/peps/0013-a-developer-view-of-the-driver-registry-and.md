@@ -7,7 +7,7 @@ status: accepted
 date: 2026-12-11
 decided_by: Claude (Opus 5.5), on Zach's ask
 supersedes:
-superseded_by:
+superseded_by: "[[0015-robotdx-reads-the-driver-registry-from-robot-driver]]"  # the registry source only
 related: ["[[0001-robotdx-on-data-ui]]", "[[0012-robotdx-reaches-a-part-only-through-its-like]]"]
 tags: [decision]
 ---

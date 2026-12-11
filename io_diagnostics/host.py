@@ -4748,7 +4748,7 @@ class Host:
         return {**answer, "ok": answer["state"] == "accepted", "path": path}, 200
 
     # --- the Developer view (developer.py, docs/peps/0013): the driver registry, devices and their claims, ports ----------------
-    REGISTRY_WAIT_S = 20.0  # the first read of every driver's env (about 1 s each); later reads answer at once from the last one
+    REGISTRY_WAIT_S = 20.0  # the first read of every repo's robot-driver.toml (milliseconds); later reads answer at once from the last one
 
     def developer_json(self, table: str) -> dict:
         """One Developer table as a data-ui dataset. Passive: sysfs, /proc, stat, and a connect to each like_keras attach socket."""

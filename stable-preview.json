@@ -6,6 +6,12 @@
     "port": 8820,
     "build": [
       [
+        "/usr/bin/python3",
+        "tools/release_gate.py",
+        "--checkout",
+        "{checkout}"
+      ],
+      [
         "/bin/cp",
         "-R",
         "io_diagnostics/web",
