@@ -340,25 +340,29 @@ def error_lines(entity: str, title: str, code: str, message: str, *, source: str
              "message": message, "source": source, "stamp": time.time(), "expected_period_s": period_s}]
 
 
-# ---------------------------------------------------------------------------------------------------- the device's owner (PEP 0015)
+# ---------------------------------------------------------------------------------------------------- the device's owner (PEP 0016)
 # WHY (Zach, 2026-12-11: "the usb tells us the driver. and then I guess the driver can tell us the layout for like it and any
 # children"; "it all needs to be via like keras"): the process that owns a plugged device runs the driver's like_keras system,
 # and that deployment's own description IS the tree under the device: one row per component, its page from its contract.
 # RobotDx holds no moteus code: a new driver's owner system gets rows and pages with nothing added here.
-# Decision: docs/peps/0015-the-owner-deployment-is-the-device-s-layout.md.
+# Decision: docs/peps/0016-the-owner-deployment-is-the-device-s-layout.md.
 
 SELF = "self"  # the component named self IS the device row (the adapter's own status and page); the rest are its children
 
 
-def device_key(device: Mapping) -> str:
-    """The device's address key, the owner socket's file name (PEP 0013's rule): ``usb:1209:2323:272813EF@1-3``."""
+def device_keys(device: Mapping) -> list[str]:
+    """The names the device's owner socket may have, newest rule first: ``usb:1209:2323:272813EF`` (a device with a serial is
+    named by it, wherever it is plugged: the launcher lane's rule, 2026-12-11) and ``usb:1209:2323:272813EF@1-3`` (PEP 0013's
+    first rule, what driver_moteus_owner 198c78b serves). A device without a serial is named by its port."""
 
     attrs = device.get("attrs") or {}
     vid, pid, port = attrs.get("vid"), attrs.get("pid"), attrs.get("port")
-    if not (vid and pid and port):
-        return ""
+    if not (vid and pid):
+        return []
     serial = device.get("serial") or attrs.get("serial")
-    return f"usb:{vid}:{pid}" + (f":{serial}" if serial else "") + f"@{port}"
+    if serial:
+        return [f"usb:{vid}:{pid}:{serial}", *([f"usb:{vid}:{pid}:{serial}@{port}"] if port else [])]
+    return [f"usb:{vid}:{pid}@{port}"] if port else []
 
 
 def sockets_dir() -> Path:
@@ -432,11 +436,13 @@ def read_owner(table: dict, device: Mapping, *, wait_s: float) -> tuple[list[dic
     from robot_drivers.component import COMPONENT_CLASS  # noqa: PLC0415
 
     contract_of_impl = {impl: key for key, impl in COMPONENT_CLASS.items()}
-    key = device_key(device)
-    socket_path = sockets_dir() / f"{key}.sock"
-    if not key or not answers(socket_path):
-        hint = f" (by hand: {table['owner_hint'].format(serial=device.get('serial') or '', key=key)})" if table.get("owner_hint") else ""
-        raise NoOwner(f"claimed by {table['plugin']}; no owner answers at {socket_path}{hint}")
+    keys = device_keys(device)
+    socket_path = next((path for key in keys if answers(path := sockets_dir() / f"{key}.sock")), None)
+    if socket_path is None:
+        hint = f" (by hand: {table['owner_hint'].format(serial=device.get('serial') or '', key=keys[0] if keys else '')})" \
+            if table.get("owner_hint") else ""
+        where = sockets_dir() / f"{keys[0]}.sock" if keys else "no socket (the device has no USB ids)"
+        raise NoOwner(f"claimed by {table['plugin']}; no owner answers at {where}{hint}")
     address = f"unix:{socket_path}"
     _, client = _client(address, f"robotdx pid {os.getpid()}", 2.0)
     try:

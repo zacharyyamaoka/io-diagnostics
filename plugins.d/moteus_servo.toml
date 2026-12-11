@@ -1,4 +1,4 @@
-# IO diagnostics plugin: every plugged mjbots fdcanusb, read ONLY through the like_keras deployment that owns it (PEP 0015).
+# IO diagnostics plugin: every plugged mjbots fdcanusb, read ONLY through the like_keras deployment that owns it (PEP 0016).
 #
 # The plug-in story (Zach, 2026-12-11): "it sees the USb plug in. then it can almost say like found it in the registery and
 # assigned this driver to it ... then I would expect it to come up in the tree ... the bus is like a parent and then each thing
@@ -26,7 +26,9 @@ cwd = "/home/bam/robot_components"
 
 timeout_s = 30
 period_s = 15
-matches = ["usb:0483:5740", "usb:1209:2323"]
+# which devices are this driver's: driver_moteus' own robot-driver.toml [[driver.match]] (USB id + "mjbots" / "fdcanusb"),
+# read through the driver registry (PEP 0015), never listed here
+registry = "driver_moteus"
 
 [component]
 contract = "servo"

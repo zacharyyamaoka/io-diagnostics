@@ -1,4 +1,4 @@
-"""A stand-in for a driver's owner deployment (PEP 0015): what driver_moteus_owner:adapter_deployment builds for a plugged
+"""A stand-in for a driver's owner deployment (PEP 0016): what driver_moteus_owner:adapter_deployment builds for a plugged
 fdcanusb, on parts that open nothing: robot_drivers' IdealCanBus as the adapter itself and its IdealServo as each board that "answered". The subscriber reads it exactly as it reads the real owner: through its attach socket and description only."""
 
 from __future__ import annotations

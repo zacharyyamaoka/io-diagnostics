@@ -50,7 +50,7 @@ args = { can_id = 11, backend = "firmware_twin" }
    `NoPortValue` naming it. A part whose type has no robot_components component is an error `NoComponent`: RobotDx opens no other
    way to it.
 
-## A device whose driver knows what is under it: `owner` (PEP 0015)
+## A device whose driver knows what is under it: `owner` (PEP 0016)
 
 A plugged adapter (an fdcanusb) is declared by its USB ids and its driver's **owner** builder, with no parts:
 

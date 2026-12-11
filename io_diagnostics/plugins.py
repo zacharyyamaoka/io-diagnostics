@@ -49,7 +49,7 @@ DEFAULT_ACT_TIMEOUT_S = 900.0
 MATCH_KINDS = ("usb", "pci", "pci-class", "by-id", "tty", "v4l", "netdev", "host", "composite")
 KNOWN_KEYS = {"name", "command", "cwd", "timeout_s", "period_s", "timeout", "period", "matches", "enabled", "replay", "env",
               "description", "diagnose_args", "exclusive", "act_timeout_s", "act_timeout", "kind", "attach", "pause_while",
-              "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console", "component"}
+              "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console", "component", "registry"}
 CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs", "images", "syntax", "serial_flag", "serial_from"}
 # WHY serial_from (lane camera-routes, 2026-12-10): a RealSense's USB serial is not its RealSense serial, and with two D435s on one
 # host only the RealSense serial opens the right one. The driver already pairs the two (driver_realsense.diagnostics match_sdk:
@@ -170,11 +170,20 @@ class Match:
 
     kind: str
     pattern: str
+    # the USB strings a registry claim wants beside its ids (robot-driver.toml's manufacturer / product): a generic vid:pid
+    # (0483:5740 is ST's VCP) with another string is not this driver's device. Empty = not asked.
+    manufacturer: str = ""
+    product: str = ""
 
     def text(self) -> str:
-        return f"{self.kind}:{self.pattern}"
+        words = [f"{self.kind}:{self.pattern}", *(f"{name} {value!r}" for name, value in
+                                                    (("manufacturer", self.manufacturer), ("product", self.product)) if value)]
+        return " + ".join(words)
 
     def accepts(self, device: dict) -> bool:
+        for want, have in ((self.manufacturer, device.get("vendor")), (self.product, device.get("product"))):
+            if want and want.lower() not in str(have or "").lower():
+                return False
         attrs = device.get("attrs") or {}
         bus = device.get("bus")
         # WHY composite is its own kind, and the only one that sees a composite (docs/composition-v1.md section 4): a composite is
@@ -255,6 +264,33 @@ def _match_from_bus_dict(item: dict) -> tuple[str, str]:
     if bus in ("tty", "v4l"):
         return bus, str(item.get("devnode") or item.get("name") or "*")
     raise PluginConfigError(f"match {item!r}: bus {bus!r} must be host, composite, usb, pci, net, tty or v4l")
+
+
+def registry_matches(path: Path, name: Any, roots: Any = None) -> tuple[Match, ...]:
+    """The devices driver ``name`` claims, read from its own repo's robot-driver.toml through the driver registry
+    (io_facts.registry, PEP 0015): one source for which device is whose. Raises PluginConfigError naming what is missing.
+
+    WHY (2026-12-11, the plug-in chat: "replace plugins.d/moteus_servo.toml's hardcoded matches with a lookup ... so there's one
+    source"): the Developer view, ``robot-drivers match`` and this host then agree on every device by construction."""
+
+    from io_facts import registry
+
+    if not isinstance(name, str) or not name:
+        raise PluginConfigError(f"{path.name}: registry names the driver (a [[driver]] name in its robot-driver.toml)")
+    projects = registry.find_driver_projects(registry.roots_from_env() if roots is None else roots)
+    drivers = [row for project in projects for row in registry.declared_drivers(project) if row["name"] == name]
+    if not drivers:
+        raise PluginConfigError(f"{path.name}: driver {name!r} is not in the driver registry ({len(projects)} robot-driver.toml read)")
+    found: list[Match] = []
+    for item in drivers[0]["matches"]:
+        transport, _, rest = item["key"].partition(":")
+        if transport != "usb":
+            continue  # WHY: only a USB claim names a device this host sees; can:pi3hat:N is a bus on a Pi
+        ids = ":".join(rest.partition("@")[0].split(":")[:2])  # vid:pid (a serial or port the key pins is not a Match field)
+        found.append(Match("usb", ids, str(item.get("manufacturer") or ""), str(item.get("product") or "")))
+    if not found:
+        raise PluginConfigError(f"{path.name}: driver {name!r} claims no USB device in its robot-driver.toml")
+    return tuple(found)
 
 
 def parse_match(item: Any) -> Match:
@@ -398,6 +434,11 @@ def load_plugin(path: Path) -> tuple[PluginSpec, list[str]]:
         matches = tuple(parse_match(item) for item in raw_matches)
     except PluginConfigError as error:
         raise PluginConfigError(f"{path.name}: {error}") from error
+    if "registry" in data:
+        if raw_matches:
+            raise PluginConfigError(f"{path.name}: a declaration takes its matches from the registry or lists them, not both")
+        matches = registry_matches(path, data["registry"])
+        raw_matches = [match.text() for match in matches]
     env = data.get("env", {})
     if not isinstance(env, dict) or not all(isinstance(value, str) for value in env.values()):
         raise PluginConfigError(f"{path.name}: env must be a table of strings")
@@ -491,7 +532,7 @@ def _component_json(path: Path, data: dict, name: str, period_s: float, matches:
         raise PluginConfigError(f"{path.name}: component.owner names the driver's owner deployment builder as \"module:Callable\"")
     if not isinstance(parts, list) or (not parts and not owner):
         raise PluginConfigError(f"{path.name}: a component declaration lists its parts as [[component.parts]], or names its "
-                                "owner = \"module:Callable\" (the driver's like_keras owner: its components are the parts, PEP 0015)")
+                                "owner = \"module:Callable\" (the driver's like_keras owner: its components are the parts, PEP 0016)")
     for part in parts:
         if not isinstance(part, dict) or set(part) - PART_KEYS or not isinstance(part.get("entity"), str) or not part["entity"]:
             raise PluginConfigError(f"{path.name}: each [[component.parts]] has an entity path and only {sorted(PART_KEYS)}, got {part!r}")

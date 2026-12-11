@@ -1,6 +1,6 @@
 ---
 type: decision
-id: "0015"
+id: "0016"
 title: "The owner deployment is the device's layout"
 package: io-diagnostics
 status: accepted
@@ -8,11 +8,11 @@ date: 2026-12-11
 decided_by: Zach
 supersedes:
 superseded_by:
-related: ["[[0012-robotdx-reaches-a-part-only-through-its-like]]", "[[0013-a-developer-view-of-the-driver-registry-and]]", "[[Decisions/driver_moteus/0005-the-fdcanusb-owner-deployment-lives-in-driver-moteus|driver_moteus 0005]]"]
+related: ["[[0012-robotdx-reaches-a-part-only-through-its-like]]", "[[0013-a-developer-view-of-the-driver-registry-and]]", "[[0015-robotdx-reads-the-driver-registry-from-robot-driver]]", "[[Decisions/driver_moteus/0005-the-fdcanusb-owner-deployment-lives-in-driver-moteus|driver_moteus 0005]]"]
 tags: [decision]
 ---
 
-# 0015 · The owner deployment is the device's layout
+# 0016 · The owner deployment is the device's layout
 
 ## Context
 Zach, 2026-12-11 (Daily Note, "when I plug in a canfd"): "it sees the USb plug in. then it can almost say like found it in the

@@ -75,7 +75,7 @@ def test_the_shipped_door_declaration_names_the_box_and_nothing_else_differs_fro
 def test_serial_from_is_a_console_word_with_two_values(tmp_path):
     rs, _ = load_plugin(ROOT / "plugins.d" / "intel_rgbd.toml")
     obsbot, _ = load_plugin(ROOT / "plugins.d" / "obsbot_ptz_camera.toml")
-    moteus, _ = load_plugin(ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml")  # the moteus console rides on the twin declaration (PEP 0015)
+    moteus, _ = load_plugin(ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml")  # the moteus console rides on the twin declaration (PEP 0016)
     assert (rs.console.serial_from, obsbot.console.serial_from, moteus.console.serial_from) == ("identity", "device", "device")
     base = 'name = "c"\ncommand = ["x"]\nmatches = ["usb:8086:*"]\n[console]\ncommand = ["y"]\nentities = ["."]\nbackend = "firmware_twin"\n'
     (tmp_path / "c.toml").write_text(base + 'serial_from = "usb"\n')

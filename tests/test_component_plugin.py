@@ -30,7 +30,7 @@ from test_host_support import ROOT, FakeOs, SetClock, standard_skeleton
 from io_diagnostics.host import Host
 from io_diagnostics.plugins import COMPONENT_DRIVERS, PluginConfigError, SUBSCRIBER, load_plugin
 
-SHIPPED = ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml"  # PEP 0012's twin declaration; the shipped one reads real adapters through their owner (PEP 0015)
+SHIPPED = ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml"  # PEP 0012's twin declaration; the shipped one reads real adapters through their owner (PEP 0016)
 PART = '[[component.parts]]\nentity = "can/11"\ndriver = "driver_moteus.part:MoteusServoPart"\nargs_list = ["hinge"]\n'
 
 
@@ -167,7 +167,7 @@ def test_every_entity_the_subscriber_writes_has_one_parent_edge():
     assert [line.get("part_of") for line in entities] == [None, "can", "can"]
 
 
-# ---------------------------------------------------------------------------------------------------- the owner (PEP 0015)
+# ---------------------------------------------------------------------------------------------------- the owner (PEP 0016)
 FAKE_OWNER_DIR = ROOT / "tests" / "fixtures" / "plugins-component"
 
 
@@ -210,7 +210,7 @@ def plugged(tmp_path_factory):
         assert owner.stdout.readline().strip() == "ready", "the stand-in owner did not start"
         directory = tmp_path_factory.mktemp("plugins.d")
         owner_declaration(directory)
-        adapter = usb_device("1-3", "1209", "2323", "272813EF", label="fdcanusb")
+        adapter = fdcanusb_device()
         saved = os.environ.get("XDG_RUNTIME_DIR")
         os.environ["XDG_RUNTIME_DIR"] = str(runtime)  # the subscriber the host runs looks for the owner socket here
         try:
@@ -227,6 +227,14 @@ def plugged(tmp_path_factory):
         owner.wait(timeout=30)
 
 
+def fdcanusb_device(port: str = "1-3", serial: str = "272813EF") -> dict:
+    """A plugged fdcanusb as io_facts sees one: its USB ids and the strings mjbots' firmware reports."""
+
+    from test_host_support import usb_device
+
+    return {**usb_device(port, "1209", "2323", serial, label="fdcanusb"), "vendor": "mjbots"}
+
+
 def adapter_path(host) -> str:
     return next(path for path, entity in host.view().merged.entities.items() if entity.hardware_id == "usb:1209:2323:272813EF")
 
@@ -236,8 +244,13 @@ def test_the_shipped_declaration_matches_every_fdcanusb_and_names_the_drivers_ow
     assert notes == [] and spec.enabled and spec.via == "like_keras"
     table = json.loads(spec.command[spec.command.index(str(SUBSCRIBER)) + 2])
     assert table["owner"] == "driver_moteus_owner:adapter_deployment" and table.get("parts", []) == []
-    assert spec.accepts({"bus": "usb", "attrs": {"vid": "1209", "pid": "2323", "port": "1-3"}})
-    assert spec.accepts({"bus": "usb", "attrs": {"vid": "0483", "pid": "5740", "port": "1-7"}})
+    assert all(match.manufacturer == "mjbots" and match.product == "fdcanusb" for match in spec.matches), spec.matches
+    fdcanusb = {"bus": "usb", "vendor": "mjbots", "product": "fdcanusb"}
+    assert spec.accepts({**fdcanusb, "attrs": {"vid": "1209", "pid": "2323", "port": "1-3"}})
+    assert spec.accepts({**fdcanusb, "attrs": {"vid": "0483", "pid": "5740", "port": "1-7"}})
+    # WHY the strings (driver_moteus' robot-driver.toml, read through the registry): 0483:5740 is also ST's generic virtual COM port
+    assert not spec.accepts({"bus": "usb", "vendor": "STMicroelectronics", "product": "STM32 Virtual ComPort",
+                             "attrs": {"vid": "0483", "pid": "5740", "port": "1-9"}})
     assert not any(match.kind == "host" for match in spec.matches), "the adapter, never the computer, is the device"
 
 
@@ -285,7 +298,7 @@ def test_without_an_owner_the_adapter_says_claimed_and_robotdx_starts_nothing(tm
     directory = tmp_path / "plugins.d"
     directory.mkdir()
     owner_declaration(directory)
-    adapter = usb_device("1-3", "1209", "2323", "272813EF", label="fdcanusb")
+    adapter = fdcanusb_device()
     host = Host(plugins_dir=directory, clock=SetClock(1000.0), os_source=FakeOs(standard_skeleton(adapter)))
     host.run_all_once()
     path = adapter_path(host)

@@ -91,7 +91,7 @@ def test_a_console_is_declared_beside_the_plugin_and_names_its_backend(tmp_path)
     with pytest.raises(PluginConfigError, match="no default"):  # WHY: driving real hardware must be a word in the file
         load_plugin(tmp_path / "m.toml")
     fixture, _ = load_plugin(ROOT / "tests" / "fixtures" / "plugins-command" / "moteus_replay.toml")
-    shipped, _ = load_plugin(ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml")  # the moteus console rides on the twin declaration (PEP 0015)
+    shipped, _ = load_plugin(ROOT / "tests" / "fixtures" / "plugins-component" / "moteus_twin.toml")  # the moteus console rides on the twin declaration (PEP 0016)
     assert fixture.console.backend == "firmware_twin" and shipped.console.backend == "firmware_twin"
     assert (shipped.console.panel, shipped.console.verbs) == ("servo", "moteus") == (fixture.console.panel, fixture.console.verbs)
 
