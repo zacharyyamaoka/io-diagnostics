@@ -142,3 +142,26 @@ def test_every_state_and_settings_field_on_the_page_fills(host):
 def test_the_plugins_api_says_how_the_host_reaches_it(host):
     listed = {plugin["name"]: plugin for plugin in host.plugins()["plugins"]}
     assert listed["moteus_servo"]["via"] == "like_keras" and listed["moteus_servo"]["kind"] == "driver"
+
+
+def test_every_entity_the_subscriber_writes_has_one_parent_edge():
+    """2026-12-11: every subscriber entity said ``via: "like_keras"`` beside its ``part_of``, so the host row carried "2 contract
+    problems (entity host/can: has both via and part_of; an entity has one parent edge)". How a part is reached is the
+    component status's ``via`` value, never the tree's parent edge."""
+
+    import importlib.util
+
+    from contract.record import from_dict, validate
+
+    spec = importlib.util.spec_from_file_location("component_subscriber", SUBSCRIBER)
+    subscriber = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(subscriber)
+    lines = [*subscriber.diagnose({"plugin": "moteus_servo", "contract": "servo", "groups": {"can": "CAN bus"}, "parts": []}),
+             *subscriber.records_for("can/11", "CAN 11", "servo", {}, {}, source="moteus_servo", period_s=10.0, address="unix:x",
+                                     parent="can"),
+             *subscriber.error_lines("can/12", "CAN 12", "NoComponent", "none", source="moteus_servo", period_s=10.0, parent="can")]
+    entities = [line for line in lines if line["record"] == "entity"]
+    assert len(entities) == 3
+    for line in entities:
+        assert validate(from_dict(line)) == [], line
+    assert [line.get("part_of") for line in entities] == [None, "can", "can"]

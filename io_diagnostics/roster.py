@@ -117,6 +117,10 @@ class Roster:
                 continue
             if rel in skip or (entity.hardware_id and entity.hardware_id in skip):
                 continue
+            # WHY: the device row is THIS device; a remembered one naming another device's hardware id is someone else's row
+            # (2026-12-11: a 11-15 "fdcanusb 0607623A" row under the host's empty key renamed the computer once moteus matched host)
+            if not rel and entity.hardware_id and entity.hardware_id != hardware_id:
+                continue
             job.cache.entities[rel] = entity
             job.cache.order.append(rel)
             if item.get("icon"):

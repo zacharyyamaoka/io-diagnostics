@@ -252,3 +252,34 @@ def test_a_broken_ledger_is_named_and_the_host_starts_empty(tmp_path):
     [source] = [source for source in rack.state()["host"]["sources"] if source["name"] == "last-known tree"]
     assert source["state"] == "skipped" and "unreadable" in source["note"]
     assert json.loads(ledger.read_text())["devices"]  # rewritten whole with what it saw now
+
+
+# ----- a remembered row of ANOTHER device never takes this device's row ----------------------------------------------------
+def test_a_remembered_device_row_naming_another_device_is_not_restored(tmp_path):
+    """Zach, 2026-12-11: "why are all of these things appearing under the CANFD? I feel like they all belong under a computer".
+
+    The ledger kept a ``moteus_servo|`` entry (the host's empty hardware id) whose device row was fdcanusb 0607623A, from a
+    2026-11-15 run. When moteus_servo began matching ``host`` (PEP 0012) that row was restored onto the host: the computer
+    row read "fdcanusb · 0607623A" with the adapter's serial, model and actions, and every computer part hung under it."""
+
+    from types import SimpleNamespace
+
+    from contract.record import Entity, to_dict
+
+    from io_diagnostics.runner import JobCache
+
+    ledger = ledger_in(tmp_path)
+    ledger.parent.mkdir(parents=True)
+    foreign = Entity("", "fdcanusb 0607623A", "host", hardware_id="usb:0483:5740:0607623A", identity={"serial_number": "0607623A"})
+    own = Entity("can", "CAN bus", "bus")
+    ledger.write_text(json.dumps({"devices": {"moteus_servo|": {"plugin": "moteus_servo", "device": "", "order": ["", "can"], "entities": {
+        "": {"entity": to_dict(foreign), "last_heard": 1.0}, "can": {"entity": to_dict(own), "last_heard": 1.0}}}}}))
+    job = SimpleNamespace(spec=SimpleNamespace(name="moteus_servo"), cache=JobCache())
+    roster_module.Roster(ledger).restore(job, "")
+    assert "" not in job.cache.entities, "another device's row must never be restored onto this device"
+    assert "can" in job.cache.entities  # the plugin's own rows still come back
+
+    # the same device's own row (its hardware id, or none at all) still restores its name
+    job = SimpleNamespace(spec=SimpleNamespace(name="moteus_servo"), cache=JobCache())
+    roster_module.Roster(ledger).restore(job, "usb:0483:5740:0607623A")
+    assert job.cache.entities == {}  # a different key: nothing

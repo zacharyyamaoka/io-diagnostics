@@ -568,6 +568,10 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
             path = absolute(record.path, device_path)
             if path == device_path:
                 base = entities[device_path]
+                # WHY: a device-row record naming ANOTHER device's hardware id is that device's row, never this one's name and
+                # identity (2026-12-11: the computer row read "fdcanusb · 0607623A"). The host has no hardware id of its own.
+                if record.hardware_id and record.hardware_id != base.hardware_id and (base.hardware_id or device_path == HOST_PATH):
+                    continue
                 entities[device_path] = dataclasses.replace(
                     base, name=record.name or base.name, identity={**base.identity, **dict(record.identity)},
                     owner=record.owner or job.spec.name, actions=record.actions or base.actions,

@@ -298,9 +298,10 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
 
     stamp = time.time()
     common = {"schema": SCHEMA, "path": entity, "source": source, "stamp": stamp, "expected_period_s": period_s}
+    # WHY no "via": in the record contract via is the tree's parent edge, and part_of already is one; how the part is reached
+    # rides on the component status's "via" value (2026-12-11: "has both via and part_of" on every subscriber row)
     lines: list[dict] = [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": "node",
-                          "part_of": parent, "hardware_id": hardware_id or f"like_keras:{source}/{entity}", "owner": source,
-                          "via": "like_keras"}]
+                          "part_of": parent or None, "hardware_id": hardware_id or f"like_keras:{source}/{entity}", "owner": source}]
     record = got.get("diagnostics")
     if record is not None:
         level = record.level if record.level in LEVELS else "unknown"
@@ -325,8 +326,8 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
 
 
 def error_lines(entity: str, title: str, code: str, message: str, *, source: str, period_s: float, parent: str = "") -> list[dict]:
-    return [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": "node", "part_of": parent, "owner": source,
-             "hardware_id": f"like_keras:{source}/{entity}", "via": "like_keras"},
+    return [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": "node", "part_of": parent or None,
+             "owner": source, "hardware_id": f"like_keras:{source}/{entity}"},
             {"schema": SCHEMA, "record": "status", "path": entity, "name": f"{title}: component", "level": "error", "code": code,
              "message": message, "source": source, "stamp": time.time(), "expected_period_s": period_s}]
 
@@ -347,8 +348,8 @@ def diagnose(table: dict) -> list[dict]:
     wait_s = float(table.get("wait_s", WAIT_S))
     lines: list[dict] = []
     for group, title in (table.get("groups") or {}).items():
-        lines.append({"schema": SCHEMA, "record": "entity", "path": group, "name": title, "kind": "bus", "part_of": "",
-                      "owner": source, "via": "like_keras"})
+        lines.append({"schema": SCHEMA, "record": "entity", "path": group, "name": title, "kind": "bus", "part_of": None,
+                      "owner": source})  # no parent edge: the host hangs it on the device the plugin runs for
     for part in table.get("parts", []):
         entity = part["entity"]
         title = part.get("title") or part.get("name") or entity
