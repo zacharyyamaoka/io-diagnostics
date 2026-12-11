@@ -27,7 +27,19 @@ CASES = ROOT / "tests" / "fixtures" / "plugins" / "cases" / "case_plugin.py"
 # here; it refuses (EPERM, before anything runs) a real driver module unless passive_guard.py stands in front of it
 # (which allows only describe / diagnose --passive), and an io-diagnostics once/serve/tray/act that names neither
 # --plugins nor --fixture (it would load plugins.d). pytest imports this module at collection, so it covers the suite.
-REAL_DRIVER_MODULES = ("moteus_servo.diagnostics", "intel_rgbd.diagnostics")
+# WHY driver_realsense.diagnostics (lane rs-config, 2026-12-10): the RealSense driver moved to its own package that day and the
+# shipped intel_rgbd.toml runs ``-m driver_realsense.diagnostics``, which this list no longer caught.
+REAL_DRIVER_MODULES = ("moteus_servo.diagnostics", "intel_rgbd.diagnostics", "driver_realsense.diagnostics")
+FAKE_REALSENSE_SEAM = ROOT / "tests" / "fixtures" / "realsense-fake-sdk"
+
+
+def _fake_realsense_world(env) -> bool:
+    """The RealSense driver runs on its own fake SDK (tests/fixtures/realsense-fake-sdk): the seam is on PYTHONPATH and the world
+    it names is one ``fake_world.build`` made. Then its sitecustomize takes the process over before the real module can run."""
+
+    env = env if env is not None else os.environ
+    world = env.get("IO_DIAGNOSTICS_FAKE_REALSENSE", "")
+    return bool(world) and (Path(world) / "ports.json").is_file() and str(FAKE_REALSENSE_SEAM) in env.get("PYTHONPATH", "").split(os.pathsep)
 HOST_VERBS = ("once", "serve", "tray", "act", "expect", "forget", "retire")
 TRIPPED: list[list[str]] = []
 
@@ -38,7 +50,8 @@ def tripwire_refuses(argv, env=None) -> str:
     words = [os.fspath(word) for word in ([argv] if isinstance(argv, (str, bytes, os.PathLike)) else list(argv))]
     words = [word.decode() if isinstance(word, bytes) else word for word in words]
     guarded = len(words) > 1 and words[1].endswith("passive_guard.py")
-    if any(word in REAL_DRIVER_MODULES for word in words) and not guarded:
+    faked = "driver_realsense.diagnostics" in words and _fake_realsense_world(env)
+    if any(word in REAL_DRIVER_MODULES for word in words) and not guarded and not faked:
         return "a real driver module without passive_guard.py in front of it"
     # the host's own reset_port utility (docs/usb-reset.md): the real usbreset / uhubctl only ever as a fake under the temp dir,
     # and a real (not dry) reset only with a fake sysfs tree named in the environment, so no test can reset a real port

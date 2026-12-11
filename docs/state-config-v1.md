@@ -208,6 +208,13 @@ was set), **rejected** (an error, or the board kept another value: `the board ke
 a gate, the safety rule, a bad value), and **not saved** (`value != stored`, from `unsaved`). A bar collects them: "3 changes live,
 not saved · Save to board · Revert all".
 
+**A board that stores nothing** (no writable row has a `stored` value: a RealSense keeps its options in RAM; lane rs-config,
+2026-12-10) has no Save and no Revert all. Its bar says a power cycle puts the defaults back, counts the settings not at their
+default, and offers **Reset all to defaults**: `/config/reset {path, token, to: "default"}` with no key, which runs the plugin's
+`reset_config --to default` once and reads every row back. A board that stores keeps the old rule (no key = `to: "stored"` only).
+A driver that refuses a write itself (exit 3, `ActionRefused`: a RealSense whose Command tab streams it, `camera_free`) has its
+message shown on the row. Proven on the shipped intel_rgbd plugin over driver_realsense's fake SDK: `tests/test_realsense_config_cell.py`.
+
 **What the host guarantees**, whatever the page does:
 1. a write is a **run** of the plugin's own action (a recording, `RunStarted` / `RunEnded`), preceded by a dry run of the same
    write for the plugin's own confirm token, and goes through the same **gates** as a watch: a person's tool holding the port,

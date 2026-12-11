@@ -329,8 +329,12 @@ class ConfigEditor:
             if target is None:
                 return {"ok": False, "refused": "NoTarget", "message": f"{key} has no {'deployment record value' if to == 'expected' else to + ' value'} to go back to"}
             return self.set(path, token, key, target, confirm_safety, reset=to)
+        stores = any(row.stored is not None for (p, _k), row in job.cache.configs.items() if p == rel and row.writable)
+        if to == "default" and not stores:
+            return self._reset_all_to_default(session, job, rel, entity, path, confirm_safety)
         if to != "stored":
-            return {"ok": False, "refused": "BadRequest", "message": "every setting can only go back to the stored values"}
+            return {"ok": False, "refused": "BadRequest", "message": "every setting can only go back to the stored values"
+                    + ("" if stores else " or, on a board that stores nothing, the defaults")}
         changed = [row for (p, _k), row in job.cache.configs.items() if p == rel and row.writable and row.stored is not None and not same_value(row.value, row.stored)]
         if any(row.safety for row in changed):
             problems = [self._safety(job, rel, row) for row in changed if row.safety]
@@ -353,6 +357,43 @@ class ConfigEditor:
         return {"ok": ran["ok"], "state": "reverted" if ran["ok"] else "rejected", "reverted": [row.key for row in changed], "message": ran["message"],
                 "run_id": ran["run_id"]}
 
+    def _reset_all_to_default(self, session, job, rel: str, entity, path: str, confirm_safety: bool) -> dict:
+        """Every writable setting back to its default, live: the plugin's ``reset_config --to default`` with no key.
+
+        WHY (lane rs-config, 2026-12-10): a board that keeps its settings in RAM and stores nothing (a RealSense: no ``stored``
+        value, no Save) has no "Revert all" to the stored values; what a person wants there is what a power cycle would give, the
+        device's own defaults, in one press. Each row's read-back says whether the board took it. Only for such a board: one that
+        stores (moteus) keeps "every setting goes back to the stored values" (tests/test_config_edit.py)."""
+
+        rows = [row for (p, _k), row in job.cache.configs.items() if p == rel and row.writable]
+        if not rows or any(row.default is None for row in rows):
+            return {"ok": False, "refused": "NoTarget", "message": "this board does not name a default for every setting"}
+        changed = [row for row in rows if not same_value(row.value, row.default)]
+        if any(row.safety for row in changed):
+            if confirm_safety is not True:
+                return {"ok": False, "refused": "SafetyConfirmRequired", "message": "some of these are safety settings: they need the second confirm"}
+            problem = next((found for found in (self._safety(job, rel, row) for row in changed if row.safety) if found), None)
+            if problem:
+                return {"ok": False, "refused": "SafetyRefused", "message": problem}
+        blocked = self._gate(job, rel)
+        if blocked:
+            return {"ok": False, "state": "refused", "refused": "Blocked", "message": f"not reset: {blocked}"}
+        ran = self._run(job, rel, path, "reset_config", ["--to", "default"])
+        after = {row.key: self._row(job, rel, row.key) for row in rows}
+        kept = [key for key, row in after.items() if row is not None and not same_value(row.value, row.default)]
+        ok = ran["ok"] and not kept
+        with self._lock:
+            for row in rows:
+                self.edits.pop((job.key, rel, row.key), None)
+        name = self.host._display_name(path, entity)
+        self._log("ConfigReset" if ok else "ConfigRejected", "info" if ok else "warn",
+                  f"{name}: " + (f"{len(changed)} setting{'s' if len(changed) != 1 else ''} reset to the defaults" if ok
+                                 else f"reset to the defaults did not complete: {ran['message'] or 'still not the default: ' + ', '.join(kept)}"),
+                  path, entity.hardware_id if entity else "", keys=[row.key for row in changed], accepted=ok, run_id=ran["run_id"], to="default",
+                  session=session.token[:6])
+        return {"ok": ok, "state": "reset" if ok else "rejected", "reset": [row.key for row in changed],
+                "message": "" if ok else ran["message"] or "still not the default: " + ", ".join(kept), "run_id": ran["run_id"]}
+
     # --- one write as a run -------------------------------------------------------------------------------------------
     def _run(self, job, rel: str, path: str, action: str, extra: list[str]) -> dict:
         """A dry run (for the plugin's own confirm token), then the real run, waited for; the ``config`` records it prints go
@@ -372,8 +413,10 @@ class ConfigEditor:
         host._apply_run_records(job, result.get("records") or [])
         ok = result.get("outcome") == "ok" and run.exit_code in (0, None)
         message = result.get("message") or ""
+        # WHY ActionRefused too (lane rs-config, 2026-12-10): a driver that checks its own preconditions (a RealSense's camera_free:
+        # the Command tab streams it) refuses with exit 3 and says why; "the plugin exited 3" told the person nothing
         for record in reversed(result.get("records") or []):
-            if isinstance(record, dict) and record.get("code") == "ConfigRejected" and record.get("message"):
+            if isinstance(record, dict) and record.get("code") in ("ConfigRejected", "ActionRefused") and record.get("message"):
                 ok, message = False, str(record["message"])
                 break
         return {"ok": ok, "message": "" if ok else message or f"the plugin exited {run.exit_code}", "run_id": run.id}

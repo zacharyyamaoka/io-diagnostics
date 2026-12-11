@@ -128,6 +128,9 @@ def absolute(path: str | None, device_path: str) -> str | None:
     return device_path if path == "" else f"{device_path}/{path}"
 
 
+_ALIASES: dict[str, str] = {}  # hardware_id -> the path its plugin last named that device by (``reroot``)
+
+
 def reroot(records: list, device_path: str, hardware_id: str) -> tuple[list, str | None]:
     """A plugin that builds its own paths (``host/usb-6-2/d405-<serial>``) is re-rooted by IDENTITY: the entity that
     carries the device's ``hardware_id`` IS the device row, and everything under its path moves with it.
@@ -141,7 +144,15 @@ def reroot(records: list, device_path: str, hardware_id: str) -> tuple[list, str
                   and not record.part_of and record.path not in (None, "", ".", device_path)
                   and not record.path.startswith(device_path + "/")), None)
     if alias is None:
-        return records, None
+        # WHY remembered (lane rs-config, 2026-12-10): a write's read-back (``act`` -> config records) and a ``follow`` / ``watch``
+        # line carry no entity, so with nothing to learn the alias from, a RealSense set_config's read-back landed on a stray
+        # ``host/usb-6-1/d435-...`` key and the page said "the board kept 64 (asked 40)". The alias is the last one this
+        # hardware_id's entity named; a diagnose that names a new one (a re-plug to another port) replaces it.
+        alias = _ALIASES.get(hardware_id)
+        if alias is None or alias == device_path or alias.startswith(device_path + "/"):
+            return records, None
+    else:
+        _ALIASES[hardware_id] = alias
 
     def move(path: str | None) -> str | None:
         if path is None:

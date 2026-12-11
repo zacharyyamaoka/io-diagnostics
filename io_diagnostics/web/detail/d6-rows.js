@@ -369,6 +369,17 @@
     if (answer.data.ok) C.last.clear();
     refreshNode(); ctx.redraw();
   }
+  // WHY (lane rs-config, 2026-12-10): a board that stores nothing (a RealSense keeps its options in RAM: no stored value, no Save)
+  // has no "Revert all"; its one-press way back is the device's own defaults, what a power cycle would leave (config_edit.reset)
+  async function resetDefaults(ctx, confirmSafety) {
+    E.busy = true; ctx.redraw();
+    const answer = await post('/api/v1/config/reset', { path: E.path, token: E.token, to: 'default', confirm_safety: Boolean(confirmSafety) });
+    E.busy = false;
+    if (answer.data.refused === 'SafetyConfirmRequired') { C.modal = { kind: 'defaults-safety' }; ctx.redraw(); return; }
+    E.error = answer.data.ok ? '' : answer.data.message || 'the board did not reset';
+    if (answer.data.ok) { C.last.clear(); C.draft.clear(); }
+    refreshNode(); ctx.redraw();
+  }
   async function revertAll(ctx, confirmSafety) {
     E.busy = true; ctx.redraw();
     const answer = await post('/api/v1/config/reset', { path: E.path, token: E.token, to: 'stored', confirm_safety: Boolean(confirmSafety) });
@@ -451,6 +462,8 @@
     const rows = query ? all.filter((r) => `${r.key} ${show(r.value, r.unit)} ${r.expected_source}`.toLowerCase().includes(query)) : all;
     const differs = all.filter((r) => r.differs).length;
     const unsaved = all.filter((r) => r.unsaved);
+    const stores = all.some((r) => r.writable && r.stored !== null && r.stored !== undefined);
+    const offDefault = stores ? [] : all.filter((r) => r.writable && r.default !== null && r.default !== undefined && String(r.default) !== String(r.value));
     const sp = spec(kind, 'config');
     const mode = sp.sort || 'name';
     const tree = build(rows, { idOf: (r) => r.key, nameOf: (r) => r.key, sp, mode });
@@ -458,7 +471,11 @@
     const canEdit = detail.editable;
     const editButton = live ? `<button class="btn er-edit-btn on" data-er-stop aria-pressed="true" title="Stop editing: the live values stay as they are">Editing · Stop</button>`
       : `<button class="btn er-edit-btn" data-er-start${canEdit ? '' : ' disabled'} title="${canEdit ? 'Change settings live on the board' : 'this driver does not let the page change settings'}">Edit…</button>`;
-    const bar = live
+    const bar = live && !stores
+      ? `<div class="er-bar" role="status" data-er-ram><span>Editing ${esc(E.board)} · changes apply live; it stores nothing, so a power cycle puts the defaults back`
+        + `${offDefault.length ? ` · <b>${offDefault.length} setting${offDefault.length === 1 ? '' : 's'} not at the default</b>` : ''}</span>`
+        + `${offDefault.length ? `<span class="er-bar-b"><button class="btn" data-er-defaults${E.busy ? ' disabled' : ''}>Reset all to defaults</button></span>` : ''}</div>`
+      : live
       ? `<div class="er-bar${unsaved.length ? ' dirty' : ''}" role="status"><span>${unsaved.length ? `<b>${unsaved.length} change${unsaved.length === 1 ? '' : 's'} live, not saved</b>` : `Editing ${esc(E.board)} · changes apply live, the moment you press Enter`}</span>`
         + `${unsaved.length ? `<span class="er-bar-b"><button class="btn primary" data-er-save${E.busy ? ' disabled' : ''}>Save to board</button><button class="btn" data-er-revert${E.busy ? ' disabled' : ''}>Revert all</button></span>` : ''}</div>`
       : unsaved.length ? `<div class="er-bar dirty" role="status"><span><b>${unsaved.length} setting${unsaved.length === 1 ? '' : 's'} live, not saved to the board</b> · Edit… to save or revert them</span></div>` : '';
@@ -476,11 +493,13 @@
     if (!m) return '';
     if (m.kind === 'start') {
       return `<div class="d6-modal" data-er-modal role="dialog" aria-modal="true" aria-label="Edit the configuration"><div class="d6-modal-c"><h3>Edit the configuration of ${h.esc(m.board)}?</h3>`
-        + `<p>Each change is applied to the <b>running board</b> the moment you press Enter, and the board reads it back so you can see whether it accepted it. It is kept across a restart only when you press <b>Save to board</b>; <b>Revert all</b> puts the stored values back.</p>`
+        + (m.stores === false
+          ? `<p>Each change is applied to the <b>running device</b> the moment you press Enter, and the device reads it back so you can see whether it accepted it. It stores nothing: a power cycle or a reset puts its defaults back, and <b>Reset all to defaults</b> does it now.</p>`
+          : `<p>Each change is applied to the <b>running board</b> the moment you press Enter, and the board reads it back so you can see whether it accepted it. It is kept across a restart only when you press <b>Save to board</b>; <b>Revert all</b> puts the stored values back.</p>`)
         + `<p class="muted">Safety settings (current limits, gains, limits, watchdog, ratio) ask once more, and are written only to a stopped board. Every change is logged in Activity. Editing ends when you leave this tab.</p>`
         + `<div class="d6-modal-b"><button class="btn" data-er-cancel>Cancel</button><button class="btn primary" data-er-confirm="start" autofocus>Start editing</button></div></div></div>`;
     }
-    const what = m.kind === 'revert-safety' ? 'Some of the live changes are safety settings.' : `<b>${h.esc(m.title)}</b> is a safety setting.`;
+    const what = m.kind === 'revert-safety' || m.kind === 'defaults-safety' ? 'Some of the live changes are safety settings.' : `<b>${h.esc(m.title)}</b> is a safety setting.`;
     return `<div class="d6-modal" data-er-modal role="alertdialog" aria-modal="true" aria-label="Safety setting"><div class="d6-modal-c"><h3>Change a safety setting on ${h.esc(E.board)}?</h3>`
       + `<p>${what} The board must be <b>stopped</b> (mode 0) and nothing may be running on its bus; the host refuses it otherwise.</p>`
       + `<div class="d6-modal-b"><button class="btn" data-er-cancel>Cancel</button><button class="btn primary moves" data-er-confirm="${m.kind}" autofocus>Apply safety change</button></div></div></div>`;
@@ -489,7 +508,12 @@
   // clicks of the Configuration tab (the page's own buttons, by data-er-*)
   function configClick(target, ctx, detail) {
     const path = ctx.node.path;
-    if (target.closest('[data-er-start]')) { C.modal = { kind: 'start', board: `${ctx.node.name}${detail.badge && detail.badge.kind === 'can' ? ` · ${detail.badge.text.split(' · ')[1] || ''}` : ''}` }; ctx.redraw(); return true; }
+    if (target.closest('[data-er-start]')) {
+      const stores = (detail.config || []).some((r) => r.writable && r.stored !== null && r.stored !== undefined);
+      C.modal = { kind: 'start', stores, board: `${ctx.node.name}${detail.badge && detail.badge.kind === 'can' ? ` · ${detail.badge.text.split(' · ')[1] || ''}` : ''}` };
+      ctx.redraw();
+      return true;
+    }
     if (target.closest('[data-er-stop]')) { stopEdit(); ctx.redraw(); return true; }
     if (target.closest('[data-er-cancel]')) { C.modal = null; ctx.redraw(); return true; }
     const confirm = target.closest('[data-er-confirm]');
@@ -499,11 +523,13 @@
       if (m && m.kind === 'start') { startEdit(ctx, path); return true; }
       if (m && m.kind === 'safety') { const row = (detail.config || []).find((r) => r.key === m.key); if (row) apply(ctx, row, m.raw, true, m.resetTo); }
       if (m && m.kind === 'revert-safety') revertAll(ctx, true);
+      if (m && m.kind === 'defaults-safety') resetDefaults(ctx, true);
       ctx.redraw();
       return true;
     }
     if (target.closest('[data-er-save]')) { saveAll(ctx); return true; }
     if (target.closest('[data-er-revert]')) { revertAll(ctx, false); return true; }
+    if (target.closest('[data-er-defaults]')) { resetDefaults(ctx, false); return true; }
     const open = target.closest('[data-er-resetopen]');
     if (open) { const key = open.dataset.erResetopen; if (C.resetOpen.has(key)) C.resetOpen.delete(key); else C.resetOpen.add(key); ctx.redraw(); return true; }
     const reset = target.closest('[data-er-reset]');
