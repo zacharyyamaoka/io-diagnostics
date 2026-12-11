@@ -1,0 +1,16 @@
+# Fixture plugin: the cell's sorting belt (CAN 51 on a moteus, --conveyor 51 as plugins.d/moteus_servo.toml passes it) on driver_moteus'
+# RobotDx plugin, replayed (conveyor_replay.py), on the F1 fixture's fdcanusb 272813EF, with the shipped Command console on driver_moteus'
+# FIRMWARE TWIN. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-conveyor --port 0 --no-udev
+name = "conveyor_replay"
+command = ["{python}", "{here}/conveyor_replay.py"]
+timeout_s = 10
+period_s = 5
+matches = ["usb:0483:5740"]
+
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_moteus", "python", "{root}/io_diagnostics/consoles/moteus_console.py"]
+entities = ["can/*"]
+backend = "firmware_twin"
+panel = "servo"
+verbs = "moteus"
