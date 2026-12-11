@@ -4566,7 +4566,7 @@ class Host:
                         "diagnose_args": list(spec.diagnose_args), "cwd": str(spec.cwd),
                         "timeout_s": spec.timeout_s, "act_timeout_s": spec.act_timeout_s, "period_s": spec.period_s,
                         "enabled": spec.enabled, "replay": spec.replay, "exclusive": spec.exclusive,
-                        "kind": spec.kind, "attach": spec.attach or None,
+                        "kind": spec.kind, "via": spec.via, "attach": spec.attach or None,
                         "pause_while": list(spec.pause_while), "pause_tail_s": spec.pause_tail_s or None,
                         "pause_tail_dirs": list(spec.pause_tail_dirs),
                         "pause_while_json": [{"glob": rule.glob, "match": dict(rule.match), "reason": rule.reason}

@@ -612,7 +612,7 @@ viewers, and what the rack session runner can read.
   "plugins": [
     {"name": "moteus_servo", "file": ".../plugins.d/moteus_servo.toml", "command": ["..."], "diagnose_args": [],
      "cwd": "...", "timeout_s": 20.0, "act_timeout_s": 900.0, "period_s": 30.0, "enabled": true, "replay": false,
-     "exclusive": "rack-bus", "kind": "driver", "attach": null, "pause_while": [], "pause_tail_s": null,
+     "exclusive": "rack-bus", "kind": "driver", "via": "subprocess", "attach": null, "pause_while": [], "pause_tail_s": null,
      "pause_tail_dirs": [], "pause_while_json": [], "paused_by": null, "pause_reason": null,
      "description": "moteus boards",
      "matches": ["usb:0483:5740"],
@@ -624,6 +624,9 @@ viewers, and what the rack session runner can read.
   ]
 }
 ```
+
+`via` (2026-12-11) is `subprocess` (the driver's own diagnostics module) or `like_keras` (a `kind = "component"` declaration: the
+host's subscriber reads the parts' component ports only, docs/component-plugins.md); such a plugin lists as `kind` `driver`.
 
 `outcome` is `ok`, `malformed` (some lines rejected), `crashed`, `timeout` or `not_started`; the same outcome is the
 host check on the device row. `follow` is `null` unless the plugin's `describe` declares `follow` (docs/build-plan-v1.md

@@ -7,6 +7,8 @@ tests/test_conveyor_part_pages.js."""
 
 from __future__ import annotations
 
+import tomllib
+
 import json
 import math
 from pathlib import Path
@@ -23,11 +25,14 @@ FIXTURE = ROOT / "tests" / "fixtures" / "plugins-conveyor"
 RECORDING = json.loads((FIXTURE / "conveyor_recording.json").read_text())
 
 
-def test_the_shipped_moteus_declaration_names_can_51_as_the_belt():
-    spec, notes = load_plugin(ROOT / "plugins.d" / "moteus_servo.toml")
-    command = list(spec.command)
-    at = command.index("--conveyor")
-    assert notes == [] and command[at + 1] == "12038DC8:51" and command.count("--conveyor") == 1
+def test_the_shipped_moteus_declaration_no_longer_passes_the_belt():
+    """Retired 2026-12-11 (PEP 0012; Zach: "from now on robotdx should only communicate to component via like keras component"): the
+    shipped moteus declaration is a component declaration, and the driver_moteus.diagnostics flags this pinned (--conveyor 12038DC8:51) went with
+    its subprocess. The export tool stays (tests below); the flags come back as component part args or an attach target."""
+
+    declared = tomllib.loads((ROOT / "plugins.d" / "moteus_servo.toml").read_text())
+    assert declared["kind"] == "component"
+    assert not {"--hardware-folder", "--description-parts", "--description-path", "--conveyor"} & set(declared["command"])
 
 
 def test_the_recorded_describe_declares_the_conveyor_page():

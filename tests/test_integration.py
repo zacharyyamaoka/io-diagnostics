@@ -29,7 +29,9 @@ PLUGINS_D = ROOT / "plugins.d"
 LIVE_PASSIVE = ROOT / "tests" / "fixtures" / "plugins-live-passive"
 FIXTURE_PLUGINS = ROOT / "tests" / "fixtures" / "plugins"
 RACK_PC = "bam-GPU"
-DRIVERS = {"moteus_servo": "driver_moteus.diagnostics", "intel_rgbd": "driver_realsense.diagnostics"}
+# WHY no moteus_servo (2026-12-11, Zach: "from now on robotdx should only communicate to component via like keras component"): its
+# declaration is kind = "component" and its driver_moteus.diagnostics subprocess is retired (tests/test_component_plugin.py pins it).
+DRIVERS = {"intel_rgbd": "driver_realsense.diagnostics"}
 
 
 def walk(node: dict):
@@ -307,9 +309,6 @@ def test_live_the_real_drivers_run_through_the_host_passively_and_hang_under_the
             assert job["last_run"]["accepted"] > 1, (name, job)  # not just a DeviceNotFound event
     tree = out["state"]["tree"]
     by_path = {node["path"]: node for node in walk(tree)}
-    for job in runs["moteus_servo"]:  # the adapter IS the OS row; its CAN bus hangs under it, boards under the bus
-        bus = by_path[job["device_path"] + "/can"]
-        assert (bus["owner"], bus["kind"], bus["level"]) == ("moteus_servo", "bus", "unknown")
     for job in runs["intel_rgbd"]:
         camera = next(node for node in walk(tree) if node["path"] == job["device_path"])
         assert camera["owner"] == "intel_rgbd" and camera["level"] == "unknown"  # PassiveOnly: the SDK was not asked

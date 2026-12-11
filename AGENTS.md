@@ -18,3 +18,12 @@ append-only, readable as an Obsidian Base (vault `Decisions/BASE - Decisions.bas
   `supersedes: "[[NNNN-old]]"`; set the old one's `status: superseded` and `superseded_by:`.
 - Name the new record in your handoff in one line.
 <!-- decisions:end -->
+
+## RobotDx talks to a part only through its like_keras component
+
+Zach, 2026-12-11: "from now on robotdx should only communicate to component via like keras component". A part whose driver has a
+like_keras component is declared `kind = "component"` in `plugins.d/` and read by `plugins/component_subscriber.py` from the
+component's ports (`current_state`, `current_config`, `diagnostics`) only. Never add or revive a driver's own diagnostics
+subprocess for such a driver: `io_diagnostics/plugins.py` refuses it (`COMPONENT_DRIVERS`). When a driver gains a component,
+move its declaration over and list it there. How: `docs/component-plugins.md`; why: `docs/peps/0012-robotdx-reaches-a-part-only-through-its-like.md`.
+

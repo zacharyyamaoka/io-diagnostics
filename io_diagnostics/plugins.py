@@ -49,7 +49,7 @@ DEFAULT_ACT_TIMEOUT_S = 900.0
 MATCH_KINDS = ("usb", "pci", "pci-class", "by-id", "tty", "v4l", "netdev", "host", "composite")
 KNOWN_KEYS = {"name", "command", "cwd", "timeout_s", "period_s", "timeout", "period", "matches", "enabled", "replay", "env",
               "description", "diagnose_args", "exclusive", "act_timeout_s", "act_timeout", "kind", "attach", "pause_while",
-              "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console"}
+              "pause_tail_s", "pause_tail_dirs", "pause_while_json", "console", "component"}
 CONSOLE_KEYS = {"command", "entities", "backend", "panel", "verbs", "images", "syntax", "serial_flag", "serial_from"}
 # WHY serial_from (lane camera-routes, 2026-12-10): a RealSense's USB serial is not its RealSense serial, and with two D435s on one
 # host only the RealSense serial opens the right one. The driver already pairs the two (driver_realsense.diagnostics match_sdk:
@@ -66,6 +66,19 @@ CONSOLE_BACKENDS = ("firmware_twin", "real")
 # (round 3 brief, "CLI as the seam"; https://www.monitoring-plugins.org/doc/guidelines.html). A check has no matches:
 # it declares the one entity its result attaches to.
 KINDS = ("driver", "check")
+# WHY a third declared kind (Zach, 2026-12-11: "from now on robotdx should only communicate to component via like keras component"):
+# a "component" declaration names parts, not a driver's diagnostics module. The host runs ONE subscriber of its own
+# (plugins/component_subscriber.py) that reads each part's like_keras component ports (current_state, current_config,
+# diagnostics) and nothing else; it is then an ordinary "driver" spec to the runner (same verbs, same JSON lines), with
+# ``via = "like_keras"``. docs/component-plugins.md, docs/peps/0012.
+DECLARED_KINDS = (*KINDS, "component")
+COMPONENT_KEYS = {"contract", "parts", "groups", "wait_s"}
+PART_KEYS = {"entity", "title", "name", "driver", "args", "args_list", "attach", "ports", "hz", "hardware_id"}
+SUBSCRIBER = ROOT / "plugins" / "component_subscriber.py"
+# The drivers that have a like_keras component (robot_drivers.component puts them in robot_components' component of their
+# type). Their own diagnostics subprocess is retired: a "driver" declaration that runs one is refused, naming the fix. A driver
+# not listed here (cameras, the computer, the lamps) keeps its subprocess until it moves; add it here when it does.
+COMPONENT_DRIVERS = {"driver_moteus": "servo"}
 # WHY aliases: docs/build-plan-v1.md names the keys "timeout, period"; the lane spec and this README say timeout_s /
 # period_s. Both mean seconds; the _s spelling wins when a file has both.
 KEY_ALIASES = {"timeout_s": "timeout", "period_s": "period", "act_timeout_s": "act_timeout"}
@@ -302,6 +315,9 @@ class PluginSpec:
     pause_tail_dirs: tuple[str, ...] = ()
     pause_while_json: tuple["JsonPause", ...] = ()
     console: ConsoleSpec | None = None
+    # how the host reaches the parts: "subprocess" (the driver's own diagnostics module) or "like_keras" (a kind = "component"
+    # declaration: the host's subscriber reads the parts' component ports only)
+    via: str = "subprocess"
 
     def accepts(self, device: dict) -> bool:
         return self.enabled and self.kind == "driver" and any(match.accepts(device) for match in self.matches)
@@ -395,8 +411,16 @@ def load_plugin(path: Path) -> tuple[PluginSpec, list[str]]:
     if not isinstance(exclusive, str) or (exclusive and not _NAME.match(exclusive)):
         raise PluginConfigError(f"{path.name}: exclusive must be a group name ([A-Za-z0-9_.-]), got {exclusive!r}")
     kind = data.get("kind", "driver")
-    if kind not in KINDS:
-        raise PluginConfigError(f"{path.name}: kind must be one of {KINDS}, got {kind!r}")
+    if kind not in DECLARED_KINDS:
+        raise PluginConfigError(f"{path.name}: kind must be one of {DECLARED_KINDS}, got {kind!r}")
+    via = "subprocess"
+    if kind == "component":
+        argv = [*argv, str(SUBSCRIBER), "--component", _component_json(path, data, name, numbers["period_s"], raw_matches)]
+        kind, via = "driver", "like_keras"
+    elif "component" in data:
+        raise PluginConfigError(f"{path.name}: a [component] table needs kind = \"component\"")
+    elif kind == "driver":
+        _refuse_retired_driver(path, argv)
     attach = data.get("attach", "")
     if kind == "check":
         if not isinstance(attach, str) or not attach.strip():
@@ -437,8 +461,42 @@ def load_plugin(path: Path) -> tuple[PluginSpec, list[str]]:
                       diagnose_args=tuple(_expand(part, here) for part in diagnose_args), exclusive=exclusive, kind=kind,
                       attach=str(attach).strip(), pause_while=tuple(pause_while),
                       pause_tail_s=float(tail_s or 0.0), pause_tail_dirs=tuple(tail_dirs or ()), pause_while_json=tuple(json_rules),
-                      console=console, **numbers)
+                      console=console, via=via, **numbers)
     return spec, notes
+
+
+def _refuse_retired_driver(path: Path, argv: list[str]) -> None:
+    """A "driver" declaration that runs the diagnostics of a driver that has a like_keras component is refused (Zach,
+    2026-12-11): RobotDx reaches that driver only through its component."""
+
+    for driver, contract in COMPONENT_DRIVERS.items():
+        if any(re.search(rf"(^|[/\s]){driver}(\.|/|$)", part) for part in argv):
+            raise PluginConfigError(
+                f"{path.name}: {driver} has a like_keras component ({contract!r}), and RobotDx talks to it only through that "
+                f"component's ports (Zach, 2026-12-11); its own diagnostics subprocess is retired. Declare kind = \"component\" "
+                "with [[component.parts]] instead (plugins.d/README.md, docs/component-plugins.md)")
+
+
+def _component_json(path: Path, data: dict, name: str, period_s: float, matches: list) -> str:
+    """The ``[component]`` table, checked, as the subscriber's ``--component`` JSON. Raises PluginConfigError."""
+
+    table = data.get("component")
+    if not isinstance(table, dict) or set(table) - COMPONENT_KEYS:
+        raise PluginConfigError(f"{path.name}: kind = \"component\" needs a [component] table of {sorted(COMPONENT_KEYS)}")
+    if not isinstance(table.get("contract"), str) or not table["contract"]:
+        raise PluginConfigError(f"{path.name}: component.contract names the parts' robot_drivers contract (\"servo\")")
+    parts = table.get("parts")
+    if not isinstance(parts, list) or not parts:
+        raise PluginConfigError(f"{path.name}: a component declaration lists its parts as [[component.parts]]")
+    for part in parts:
+        if not isinstance(part, dict) or set(part) - PART_KEYS or not isinstance(part.get("entity"), str) or not part["entity"]:
+            raise PluginConfigError(f"{path.name}: each [[component.parts]] has an entity path and only {sorted(PART_KEYS)}, got {part!r}")
+        if bool(part.get("driver")) == bool(part.get("attach")):
+            raise PluginConfigError(f"{path.name}: part {part['entity']!r} names exactly one of driver = \"module:Callable\" "
+                                    "(RobotDx runs its component) or attach = \"unix:...\" (a running deployment's ports)")
+    if "console" in data and data["console"] is not None and not isinstance(data["console"], dict):
+        raise PluginConfigError(f"{path.name}: console must be a table")
+    return json.dumps({**table, "plugin": name, "period_s": period_s, "matches": matches}, sort_keys=True)
 
 
 def _console(path: Path, table: Any, here: Path, cwd: Path) -> ConsoleSpec | None:

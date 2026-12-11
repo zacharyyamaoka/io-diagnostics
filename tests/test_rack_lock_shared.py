@@ -136,4 +136,6 @@ def test_the_live_precondition_is_pass_with_a_shared_holder(monkeypatch):
 def test_the_camera_no_longer_queues_behind_moteus_but_moteus_keeps_its_own_group():
     camera = tomllib.loads((ROOT / "plugins.d" / "intel_rgbd.toml").read_text())
     moteus = tomllib.loads((ROOT / "plugins.d" / "moteus_servo.toml").read_text())
-    assert "exclusive" not in camera and moteus["exclusive"] == "rack-bus"
+    # WHY no group for moteus since 2026-12-11: it is read through its like_keras component on the firmware twin (PEP 0012), which
+    # takes no rack bus lock; the camera still never queues behind it.
+    assert "exclusive" not in camera and "exclusive" not in moteus and moteus["kind"] == "component"

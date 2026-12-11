@@ -28,11 +28,12 @@ pause_while_json = [{ glob = "~/.local/state/rack/queue/pending/*.json", match =
                       reason = "a p0 job is ready" }]  # optional: ... nor while a JSON file has all these top-level values
 ```
 
-The two shipped declarations (`moteus_servo.toml`, `intel_rgbd.toml`) run the real drivers and are `enabled = true`
+`moteus_servo.toml` is a component declaration since 2026-12-11 (below: "Components"): its servos are read through their like_keras
+component on driver_moteus' firmware twin, and its old real-bus subprocess is retired. `intel_rgbd.toml` runs the real driver and is `enabled = true`
 (2026-10-22: plug in the rack and see live what is connected). Their default `diagnose` is query-only traffic to the
 hardware, behind the holder check and the rack bus lock, which the peer sessions sharing the rack approved; every
 write is an `act`, which the host runs only for a person (below). `tests/fixtures/plugins-live-passive/` declares
-the same two drivers with `diagnose_args = ["--passive"]` behind `passive_guard.py` (refuses any diagnose without
+intel_rgbd (moteus_servo's subprocess is retired) with `diagnose_args = ["--passive"]` behind `passive_guard.py` (refuses any diagnose without
 `--passive`, and any `act`): the real driver code on the real skeleton, with no adapter or camera opened. Tests
 never load `plugins.d` into a running host.
 
@@ -230,6 +231,14 @@ never a bare `Action` (actions travel inside their `Entity`).
 
 The host merges each run into what it already holds (latest per entity and check): a check that could not run this
 time is simply not re-sent, and its last record goes STALE on the host's clock.
+
+## Components: a part read through its like_keras component (`kind = "component"`)
+
+WHY (Zach, 2026-12-11): "from now on robotdx should only communicate to component via like keras component". A driver that has a
+like_keras component is never run as its own diagnostics subprocess: the host refuses such a `kind = "driver"` file
+(`io_diagnostics/plugins.py` `COMPONENT_DRIVERS`, today `driver_moteus`). Declare its parts instead; the host's
+`plugins/component_subscriber.py` subscribes to each part's `current_state` / `current_config` / `diagnostics` ports and draws the
+contract's page. `moteus_servo.toml` is the first. Keys and behaviour: `docs/component-plugins.md`.
 
 ## Checks: any Monitoring Plugins (Nagios) command, no code needed
 
