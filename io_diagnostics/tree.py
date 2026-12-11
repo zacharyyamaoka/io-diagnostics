@@ -44,8 +44,16 @@ RECENT_PATH = f"{HOST_PATH}/recently-seen"  # devices only seen, not expected (h
 COLLAPSED = frozenset({RECENT_PATH})  # groups a page starts closed (node "collapsed")
 GROUP_NAMES = {"usb": "USB", "pci": "PCI", "net": "Network", "tty": "Serial", "v4l": "Video"}
 GROUP_ICONS = {"usb": "usb", "pci": "pci", "net": "net", "tty": "tty", "v4l": "video"}
-ICONS = ("host", "group", "usb", "pci", "net", "tty", "video", "port", "hub", "adapter", "bus", "servo", "chip", "motor",
-         "camera", "stream", "webcam", "hid", "device")
+# The type icons a row can carry (web/tree/v6.js draws them; picked per type in docs/type_icons.py, Zach 2026-12-10: "at a
+# glance clearly see exactly what each type is"). "chip" is the pre-2026-12-10 name a plugin may still send: read as "controller".
+ICONS = ("host", "rig", "group", "usb", "port", "hub", "pci", "controller", "cpu", "memory", "gpu", "ssd", "hdd", "storage",
+         "ethernet", "wifi", "audio", "fan", "net", "tty", "video", "adapter", "bus", "servo", "motor", "joint", "camera", "webcam",
+         "stream", "keyboard", "mouse", "hid", "check", "device")
+OLD_ICON_NAMES = {"chip": "controller"}
+# PCI class code (base, sub) -> icon; base alone after. io_facts.pci gives attrs.class_code ("030000").
+PCI_ICONS = {("02", "00"): "ethernet", ("02", "80"): "wifi", ("04", "03"): "audio", ("04", "01"): "audio", ("0c", "03"): "usb",
+             ("06", "04"): "pci", ("06", "09"): "pci", ("04", "00"): "video", ("04", "80"): "controller"}
+PCI_BASE_ICONS = {"01": "storage", "03": "gpu", "0d": "wifi", "06": "controller", "08": "controller", "0c": "controller", "13": "controller"}
 # Skeleton kinds that are host structure, not hardware a driver owns: never matched to a plugin, no presence check.
 STRUCTURE_KINDS = ("host", "bus", "group", "port")
 FUNCTION_BUSES = ("tty", "v4l", "net")  # nodes a device exposes (lane B hangs them under it)
@@ -231,17 +239,42 @@ def device_icon(device: dict, functions: list[dict] = ()) -> str:
         return GROUP_ICONS.get(bus, "group") if kind == "bus" else "group"
     if kind == "port":
         return "port"
+    if bus == "pci":
+        return pci_icon(device)
     if bus != "usb":
         return GROUP_ICONS.get(bus, "device")
     if kind == "hub" or str(attrs.get("device_class") or "") == "09":
         return "hub"
     if kind == "camera" or attrs.get("video_nodes") or any(function.get("bus") == "v4l" for function in functions):
         return "camera"
-    if kind == "hid" or re.search(r"mouse|keyboard", str(device.get("label") or ""), re.I):
+    label = str(device.get("label") or "")
+    if re.search(r"mouse", label, re.I):
+        return "mouse"
+    if re.search(r"keyboard|\bK\d{3}\b|keychron|taurus", label, re.I):
+        return "keyboard"
+    if kind == "hid":
         return "hid"
+    if kind in ("storage", "audio"):
+        return "ssd" if kind == "storage" else "audio"
+    if kind == "wireless":
+        return "wifi"
     if attrs.get("ttys") or any(function.get("bus") == "tty" for function in functions):
         return "adapter"
     return "usb"
+
+
+def pci_icon(device: dict) -> str:
+    """A PCI function's icon from its class code (exact), its label only for the wireless NICs that report "Network controller"."""
+
+    attrs = device.get("attrs") or {}
+    code = str(attrs.get("class_code") or "")
+    if attrs.get("kind") == "capture":
+        return "video"
+    base, sub = code[:2], code[2:4]
+    icon = PCI_ICONS.get((base, sub)) or PCI_BASE_ICONS.get(base)
+    if icon == "ethernet" or (base == "02" and icon is None):
+        icon = "wifi" if re.search(r"wireless|wi-?fi|802\.11|wlan", str(device.get("label") or ""), re.I) else "ethernet"
+    return icon or "controller"
 
 
 def build_os_layer(hostname: str, skeleton: list[dict], extra_ports: set[str] | frozenset = frozenset()) -> OsLayer:
@@ -550,8 +583,10 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
                                                      assembly=moved_assembly(record.assembly, lambda rel: absolute_row(rel, device_path)))
                 if device_path == HOST_PATH and record.kind == "part":
                     host_parts.add(path)
-            if relative_path in cache.icons:
-                icons[path] = cache.icons[relative_path]
+            # WHY not the host row: the computer plugin describes the computer as a device; the row is still THE computer
+            # (Zach, 2026-12-10: "I liked how the old computer icon was I could clearly see it was a computer")
+            if relative_path in cache.icons and path != HOST_PATH:
+                icons[path] = OLD_ICON_NAMES.get(cache.icons[relative_path], cache.icons[relative_path])
         for status in cache.statuses.values():
             statuses.append(rebase(status, device_path))
         if cache.host_status is not None:
@@ -637,11 +672,15 @@ def _break_cycles(entities, parent, edge, children) -> None:
 
 def _plugin_icon(entity: Entity) -> str:
     kind = entity.kind
-    if kind in ("bus", "stream", "port", "host", "group"):
+    if kind in ("bus", "stream", "port", "host", "group", "joint"):
         return kind
+    if kind == "rig":
+        return "rig"
     if kind == "part":
-        return "motor" if re.search(r"motor", entity.name, re.I) else "chip"
-    return "chip" if kind == "node" else "device"
+        return "motor" if re.search(r"motor", entity.name, re.I) else "controller"
+    if kind == "node" and entity.path.rsplit("/", 1)[-1].startswith("check-"):
+        return "check"  # a check plugin's own row (check-dora_obsbot): a diagnosis, not hardware
+    return "controller" if kind == "node" else "device"
 
 
 # ----- rows: summarize + what the API returns per node ------------------------------------------------------------

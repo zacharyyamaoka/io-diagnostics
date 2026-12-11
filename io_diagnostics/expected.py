@@ -518,7 +518,7 @@ def evaluate(setup: ExpectedSetup, merged: tree.Merged, layer: tree.OsLayer, now
         view.rigs[path] = rig
         members = [found for found in view.found if found.rig is rig]
         entity, status = _rig_row(rig, path, members, merged, own, now, host_source, setup)
-        view.entities.append((entity, "group"))
+        view.entities.append((entity, "rig"))
         if status is not None:
             view.statuses.append(status)
     for path in physical_rows(merged, layer):

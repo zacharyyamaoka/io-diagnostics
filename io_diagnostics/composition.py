@@ -134,7 +134,7 @@ def add_to_layer(layer: tree.OsLayer, composites: list[Composite]) -> None:
                 rows[composite.path] = entity_of(composite, parent)
     layer.entities = rows
     for composite in ordered:
-        layer.icons[composite.path] = "group"
+        layer.icons[composite.path] = "rig"
         if composite.plugin:
             layer.device_paths[device_id(composite)] = composite.path
             layer.device_of_path[composite.path] = device_id(composite)
