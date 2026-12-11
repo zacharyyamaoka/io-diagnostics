@@ -1,5 +1,6 @@
 // Three new parts in the real page (lane three-parts, 2026-12-10, hardware off), on fixture F1's Computer:
 //   - the Hikrobot line-scan camera, the CHNSpec hyperspectral camera and the workcell lamps are each their own row under the Computer;
+//   - each row's contract page id is the driver's (cameras camera/rgb, camera/hyperspectral; the lamps switch/light, robot_drivers' SWITCH_LIGHT);
 //   - each row's tabs are its contract page's sections (cameras: Stream, Frame, Settings; lamps: State, Command, Settings);
 //   - every tab draws its panels, key elements MEASURED (visible, non-zero, inside the viewport, not covered), not just present;
 //   - the lamps' three acts are on their Utilities, and each camera's "open" check says it is the firmware twin.
@@ -21,11 +22,11 @@ const PLUGINS = process.env.IO_DIAG_THREE_PARTS_PLUGINS || path.join(H.ROOT, 'te
 const SHOTS = process.env.IO_DIAG_SHOTS || '';
 const MEASURED = [];
 const PARTS = [
-  { name: 'hikrobot', row: 'host/hikrobot-DA8996127', tabs: ['Stream', 'Frame', 'Settings'], label: /MV-CL043-A1GC/,
+  { name: 'hikrobot', page: 'camera/rgb', row: 'host/hikrobot-DA8996127', tabs: ['Stream', 'Frame', 'Settings'], label: /MV-CL043-A1GC/,
     settings: ['exposure time', 'gain'], filled: {}, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
-  { name: 'chnspec', row: 'host/chnspec-FSP261001', tabs: ['Stream', 'Frame', 'Settings'], label: /FS-19S/,
+  { name: 'chnspec', page: 'camera/hyperspectral', row: 'host/chnspec-FSP261001', tabs: ['Stream', 'Frame', 'Settings'], label: /FS-19S/,
     settings: ['exposure time', 'gain'], filled: { gain: /^2$/ }, panels: { Stream: 'stream', Frame: 'values', Settings: 'settings_form' } },
-  { name: 'lamps', row: 'host/lamps', tabs: ['State', 'Command', 'Settings'], label: /lamps/i,
+  { name: 'lamps', page: 'switch/light', row: 'host/lamps', tabs: ['State', 'Command', 'Settings'], label: /lamps/i,
     settings: ['watchdog timeout'], filled: { 'watchdog timeout': /^0$/ }, panels: { State: 'values', Command: 'command_form', Settings: 'settings_form' } },
 ];
 
@@ -70,6 +71,7 @@ async function measure(page, selector, what) {
     for (const part of PARTS) {
       const api = await node(part.row);
       check(`${part.name}: its own row via the Computer`, (api.entity || {}).via === 'host', JSON.stringify(api.entity || {}).slice(0, 200));
+      check(`${part.name}: its contract page is ${part.page}`, ((api.contract_page || {}).id) === part.page, JSON.stringify((api.contract_page || {}).id));
       await H.open(page, base, part.row);
       await page.waitForTimeout(600);
       // the row, in the tree under the Computer
