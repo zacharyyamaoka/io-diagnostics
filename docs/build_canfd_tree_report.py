@@ -67,8 +67,9 @@ def main() -> None:
 <p class="dim">2026-12-11 · io-monitor (RobotDx) main @ fd245c2 · driver_moteus origin/main @ 6db417a · verified in the real app on fdcanusb 272813EF</p>
 <div class="verdict"><b>Done and live on your hardware.</b> The adapter you plugged in is found in the driver registry, RobotDx attaches to the
 like_keras process that owns it, and CAN 1, 11–15 hang directly under the adapter, each with its own SERVO page filled from the real
-board. Qualification: boards read ~97 Hz but their own diagnostics still <b>warn</b> (a few skipped ticks / a &gt;60 ms gap under
-load ~23); the owner is started by hand until the launcher chat's udev + <code>lk-owner@</code> unit lands.</div>
+board. Update 15:55: through the launcher (<code>robot-drivers launch usb:1209:2323:272813EF</code>, driver_moteus 4938bcd deployed) every board settles
+to <b>ok</b> after ~15 s of start-up at load ~19 (99.7 Hz, gaps ≤ 20 ms); a skipped tick still shows now and then under that load.
+Owners start on plug-in once the launcher chat's udev rule is installed; until then, the one launch command.</div>
 
 <h2>Before → after</h2>
 <div class="grid"><div><p class="dim">Before (your screenshot): the computer row read “fdcanusb · 0607623A”, so every computer part looked like it hung under the CAN adapter.</p>{img("before.png", "before")}</div>
@@ -104,8 +105,8 @@ load ~23); the owner is started by hand until the launcher chat's udev + <code>l
 
 <h2>Left</h2>
 <ul>
-<li>Board diagnostics warn under load (Overrun / one &gt;60 ms gap) — next: find whether the stall is the attached client or machine load.</li>
-<li>Start owners on plug-in: the launcher chat's udev + <code>lk-owner@&lt;key&gt;</code> unit; then slim driver_moteus_owner to the builder (its <code>launch.py</code>).</li>
+<li>Fixed 15:48 (driver_moteus 4938bcd): the adapter's console line held the shared adapter 5.7 ms twice a second, pushing six board reads past the 10 ms tick (“2 ticks skipped”); it now ends at its one answer line. Occasional skips remain at load ~20 (5 of 20 one-second reports).</li>
+<li>Owners on plug-in: the launcher (robot_drivers 0c39be1, <code>lk-owner@</code>) runs <code>driver_moteus_owner.launch:deployment</code> from the deployed pin — verified end to end; the udev rule is the launcher chat's to install. Slim driver_moteus_owner's own CLI once driver_moteus' like_keras pin reaches 9e4b772.</li>
 <li>The belt's adapter 12038DC8 stays “claimed, no owner”: its dora node owns the port; its boards appear once that node serves the owner socket.</li>
 </ul>
 <p class="dim">Decision records: io-monitor docs/peps/0016-the-owner-deployment-is-the-device-s-layout.md · driver_moteus docs/peps/0005-the-fdcanusb-owner-deployment-lives-in-driver-moteus.md · built by docs/build_canfd_tree_report.py</p>
