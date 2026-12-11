@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Five-bar wired in</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6b6b70;--line:#e3e3e6;--ok:#1a7f37;--warn:#9a6700;--card:#f7f7f8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151517;--fg:#ececef;--mut:#9a9aa2;--line:#2c2c31;--ok:#3fb950;--warn:#d29922;--card:#1d1d21}}
+:root[data-theme="dark"]{--bg:#151517;--fg:#ececef;--mut:#9a9aa2;--line:#2c2c31;--ok:#3fb950;--warn:#d29922;--card:#1d1d21}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;max-width:1100px;margin:auto}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.mut{color:var(--mut)}code{font:13px ui-monospace,monospace;background:var(--card);padding:1px 4px;border-radius:4px}
+.v{font-weight:600}.ok{color:var(--ok)}.warn{color:var(--warn)}
+figure{margin:12px 0 20px}figure img{width:100%;border:1px solid var(--line);border-radius:6px}figcaption{color:var(--mut);font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style></head><body>
+<h1>Five-bar arm wired into RobotDx: real folder, readable motors, Settings with values</h1>
+<p class="v">RobotDx now reads the real five-bar hardware folder (<code>bam_fb_v2</code>, pinned at bam_dev_pkgs <code>20202ff94</code>). Motor rows show the part name ("SteadyWin GIM4305-10 motor"), and the Settings tab shows the board's values. All of this is proved on a replayed plugin plus the firmware twin. Hardware is off tonight, so none of it has run on the real arm.</p>
+<p class="mut">driver_moteus: landed on <code>main</code> @ <code>90bb742</code>. io-diagnostics: branch <code>lane/fivebar-wire</code> @ <code>2f398ac</code>, pushed but not merged: the dispatcher lands it. 2026-12-10.</p>
+
+<h2>What is true now</h2>
+<ul>
+<li><b>The real folder:</b> <code>plugins.d/moteus_servo.toml</code> passes <code>--hardware-folder ~/.local/share/io-diagnostics/hardware/bam_fb_v2@20202ff94/bam_fb_v2</code>, next to the pendulum's folder. To make it again, run one command: <code>python3 /home/bam/io-diagnostics/tools/export_description.py --hardware bam_fb_v2 --sha 20202ff94</code>. The plugin never points at a checkout or at <code>.claude/worktrees</code>. <code>--description-for pendulum_can11</code> keeps the pendulum's parts list off the arm's joints.</li>
+<li><b>Rows:</b> 7 boards (CAN 11-13 moteus-r4.11, CAN 14-17 moteus-c1), 7 motor rows and 7 joints (<code>j1 j2 c1 w1 w2 w3 claw</code>, the folder's own names).</li>
+<li><b>Readable motor names</b> (driver_moteus): a motor row reads <code>JMC 60ASM400-5-1024C motor</code> or <code>SteadyWin GIM4305-10 motor</code>. Its robotparts id stays in <code>identity.model_id</code>, and the identity also carries manufacturer and model. The names are checked against robotparts' own brand and model by an oracle test. A motor id robotparts doesn't name keeps the old name, <code>motor &lt;id&gt;</code>.</li>
+<li><b>Settings with values:</b> each board's <code>reading</code> now carries <code>sources.settings</code>, a ServoSettings built from the config the run read. On a c1 that gives max effort 1.05 N·m (2 A × Kt 0.0525 / 0.1), max velocity 3142 rad/s (500 rev/s) and watchdog timeout 0.2 s. io-diagnostics' record gained <code>Reading.sources</code> (a 0.2 addendum; an old line reads the same as before). The page passes it to the form. When the board doesn't answer a key, that setting shows as null (unread); nothing is made up.</li>
+<li><b>Every Settings form, not just moteus:</b> drivers that don't send <code>Reading.sources</code> now get their Settings form filled from their config rows, but only where a row's key is exactly the field's name (<code>d6.js</code> pageEnv). That fills lamps' <code>watchdog_timeout</code> (0) and chnspec's <code>gain</code> (2). hikrobot's <code>ExposureTime</code> is not used for <code>exposure_time</code>, because the vendor key is in µs and the contract field in s. When a driver does send its own sources, those win field by field.</li>
+<li><b>The belt:</b> <code>--conveyor 12038DC8:51</code> (driver_moteus eb0b49a). The belt is tied to its own adapter and is asked even though CAN 51 is outside the 1-32 scan. The conveyor fixture was re-recorded with that syntax, with no <code>expect_ids</code> workaround.</li>
+<li><b>One c1 dump:</b> the moteus console now starts a c1's twin from driver_moteus' own dump (<code>conf_table.image_for_model</code>). The <code>images</code> line and this repo's copy of the dump are gone. Generic <code>console.images</code> support stays in plugins.py and command.py, which this lane did not touch.</li>
+<li><b>Integration drift fixed:</b> <code>tests/fixtures/plugins-live-passive/moteus_servo.toml</code> is back in sync with plugins.d, so <code>test_integration::…live_passive…[moteus_servo]</code> passes.</li>
+</ul>
+
+<h2>Screens (lane server on :8843, F1 fixture + five-bar replay, console on the firmware twin)</h2>
+<table><tr><th>tab</th><th>data</th><th>measured element (x, y, w × h; visible, in viewport, on top)</th></tr>
+<tr><td>tree</td><td>replay of the driver's records</td><td>"SteadyWin GIM4305-10 motor" row 50,583 268×32 · CAN 14 row 50,551 268×32</td></tr>
+<tr><td>State</td><td>replay</td><td>joint w1 link 372,309 76×18 · Motion plot 395,412 974×120</td></tr>
+<tr><td>Settings</td><td>replay (config values from the c1 / r4.11 dumps)</td><td>form 343,270 1039×140 · max effort value 708,331 653×20</td></tr>
+<tr><td>Command</td><td>firmware twin (driver's c1 dump)</td><td>dial 373,497 220×220 · console input 1021,767 350×23 · STOP 1273,245 96×34</td></tr>
+<tr><td>motor row</td><td>replay</td><td>header 325,64 1075×122</td></tr>
+<tr><td>chnspec Settings</td><td>replay of the three-parts twins</td><td>filled value 708,330 653×20</td></tr>
+<tr><td>lamps Settings</td><td>replay</td><td>filled value 708,329 653×20</td></tr>
+</table>
+<div class="grid">
+<figure><img src="media/fivebar-wire-2026-12-10/c1-can14-settings.png" alt="Settings with values"><figcaption>Settings: the c1's values (1.05 / 3,142 / 0.2). Before this lane the form showed only the fields' types.</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/three-parts/chnspec-settings.png" alt="chnspec settings"><figcaption>A camera (chnspec, replay of its firmware twin): gain 2 filled from its config row; the fields with no row of the same key show "—".</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/three-parts/lamps-settings.png" alt="lamps settings"><figcaption>Lamps: watchdog timeout 0, from its config row.</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/tree-fivebar-boards-and-motors.png" alt="tree"><figcaption>Tree: 7 boards, each with its named motor and its joint (j1 … w3).</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/gim4305-can14-motor-row.png" alt="motor row"><figcaption>Motor row: part name in the title, robotparts id below it, "from the hardware folder bam_fb_v2".</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/c1-can14-state.png" alt="state"><figcaption>State: the servo page, linked to joint w1.</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/c1-can14-command.png" alt="command c1"><figcaption>Command on CAN 14: a twin started from driver_moteus' c1 dump (2 A cap, 1.05 N·m; <code>conf get motor.Kv</code> answers 157.474).</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/r4-11-can11-command.png" alt="command r4.11"><figcaption>Command on CAN 11: an r4.11 stays on the r4.11 dump (4 A).</figcaption></figure>
+<figure><img src="media/fivebar-wire-2026-12-10/joint-w1-parts.png" alt="joint w1"><figcaption>Joint w1: its c1 and its GIM4305, each opening its own row.</figcaption></figure>
+</div>
+
+<h2>Tests</h2>
+<table><tr><th>suite</th><th>origin/main</th><th>branch</th></tr>
+<tr><td>driver_moteus pytest</td><td>975 passed, 36 skipped (eb0b49a)</td><td>982 passed, 36 skipped (+7 new)</td></tr>
+<tr><td>io-diagnostics pytest</td><td>1356 passed, 15 failed, 9 skipped (425f0d2)</td><td>1359 passed, 13 failed, 9 skipped: the same failures as main (live hardware, numpy and a catalog drift), minus the live_passive drift fixed here and one flaky timing test</td></tr>
+<tr><td>tests/test_fivebar_parts_pages.js</td><td>(fixture moved)</td><td>54/54 checks</td></tr>
+<tr><td>tests/test_three_parts_pages.js</td><td>(new checks)</td><td>47/47 checks</td></tr>
+<tr><td>tests/test_conveyor_part_pages.js · test_contract_pages.js</td><td></td><td>15/15 · 30/30</td></tr>
+</table>
+
+<h2>Decided for you</h2>
+<ul>
+<li>Motor names come from a small table in the driver (<code>MOTOR_NAMES</code>), checked against robotparts by a test, rather than a robotparts lookup at run time. robotparts isn't one of the driver's dependencies, and its two catalogs give this one motor two ids. To undo, revert the driver commit.</li>
+<li>Two optional config keys are now read (<code>servo.max_velocity</code>, <code>motor.Kv</code>). They add two <code>conf get</code> reads per board per diagnose.</li>
+<li>Inside the five-bar fixture, the boards answer <code>conf get</code> with their own board type's real dump.</li>
+</ul>
+<h2>Left / deferred</h2>
+<ul>
+<li>The Settings fields have no units: robot_msgs' ServoSettings carries no unit metadata, so the generated form shows bare numbers. The fix belongs in robot_msgs or robot_models.</li>
+<li>Order to land: io-diagnostics <code>Reading.sources</code> must land before driver_moteus' strict conformance tests pass against the io-diagnostics main checkout. Until then they pass only with <code>IO_DIAGNOSTICS_CONTRACT</code> pointed at this lane. A running host simply ignores the extra field.</li>
+<li>Not proven on real hardware: the real bus <code>0607623A</code> has not been seen by this plugin.</li>
+</ul>
+</body></html>
