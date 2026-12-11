@@ -1,5 +1,5 @@
 {
- "made_with": "driver_moteus 90bb742",
+ "made_with": "driver_moteus 61c9ae7",
  "describe": {
   "name": "moteus_servo",
   "version": "0.1.0",
@@ -2093,7 +2093,7 @@
    "values": [
     {
      "key": "by_id",
-     "value": "/tmp/pytest-of-bam/pytest-2200/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
+     "value": "/tmp/pytest-of-bam/pytest-2468/test_write_the_recording0/dev/serial/by-id/usb-mjbots_fdcanusb_272813EF-if00"
     },
     {
      "key": "tty",
@@ -2127,12 +2127,12 @@
    "record": "status",
    "level": "ok",
    "name": "fdcanusb 272813EF: setup",
-   "message": "present: /tmp/pytest-of-bam/pytest-2200/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
+   "message": "present: /tmp/pytest-of-bam/pytest-2468/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules; ignores it (ID_MM_DEVICE_IGNORE=1); read-write for bam; moteus 1.0.0 in the driver env",
    "hardware_id": "usb:0483:5740:272813EF",
    "values": [
     {
      "key": "udev_rule",
-     "value": "present: /tmp/pytest-of-bam/pytest-2200/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
+     "value": "present: /tmp/pytest-of-bam/pytest-2468/test_write_the_recording0/udev/rules.d/70-fdcanusb.rules"
     },
     {
      "key": "modemmanager",
@@ -2162,7 +2162,11 @@
    "values": [
     {
      "key": "expected_ids",
-     "value": "none"
+     "value": "11, 12, 13, 14, 15, 16, 17"
+    },
+    {
+     "key": "expected_by",
+     "value": "hardware folder bam_fb_v2"
     },
     {
      "key": "scanned_ids",
@@ -2217,12 +2221,12 @@
     },
     {
      "key": "cycle_time_avg",
-     "value": 0.264,
+     "value": 0.401,
      "unit": "ms"
     },
     {
      "key": "cycle_time_max",
-     "value": 0.436,
+     "value": 0.932,
      "unit": "ms"
     },
     {
@@ -3929,6 +3933,12 @@
      "max_effort": 2.9278763494342943,
      "max_velocity": 3141.592653589793,
      "watchdog_timeout": 0.10000000149011612
+    },
+    "joint": {
+     "name": "j1",
+     "sign": 1,
+     "sign_provenance": "unstated",
+     "sign_source": "src/dev/bam_rack_twin/records/fivebar-bench/deployment.json can11 servo_map.sign +1"
     }
    }
   },
@@ -3971,6 +3981,12 @@
      "max_effort": 2.9278763494342943,
      "max_velocity": 3141.592653589793,
      "watchdog_timeout": 0.10000000149011612
+    },
+    "joint": {
+     "name": "j2",
+     "sign": -1,
+     "sign_provenance": "unstated",
+     "sign_source": "src/dev/bam_rack_twin/records/fivebar-bench/deployment.json can12 servo_map.sign -1 (the deployment's JOINT_TABLE still says +1, its default)"
     }
    }
   },
@@ -4013,6 +4029,12 @@
      "max_effort": 2.9278763494342943,
      "max_velocity": 3141.592653589793,
      "watchdog_timeout": 0.10000000149011612
+    },
+    "joint": {
+     "name": "c1",
+     "sign": 1,
+     "sign_provenance": "unstated",
+     "sign_source": "src/dev/bam_rack_twin/records/fivebar-bench/deployment.json can13 servo_map.sign +1"
     }
    }
   },
@@ -4059,6 +4081,12 @@
      "max_effort": 1.0503236546198873,
      "max_velocity": 3141.592653589793,
      "watchdog_timeout": 0.20000000298023224
+    },
+    "joint": {
+     "name": "w1",
+     "sign": 1,
+     "sign_provenance": "unstated",
+     "sign_source": "src/dev/bam_rack_twin/records/ur-wrist-test-rig/deployment.json can14 servo_map.sign +1"
     }
    }
   },
@@ -4105,6 +4133,12 @@
      "max_effort": 1.0503236546198873,
      "max_velocity": 3141.592653589793,
      "watchdog_timeout": 0.20000000298023224
+    },
+    "joint": {
+     "name": "w2",
+     "sign": 1,
+     "sign_provenance": "unstated",
+     "sign_source": "src/dev/bam_rack_twin/records/ur-wrist-test-rig/deployment.json can15 servo_map.sign +1"
     }
    }
   },
@@ -4147,6 +4181,12 @@
      "max_effort": 1.0503236546198873,
      "max_velocity": 3141.592653589793,
      "watchdog_timeout": 0.20000000298023224
+    },
+    "joint": {
+     "name": "w3",
+     "sign": 1,
+     "sign_provenance": "unstated",
+     "sign_source": "src/dev/bam_rack_twin/records/ur-wrist-test-rig/deployment.json can16 servo_map.sign +1"
     }
    }
   },
@@ -4189,6 +4229,12 @@
      "max_effort": 1.0503236546198873,
      "max_velocity": 3141.592653589793,
      "watchdog_timeout": 0.20000000298023224
+    },
+    "joint": {
+     "name": "claw",
+     "sign": 1,
+     "sign_provenance": "unstated",
+     "sign_source": "default +1: CAN 17 has no servo map of record"
     }
    }
   },

@@ -1,6 +1,6 @@
 # Fixture plugin: the one-DOF test rack on driver_moteus' RobotDx plugin, replayed (moteus_replay.py), on the F1 fixture's fdcanusb
 # 272813EF (the rack's own adapter serial): CAN 1/14/15 moteus c1, CAN 11-13 moteus r4.11, with the motor rows and joints the
-# shipped plugins.d/moteus_servo.toml folders give (pendulum_can11 + one_dof_test_rack@6b41bc35a), plus a Command console on every
+# shipped plugins.d/moteus_servo.toml folders give (pendulum_can11@8259aa9da + one_dof_test_rack@8259aa9da + JOINT_PARTS), plus a Command console on every
 # board on driver_moteus' FIRMWARE TWIN. Never touches hardware.
 #   serve --fixture F1 --plugins tests/fixtures/plugins-one-dof-rack --port 0 --no-udev
 name = "moteus_replay"

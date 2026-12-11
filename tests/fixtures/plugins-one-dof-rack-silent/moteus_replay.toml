@@ -1,0 +1,10 @@
+# Fixture plugin: the one-DOF test rack replayed (../plugins-one-dof-rack/moteus_replay.py --silent) with CAN 11 and 12 NOT answering
+# (driver_moteus 61c9ae7 on its fake bus, the shipped plugins.d/moteus_servo.toml options): each silent board reads "expected by
+# hardware folder <name> (<its can_id citation>)", because the folders wire it to 272813EF (lane rack-gaps, 2026-12-11). No console:
+# this fixture is about the silent rows. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-one-dof-rack-silent --port 0 --no-udev
+name = "moteus_replay"
+command = ["{python}", "{here}/../plugins-one-dof-rack/moteus_replay.py", "--silent"]
+timeout_s = 10
+period_s = 5
+matches = ["usb:0483:5740"]

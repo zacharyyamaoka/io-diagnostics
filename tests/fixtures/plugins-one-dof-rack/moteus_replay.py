@@ -36,7 +36,8 @@ elif VERB == "diagnose" and "272813EF" not in os.environ.get("IO_DIAGNOSTICS_DEV
     pass  # WHY: the recording is adapter 272813EF's; F1's other fdcanusb (28B3A25D) gets no rows from it
 elif VERB == "diagnose":
     phase = (NOW % 20.0) / 20.0 * 2 * math.pi
-    for record in RECORDING["diagnose"]:
+    # --silent (tests/fixtures/plugins-one-dof-rack-silent): the same rack with RECORDING["silent"] (CAN 11, 12) not answering
+    for record in RECORDING["diagnose_silent" if "--silent" in sys.argv else "diagnose"]:
         record = json.loads(rooted(json.dumps(record)))
         if "stamp" in record:
             record["stamp"] = NOW

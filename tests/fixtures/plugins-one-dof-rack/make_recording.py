@@ -5,7 +5,8 @@ its board type's real dump (driver_moteus ``conf_table.image_for_model``).
 
 WHY the options come from the SHIPPED config (lane rack-pages, 2026-12-11): the plugin's argv is read out of
 plugins.d/moteus_servo.toml and parsed by driver_moteus' own ``build_parser`` + ``_options``, so every --hardware-folder it pins
-(pendulum_can11, bam_fb_v2@20202ff94, one_dof_test_rack@6b41bc35a) and the pendulum's --description-* reach diagnose exactly as
+(pendulum_can11@8259aa9da, bam_fb_v2@20202ff94, one_dof_test_rack@8259aa9da) and the rack's per-joint --description-parts map
+(one_dof_test_rack_parts:JOINT_PARTS @ 8259aa9da) reach diagnose exactly as
 the host passes them, unedited (no copy, no re-bus: the rack's folders already name 272813EF). Only this machine's files are swapped
 for the test rig's (inventory off, so no board is "expected" from an old snapshot; firmware cache, bus lock, moteus_tool, config
 dir), and the path root is ``<ROOT>`` (moteus_replay.py swaps in the device row). Run it inside driver_moteus' env:
@@ -36,7 +37,12 @@ from driver_moteus.conf_table import ConfTable, image_for_model  # noqa: E402
 HERE = Path(__file__).resolve().parent
 SHIPPED = Path(os.environ.get("MOTEUS_SERVO_TOML", HERE.parents[2] / "plugins.d" / "moteus_servo.toml"))
 OUT = HERE / "moteus_recording.json"
-RACK = "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@6b41bc35a/one_dof_test_rack"
+RACK = "/home/bam/.local/share/io-diagnostics/hardware/one_dof_test_rack@8259aa9da/one_dof_test_rack"
+# WHY a second run with two boards silent (lane rack-gaps, 2026-12-11; driver_moteus 61c9ae7): the boards a hardware folder wires
+# to 272813EF are expected by it, so a silent one says "expected by hardware folder <name> (<its can_id citation>)". CAN 12 (a
+# one_dof_test_rack child) and CAN 11 (pendulum_can11) cover both folders. Written as "diagnose_silent" (moteus_replay.py --silent).
+SILENT = (11, 12)
+SIGNS = {1: (1, "measured"), 11: (1, "nominal"), 12: (-1, "measured"), 13: (-1, "measured"), 14: (-1, "measured"), 15: (1, "nominal")}
 R4_11, C1 = (0, 8), (2, 0)  # (family, hwrev) as each board's firmware reports it (driver_moteus diagnostics.MODEL_IDS)
 C1_IDS, R4_IDS = (1, 14, 15), (11, 12, 13)
 JOINTS = {1: "wrist_hardstop", 11: "can11_hinge", 12: "shoulder_free", 13: "shoulder_hardstop", 14: "wrist_free", 15: "wrist_pendulum"}
@@ -58,27 +64,40 @@ def board_config(model_id: str, can_id: int) -> dict[str, str]:
 def test_write_the_recording(rig):
     assert SERIAL == "272813EF"
     argv = shipped_argv()
-    assert RACK in argv, "the shipped config no longer pins one_dof_test_rack@6b41bc35a"
+    assert RACK in argv, "the shipped config no longer pins one_dof_test_rack@8259aa9da"
     shipped = diagnostics._options(diagnostics.build_parser().parse_args([*argv, "diagnose", "--device", SERIAL]), {})
     test_rig = options_for(rig, inventory=None)
     options = dataclasses.replace(shipped, path_root="<ROOT>", inventory=None, firmware_cache=test_rig.firmware_cache,
                                   bus_lock=test_rig.bus_lock, moteus_tool=test_rig.moteus_tool,
                                   firmware_updater=test_rig.firmware_updater, config_dir=test_rig.config_dir,
                                   queries=test_rig.queries, timeout_s=test_rig.timeout_s)
-    bus = motion_bus(*C1_IDS, *R4_IDS)
-    for can_id, board in bus.boards.items():
-        model = "mjbots-moteus-c1" if can_id in C1_IDS else "mjbots-moteus-r4-11"
-        board.family, board.hwrev = C1 if can_id in C1_IDS else R4_11
-        board.config = {**board.config, **board_config(model, can_id)}
-    records = diagnostics.diagnose(SERIAL, options, seams_for(rig, bus))
+    def run(*answering):
+        bus = motion_bus(*answering)
+        for can_id, board in bus.boards.items():
+            model = "mjbots-moteus-c1" if can_id in C1_IDS else "mjbots-moteus-r4-11"
+            board.family, board.hwrev = C1 if can_id in C1_IDS else R4_11
+            board.config = {**board.config, **board_config(model, can_id)}
+        return diagnostics.diagnose(SERIAL, options, seams_for(rig, bus))
+
+    records = run(*C1_IDS, *R4_IDS)
+    silent = run(*[can_id for can_id in (*C1_IDS, *R4_IDS) if can_id not in SILENT])
     made_with = subprocess.run(["git", "-C", str(Path(diagnostics.__file__).resolve().parent), "rev-parse", "--short", "HEAD"],
                                capture_output=True, text=True).stdout.strip()
     OUT.write_text(json.dumps({"made_with": f"driver_moteus {made_with}", "options": argv, "describe": diagnostics.describe(),
-                               "diagnose": records}, indent=1) + "\n")
+                               "diagnose": records, "silent": list(SILENT), "diagnose_silent": silent}, indent=1) + "\n")
     entities = {record["path"]: record for record in records if record.get("record") == "entity"}
     assert [entities[f"<ROOT>/can/{i}"]["identity"]["model_id"] for i in (1, 14, 15)] == ["mjbots-moteus-c1"] * 3
     assert [entities[f"<ROOT>/can/{i}"]["identity"]["model_id"] for i in (11, 12, 13)] == ["mjbots-moteus-r4-11"] * 3
     for can_id, joint in JOINTS.items():
         assert f"<ROOT>/can/{can_id}/motor" in entities, can_id
         assert f"<ROOT>/can/{can_id}/{joint}" in entities, can_id
-    assert not [record for record in records if record.get("code") in ("HardwareFolderUnreadable", "DescriptionPartsUnreadable")]
+    assert not [record for record in records + silent if record.get("code") in ("HardwareFolderUnreadable", "DescriptionPartsUnreadable")]
+    readings = {record["path"]: record for record in records if record.get("record") == "reading" and record.get("page") == "servo"}
+    for can_id, (sign, provenance) in SIGNS.items():
+        joint = readings[f"<ROOT>/can/{can_id}"]["sources"]["joint"]
+        assert (joint["name"], joint["sign"], joint["sign_provenance"]) == (JOINTS[can_id], sign, provenance), (can_id, joint)
+    assert entities["<ROOT>/can/15/motor"]["name"] == "SteadyWin GIM motor (model unidentified)"
+    for can_id in SILENT:
+        board = next(record for record in silent if record.get("record") == "status" and record.get("path") == f"<ROOT>/can/{can_id}"
+                     and record.get("code") == "BoardNotAnswering")
+        assert "expected by hardware folder " in board["message"], board["message"]
