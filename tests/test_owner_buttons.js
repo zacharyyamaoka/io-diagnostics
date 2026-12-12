@@ -25,16 +25,16 @@ const base = { device: 'usb:1209:2323:S1@1-3', name: 'usb:1209:2323:S1', address
 eq(labels(decide(null, {})), null, 'unknown yet: nothing');
 eq(labels(decide({ device: null, why: 'no USB device at this row' }, {})), null, 'not a USB device: nothing');
 eq(labels(decide({ ...base, state: 'refused', exit: 2 }, {})), null, 'the launcher does not know the device: nothing');
-eq(labels(decide({ ...base, state: 'not-running' }, {})), 'Start', 'not running: Start');
-eq(labels(decide({ ...base, state: 'stopped' }, {})), 'Start', 'stopped: Start');
-eq(labels(decide({ ...base, state: 'running' }, {})), 'Detach', 'running and read: Detach, no Stop (this page did not start it)');
-eq(labels(decide({ ...base, state: 'running', attached: false }, {})), 'Attach', 'running, detached: Attach');
-eq(labels(decide({ ...base, state: 'running' }, { startedHere: true })), 'Detach Stop', 'this page started it: Stop too');
-eq(labels(decide({ ...base, state: 'not-running' }, { startedHere: true })), 'Start', 'not up: no Stop even if started here');
+eq(labels(decide({ ...base, state: 'not-running' }, {})), 'Start Open in Rerun', 'not running: Start');
+eq(labels(decide({ ...base, state: 'stopped' }, {})), 'Start Open in Rerun', 'stopped: Start');
+eq(labels(decide({ ...base, state: 'running' }, {})), 'Detach Open in Rerun', 'running and read: Detach, no Stop (this page did not start it)');
+eq(labels(decide({ ...base, state: 'running', attached: false }, {})), 'Attach Open in Rerun', 'running, detached: Attach');
+eq(labels(decide({ ...base, state: 'running' }, { startedHere: true })), 'Detach Stop Open in Rerun', 'this page started it: Stop too');
+eq(labels(decide({ ...base, state: 'not-running' }, { startedHere: true })), 'Start Open in Rerun', 'not up: no Stop even if started here');
 const held = decide({ ...base, state: 'held-by-other', why: 'pid 4 (tview) is not a like_keras owner' }, {});
-eq(labels(held), 'Start(off)', 'held by another: disabled');
+eq(labels(held), 'Start(off) Open in Rerun(off)', 'held by another: disabled');
 eq(held.buttons[0].title, 'pid 4 (tview) is not a like_keras owner', 'its tooltip is the why');
-eq(labels(decide({ ...base, state: 'running' }, { busy: true })), 'Detach(off)', 'busy: disabled while a press runs');
+eq(labels(decide({ ...base, state: 'running' }, { busy: true })), 'Detach(off) Open in Rerun(off)', 'busy: disabled while a press runs');
 eq(decide({ ...base, state: 'not-running' }, { why: 'start refused: no permission' }).why, 'start refused: no permission', 'a refusal shows inline');
 
 // WHY (Zach, 2026-12-11): a person reads "deployment", never "owner"
@@ -72,6 +72,17 @@ for (const state of ['not-running', 'running', 'held-by-other', 'refused', 'stop
   eq(posted.pop(), ['/api/v1/deployments/stop', { device: base.device }], 'Stop posts the device key');
   drawn = html(row);
   assert(drawn.includes('>Start<') && !drawn.includes('>Stop<')); checks += 1;
+  // Open in Rerun posts the row (a board's row picks its part on the host) and says where it opened; a refusal shows inline
+  answers.push({ state: 'opened', opened: 'native', web_url: 'http://127.0.0.1:9932/?url=x', grpc_url: 'rerun+http://127.0.0.1:9931/proxy' },
+    { ...base, state: 'running', pid: 9 });
+  await press(row, 'rerun');
+  eq(posted.pop(), ['/api/v1/deployments/rerun', { path: row }], 'Open in Rerun posts the row');
+  drawn = html(row);
+  assert(drawn.includes('Opened in Rerun') && drawn.includes('http://127.0.0.1:9932/?url=x')); checks += 1;
+  answers.push({ refused: 'LaunchRefused', why: 'held by pid 3212 (python)' }, { ...base, state: 'running', pid: 9 });
+  await press(row, 'rerun');
+  drawn = html(row);
+  assert(drawn.includes('Open in Rerun refused: held by pid 3212 (python)') && !drawn.includes('Opened in Rerun')); checks += 1;
   assert.strictEqual(answers.length, 0, 'every planned answer was asked for');
   console.log(`PASS owner buttons: ${checks} checks`);
 })().catch((error) => { console.error(error); process.exit(1); });

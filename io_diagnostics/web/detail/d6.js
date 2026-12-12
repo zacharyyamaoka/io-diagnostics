@@ -280,19 +280,6 @@
     const id = node.identity || {};
     return [['serial', id.serial_number], ['firmware', id.sw_version], ['model id', id.model_id]].filter(([, v]) => v);
   }
-  // "Open in Rerun" (docs/api-v1.md "The rerun field"): the host attaches `rerun` to a node the recorder can show. A link only when the
-  // URL is http(s) (webUrl, as for a datasheet); the dot is lit while the recorder says the stream is live. No recorder, or the node not
-  // in its list: the reason in muted words, and the command that starts it when the recorder's last doc carried one.
-  function rerunLink(node, h) {
-    const r = node.rerun;
-    if (!r) return '';
-    if (r.absent) {
-      return `<span class="d6-rr d6-rr-off" data-d6-rerun="absent">Rerun: ${h.esc(r.absent)}${r.start_cmd ? ` <code class="mono d6-rr-cmd">${h.esc(r.start_cmd)}</code>` : ''}</span>`;
-    }
-    if (!webUrl(r.url)) return `<span class="d6-rr d6-rr-off" data-d6-rerun="absent">Rerun: not a web address <span class="mono">${h.esc(r.url)}</span></span>`;
-    return `<span class="d6-rr" data-d6-rerun="${r.live ? 'live' : 'idle'}"><span class="d6-rr-dot${r.live ? ' on' : ''}" title="${r.live ? 'streaming now' : 'not streaming now'}"></span>`
-      + `<a class="link" href="${h.esc(String(r.url).trim())}" target="_blank" rel="noopener" title="${h.esc(r.label || '')}">Open in Rerun ↗</a></span>`;
-  }
   function declaredLine(folder, h) {
     const name = String(folder).replace(/\/+$/, '').split('/').pop();
     return `<div class="d6-line" data-d6-declared><span class="d6-badge-c d6-declared" title="${h.esc(folder)}">from the hardware folder ${h.esc(name)}</span>`
@@ -354,7 +341,7 @@
       .filter(([, v]) => v).map(([k, v]) => [k, /^<(span|a)/.test(String(v)) ? v : h.esc(v)]);
     return `<div class="d-head d6-head"><div class="d-title">${h.icon(node.icon)}<span class="d6-name">${h.esc(title)}</span>${showModel ? `<span class="d6-model">${h.esc(model)}</span>` : ''}${h.pill(node.level)}</div>`
       + (declaredBy ? declaredLine(declaredBy, h)
-        : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${rerunLink(node, h)}${ownerButtons(node)}</div>`)
+        : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${ownerButtons(node)}</div>`)
       + signLine(detail && detail.joint_sign, h)
       + headMessage(node, h)
       + `<div class="d6-hw">${hw.map(([k, v]) => `<span><span class="d6-k">${h.esc(k)}</span> <span class="mono">${h.esc(v)}</span></span>`).join('')}`

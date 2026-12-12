@@ -96,18 +96,22 @@
         ...['auto', 'light', 'dark'].map((mode) => ({ icon: 'lx-gear', label: `Appearance: ${mode}`, sub: 'Light or dark', run: () => document.querySelector(`#mode-switch [data-mode="${mode}"]`).click() })),
       ];
       if (opts.actions) actions.push(...opts.actions());
-      // Rerun: a device's live streams in the recorder's viewer (host rerun_links.py reads its discovery doc; RobotDx stays passive).
+      // Rerun: a device's own live view, started on demand (POST /api/v1/deployments/rerun, rerun_open.py, through the header's Open in
+      // Rerun: IOOwnerButtons.openRerun); the cell's from the recorder's discovery doc when one runs (rerun_links.py).
       // WHY match "open", "rerun", "view", "stream" and the device's words: Zach, 2026-11-13, "if I search for rerun or open etc
       // than I want to see thoose commands come up". The selected device's own comes first, then the cell, then every device's.
       const rerunUrl = (node) => (node && node.rerun && /^https?:\/\//i.test(node.rerun.url || '') ? node.rerun.url : null);
       // two of the same camera share a name: the port tells them apart (".../port-6-1/usb-6-1" → "port 6-1")
       const portOf = (path) => { const port = path.split('/').filter((part) => part.startsWith('port-')).pop(); return port ? port.replace('port-', 'port ') : ''; };
       const openTab = (url) => () => window.open(url, '_blank', 'noopener');
+      // a device the host marks as viewable (rerun_links.node_key: a camera, a CAN board); its view no longer needs a recorder running
+      const viewable = (node) => Boolean(node && node.rerun && node.path !== 'host' && node.kind !== 'rig');
+      const openView = (path) => () => (window.IOOwnerButtons ? window.IOOwnerButtons.openRerun(path) : null);
       const rerun = [];
       const selected = S.sel && S.byPath ? S.byPath.get(S.sel) : null;
-      if (selected && selected.path !== 'host' && rerunUrl(selected)) {
-        rerun.push({ icon: 'i-video', label: `Open ${ctx.api.entityLabel(selected.path)} in Rerun`, sub: `${selected.rerun.live ? 'Live' : 'Not streaming now'} · the selected device · new tab`,
-          words: 'open rerun view viewer stream live data', run: openTab(rerunUrl(selected)) });
+      if (viewable(selected)) {
+        rerun.push({ icon: 'i-video', label: `Open ${ctx.api.entityLabel(selected.path)} in Rerun`, sub: 'The selected device · its live view in the Rerun viewer',
+          words: 'open rerun view viewer stream live data', run: openView(selected.path) });
       }
       const cell = S.byPath ? S.byPath.get('host') : null;
       if (rerunUrl(cell)) rerun.push({ icon: 'i-video', label: 'Open the cell in Rerun', sub: 'Every device and joint in one view · new tab', words: 'open rerun view viewer stream cell robot whole all', run: openTab(rerunUrl(cell)) });
@@ -116,10 +120,10 @@
         for (const node of S.byPath.values()) {
           if (seen.has(node.path)) continue;
           seen.add(node.path);
-          if (node.path === 'host' || node === selected || node.kind === 'rig' || !rerunUrl(node)) continue;
+          if (node === selected || !viewable(node)) continue;
           const name = ctx.api.entityLabel(node.path);
-          rerun.push({ icon: 'i-video', label: `Open ${name} in Rerun`, sub: [node.rerun.live ? 'Live' : 'Not streaming now', portOf(node.path), parentOf(node.path)].filter(Boolean).join(' · '),
-            words: `open rerun view viewer stream ${name} ${node.name} ${node.rerun.label || ''}`, run: openTab(rerunUrl(node)) });
+          rerun.push({ icon: 'i-video', label: `Open ${name} in Rerun`, sub: ['Its live view', portOf(node.path), parentOf(node.path)].filter(Boolean).join(' · '),
+            words: `open rerun view viewer stream ${name} ${node.name} ${node.rerun.label || ''}`, run: openView(node.path) });
         }
       }
       add('Rerun', rerun.filter((item) => (query ? matches(`${item.label} ${item.words}`) : true)).slice(0, query ? 20 : 2));

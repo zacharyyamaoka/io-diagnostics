@@ -7,10 +7,15 @@
 //                               deployment keeps running
 //   - held by another process -> [Start] disabled, the why in its tooltip
 //   - a refused start / stop -> its why, inline beside the buttons
+//   - always (unless another process holds it) -> [Open in Rerun]: POST /api/v1/deployments/rerun {path} starts the deployment when
+//     none runs and opens the stock Rerun viewer on this device's standard view (io_diagnostics/rerun_open.py); a CAN board's row
+//     opens that board alone. Zach, 2026-12-11: "we should have basically that option to be like, open this driver or whatever it is
+//     within rerun ... that should show like the standard viewer basically for it".
 // The header redraws often, so html() draws from a cache and the answers patch [data-owner-buttons] in place.
 'use strict';
 (function (root) {
   const POLL_MS = 3000;
+  const API = '/api/v1/deployments';
   const UI = { 'Content-Type': 'application/json', 'X-IO-Diagnostics': 'ui' };
   const UP = new Set(['running', 'started', 'already-running']);
   const DOWN = new Set(['not-running', 'stopped']);
@@ -27,6 +32,7 @@
     const buttons = [];
     if (state === 'held-by-other') {
       buttons.push({ verb: 'start', label: 'Start', disabled: true, title: info.why || 'another process (not a like_keras deployment) holds this device' });
+      buttons.push({ verb: 'rerun', label: 'Open in Rerun', disabled: true, title: info.why || 'another process (not a like_keras deployment) holds this device' });
     } else if (UP.has(state)) {
       buttons.push(info.attached === false
         ? { verb: 'attach', label: 'Attach', disabled: busy, title: `RobotDx reads this device's deployment again${info.address ? ` at ${info.address}` : ''}` }
@@ -37,15 +43,20 @@
     } else {
       buttons.push({ verb: 'start', label: 'Start', disabled: true, title: info.why || `deployment state: ${state || 'unknown'}` });
     }
-    return { buttons, why: (local && local.why) || '' };
+    if (state !== 'held-by-other') {
+      buttons.push({ verb: 'rerun', label: 'Open in Rerun', disabled: busy, title: UP.has(state)
+        ? "this device's live view in Rerun: its pictures, its point cloud, a plot per field of its state"
+        : "starts this device's like_keras deployment (lk start), then opens its live view in Rerun" });
+    }
+    return { buttons, why: (local && local.why) || '', note: (local && local.note) || '' };
   }
 
   function entry(path) {
-    if (!cache.has(path)) cache.set(path, { info: null, at: 0, inflight: false, busy: false, why: '' });
+    if (!cache.has(path)) cache.set(path, { info: null, at: 0, inflight: false, busy: false, why: '', note: '' });
     return cache.get(path);
   }
   function localOf(item) {
-    return { startedHere: Boolean(item.info && startedHere.has(item.info.device)), busy: item.busy, why: item.why };
+    return { startedHere: Boolean(item.info && startedHere.has(item.info.device)), busy: item.busy, why: item.why, note: item.note };
   }
   function inner(path) {
     const item = entry(path);
@@ -53,7 +64,8 @@
     if (!shown) return '';
     return shown.buttons.map((b) => `<button class="d6-owner-btn" data-owner-verb="${esc(b.verb)}" data-owner-path="${esc(path)}"`
       + `${b.disabled ? ' disabled' : ''} title="${esc(b.title)}">${esc(b.label)}</button>`).join('')
-      + (shown.why ? `<span class="d6-owner-why" data-owner-why title="${esc(shown.why)}">${esc(shown.why)}</span>` : '');
+      + (shown.why ? `<span class="d6-owner-why" data-owner-why title="${esc(shown.why)}">${esc(shown.why)}</span>` : '')
+      + (shown.note ? `<span class="d6-owner-note" data-owner-note>${shown.note}</span>` : '');
   }
   function patch(path) {
     if (typeof document === 'undefined') return;
@@ -78,14 +90,43 @@
     if (Date.now() - item.at > POLL_MS && !item.inflight && !(typeof document !== 'undefined' && document.hidden)) refresh(path);
     return `<span class="d6-owner" data-owner-buttons data-path="${esc(path)}">${inner(path)}</span>`;
   }
+  // Open in Rerun: the host ensures the deployment, starts (or reuses) the view and opens the native viewer; the page opens the web
+  // viewer itself only when the host says it did not (no native binary, IO_DIAGNOSTICS_RERUN_OPEN=web)
+  async function openRerun(path) {
+    const item = entry(path);
+    if (item.busy) return null;
+    item.busy = true; item.why = ''; item.note = 'Opening Rerun…';
+    patch(path);
+    let answer = null;
+    try {
+      const response = await root.fetch(`${API}/rerun`, { method: 'POST', headers: UI, body: JSON.stringify({ path }) });
+      answer = await response.json();
+      if (answer.state === 'opened') {
+        const web = answer.web_url ? ` <a class="link" href="${esc(answer.web_url)}" target="_blank" rel="noopener" title="the same view in the browser">web ↗</a>` : '';
+        item.note = (answer.opened === 'native' ? 'Opened in Rerun' : 'Rerun view ready') + web;
+        if (answer.opened === 'web' && answer.web_url && root.open) root.open(answer.web_url, '_blank', 'noopener');
+      } else {
+        item.note = '';
+        item.why = `Open in Rerun refused: ${answer.why || answer.error || answer.refused}`;
+      }
+    } catch (error) {
+      item.note = '';
+      item.why = `Open in Rerun failed: ${error && error.message ? error.message : error}`;
+    }
+    item.busy = false;
+    item.at = 0;
+    await refresh(path);
+    return answer;
+  }
   async function press(path, verb) {
+    if (verb === 'rerun') return openRerun(path);
     const item = entry(path);
     if (item.busy || !item.info) return;
     item.busy = true; item.why = '';
     patch(path);
     const body = verb === 'attach' || verb === 'detach' ? { path } : { device: item.info.device };
     try {
-      const response = await root.fetch(`/api/v1/deployments/${verb}`, { method: 'POST', headers: UI, body: JSON.stringify(body) });
+      const response = await root.fetch(`${API}/${verb}`, { method: 'POST', headers: UI, body: JSON.stringify(body) });
       const answer = await response.json();
       if (verb === 'start' && answer.state === 'started') startedHere.add(item.info.device);
       if (verb === 'stop' && (answer.state === 'stopped' || answer.state === 'not-running')) startedHere.delete(item.info.device);
@@ -112,9 +153,10 @@
       style.textContent = '.d6-owner{display:inline-flex;gap:6px;align-items:center;margin-left:10px}'
         + '.d6-owner-btn{font:inherit;font-size:12px;padding:1px 10px;border-radius:4px;border:1px solid var(--line,#8884);background:var(--panel,transparent);color:inherit;cursor:pointer}'
         + '.d6-owner-btn:disabled{opacity:.5;cursor:default}'
+        + '.d6-owner-note{font-size:12px;opacity:.75;white-space:nowrap}'
         + '.d6-owner-why{font-size:12px;color:var(--warn,#b26b00);max-width:40ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
       document.head.appendChild(style);
     }
   }
-  root.IOOwnerButtons = { decide, html, press, refresh, internals: { cache, startedHere } };
+  root.IOOwnerButtons = { decide, html, press, refresh, openRerun, internals: { cache, startedHere } };
 })(typeof window !== 'undefined' ? window : globalThis);

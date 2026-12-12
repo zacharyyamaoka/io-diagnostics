@@ -33,6 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 from io_diagnostics import owner_control
+from io_diagnostics import rerun_open
 from io_diagnostics import WEB
 from io_diagnostics import host_utilities, release_channels, robot_description, robot_library
 from io_diagnostics.arrangements import ArrangementError
@@ -59,7 +60,8 @@ CONFIG_WRITES = {"/api/v1/config/edit": "edit", "/api/v1/config/set": "set", "/a
 SETUP_EDITS = {"/api/v1/expect": "expect", "/api/v1/forget": "forget", "/api/v1/retire": "retire"}
 DESCRIPTION_WRITES = {f"{robot_description.API}/{op}": op for op in ("upload", "assign", "activate", "remove")}  # robot_library.py, the page's only
 OWNERS = "/api/v1/deployments"  # GET: each device's running like_keras deployment (lk status); POST /start | /stop | /attach | /detach (owner_control.py)
-OWNER_WRITES = {f"{OWNERS}/{verb}": verb for verb in ("start", "stop", "attach", "detach")}
+# /rerun {"path"}: Open in Rerun, the device's deployment ensured and its view opened (rerun_open.py)
+OWNER_WRITES = {f"{OWNERS}/{verb}": verb for verb in ("start", "stop", "attach", "detach", "rerun")}
 COMMAND = "/api/v1/command"  # the Command tab: open | line | stream | stop | poll | close (command.py, docs/command-v1.md)
 COMMAND_FRAME = "/api/v1/command/frame"  # GET: a camera console's latest picture (?path=&token=&name=), docs/command-v1.md
 DEVELOPER = "/api/v1/developer/"  # GET <table>: drivers | devices | ports, each a data-ui dataset (developer.py)
@@ -616,6 +618,10 @@ class Handler(BaseHTTPRequestHandler):
         if body is None:
             return self._json(*answer)
         device, path = body.get("device"), body.get("path")
+        if verb == "rerun":
+            if not isinstance(path, str) or not path:
+                return self._json({"refused": "BadRequest", "error": "rerun takes path (the row)"}, 400)
+            return self._json(*rerun_open.open_row(self.host, path))
         if not (isinstance(device, str) and device) and not (isinstance(path, str) and path):
             return self._json({"refused": "BadRequest", "error": "device (the device key) or path (a row) is a string"}, 400)
         if verb in ("attach", "detach"):

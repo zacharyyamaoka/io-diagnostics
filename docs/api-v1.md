@@ -1389,13 +1389,33 @@ The answer (also what the page shows in the button's title):
 `state`: `idle` (no beat), `starting`, `running`, `paused` (`reason`: a run uses the bus, or a person's tool holds it), `restarting`.
 `last.outcome` other than `looked` (`BusLockHeld`, `PortBusy`, ...) says why that pass did not look, with its `holders`.
 
+## Open in Rerun, on demand: `POST /api/v1/deployments/rerun` (2026-12-11, docs/peps/0022)
+
+`{"path": <row>}` (page-only, like the other deployment writes). The host finds the USB device at or above the row, ensures its
+like_keras deployment (`lk start <key>` when none runs), starts or reuses one view of it (`io_diagnostics/rerun_device_view.py` in
+like_keras' env: the data recorder's Rerun backend, `layout="device"`; a CAN board's row (`.../can<id>`, the moteus component's, or `.../can/<id>`) focuses on `can<id>`), and
+opens the native viewer on it (`rerun --connect <grpc_url>`). Answer:
+
+```json
+{"state": "opened", "device": "usb:8086:0b5b:130523071221", "path": "...", "focus": null, "address": "unix:...sock",
+ "grpc_url": "rerun+http://127.0.0.1:41231/proxy", "web_url": "http://127.0.0.1:41233/?url=...", "viewer_pid": 123,
+ "camera": true, "opened": "native", "native_pid": 124}
+```
+
+`opened` is `native`, `web` (no native binary, or `IO_DIAGNOSTICS_RERUN_OPEN=web`: the page opens `web_url`) or `none`
+(`IO_DIAGNOSTICS_RERUN_OPEN=none`). A refusal is a 200 with `refused` (`LaunchRefused`, `NoLauncher`, `ViewRefused`) and `why`; a row
+with no USB device is a 404 `NoDevice`. Env: `IO_DIAGNOSTICS_RERUN_PYTHON` (default `~/like_keras/.venv/bin/python`),
+`IO_DIAGNOSTICS_RERUN_BIN` (default the `rerun` beside it), `IO_DIAGNOSTICS_RERUN_SAVE_DIR` (also write each view to an .rrd). A view's
+own notes go to `~/.local/state/robotdx/rerun-views/<name>.log`.
+
 ## The `rerun` field: "Open in Rerun" (2026-11-13; the discovery doc is a proposal)
 
 Zach, 2026-11-13, via the sprint dispatcher: each pluggable device (moteus board, D435, OBSBOT) opens a live Rerun view, plus a
 robot/cell view; reading stays passive, the recorder owns the devices. A separate recorder process writes a **discovery doc**;
 RobotDx only reads it (never opens a camera, a bus or the recorder's socket) and attaches `rerun` to the nodes the recorder can show,
 in `GET /api/v1/state` (`tree`, on a copy after the per-view cache) and in `GET /api/v1/node` (`node`). The page draws it in the entity
-header's badge line (`io_diagnostics/web/detail/d6.js` `rerunLink`). Every field name below is a constant at the top of
+header's badge line (until 2026-12-11; the header's Open in Rerun is now the on-demand button above, and the palette's cell entry
+is what still reads this field's `url`). Every field name below is a constant at the top of
 `io_diagnostics/rerun_links.py`.
 
 The doc: `~/.cache/data-recorder/rerun.json`, or env `RERUN_DISCOVERY` (a file path, or an http(s) URL fetched on a background thread
