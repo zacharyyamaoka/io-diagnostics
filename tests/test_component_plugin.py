@@ -8,7 +8,7 @@ Two halves:
   fix named; a part names exactly one of ``driver`` / ``attach``;
 - end to end, the SHIPPED plugins.d/moteus_servo.toml through a real Host: the subscriber runs robot_drivers.component(
   MoteusServoPart(..., backend="firmware_twin")) (robot_components.ServoComponent) in a like_keras deployment, subscribes to its
-  exposed ports over the attach socket, and the board's node answers with the SERVO page, its ServoState and ServoSettings, and the
+  exposed ports over the attach socket, and the board's node answers with the SERVO page, its ServoState and ServoConfig, and the
   component's own diagnostics verdict. Nothing opens a serial port or a CAN adapter. Skipped only where the component's env (uv,
   robot_components, driver_moteus checkouts) is not on the machine.
 
