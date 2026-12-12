@@ -87,7 +87,7 @@ function extend(node) {
     check('menu: an owner-free row is not greyed', menu.bus_snapshot && !menu.bus_snapshot.down);
     const hints = await page.$$eval('#ent-menu [data-start-owner-hint]', (els) => els.map((el) => ({ text: el.textContent,
       button: Boolean(el.querySelector('[data-util="start_owner"]')) })));
-    check('menu: one "Start owner" hint with a start_owner button', hints.length === 1 && hints[0].button && /Start owner/.test(hints[0].text), JSON.stringify(hints));
+    check('menu: one "Start deployment" hint (the start_owner action\'s own title) with a start_owner button', hints.length === 1 && hints[0].button && /Start (owner|deployment)/.test(hints[0].text), JSON.stringify(hints));
     const shared = await page.evaluate(() => Boolean(window.IOUtilitySource && window.IOUtilitySource.chipText && window.IOUtilitySource.ownerDown));
     check('one shared helper draws both (window.IOUtilitySource)', shared);
   } catch (error) {

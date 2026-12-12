@@ -32,8 +32,9 @@
     const start = (actions || []).find((action) => action.name === 'start_owner');
     if (!start || !(actions || []).some(ownerDown)) return '';
     const ok = runnable(start);
-    return `<div class="${esc(cls)}" data-start-owner-hint>No owner runs for this device: its utilities are greyed and start it when run. `
-      + `<button class="btn" data-util="start_owner" data-d6-start-owner${ok ? '' : ` disabled title="${esc(reason(start))}"`}>Start owner</button></div>`;
+    // WHY no "owner" in the words (PEP 0019 amendment, 2026-12-11): a person reads it as the device's like_keras deployment
+    return `<div class="${esc(cls)}" data-start-owner-hint>Nothing runs this device yet: its utilities are greyed and start its deployment when run. `
+      + `<button class="btn" data-util="start_owner" data-d6-start-owner${ok ? '' : ` disabled title="${esc(reason(start))}"`}>${esc(start.title || 'Start deployment')}</button></div>`;
   }
   // a utility menu's html (utilities/*.js draw rows by [data-util-row]): each row gains its chip (beside its title) and the owner-down
   // grey, and the menu gains the Start owner line on top. WHY over the drawn html, not in each menu: every menu variant gets it.
