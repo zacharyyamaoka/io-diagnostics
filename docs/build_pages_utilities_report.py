@@ -4,7 +4,8 @@ one self-contained HTML page, verdict first.
     /usr/bin/python3 /home/bam/io-monitor/docs/build_pages_utilities_report.py
 
 Reads the stills, hero clip and the recorder's observed rows from MEDIA (made by docs/record_pages_utilities.js against a real
-server started from origin/main 052b94a; how is in the "How the pictures were taken" section below). Writes
+server started from origin/main; how is in the "How the pictures were taken" section below). Second version, same file: re-recorded
+on origin/main cb640fe after the PEP 0018 fix lane (9fa86b1..63ed07e) closed the gaps the first version listed. Writes
 reports/media/pages-utilities-2026-12-11.html when it inlines media (it does), else reports/pages-utilities-2026-12-11.html.
 Both paths are in the MAIN checkout, so the report never lives in a worktree a sweep deletes.
 """
@@ -41,13 +42,21 @@ LANDED = [
     ("io-monitor", "1280569", "E", "new stdlib modules: contract catalog, registry page, merge rule, last-seen cache, launcher seam"),
     ("io-monitor", "ffe688e", "F", "acceptance tests, committed red first (24 of 26 red)"),
     ("io-monitor", "052b94a", "F", "the wire: host, registry, subscriber, runner, Utilities tab, contract page; PEP 0018"),
+    ("io-monitor", "9fa86b1", "fix", "acceptance tests for the six gaps, committed red first"),
+    ("io-monitor", "8766253", "fix", "owner-free runs in robot_drivers' runner stack (PEP 0020); --new-id; last seen on <device>; "
+     "registry note on State; header menu chips + owner-down grey"),
+    ("io-monitor", "fffd9fe", "fix", "menu chip beside the title, not inside it"),
+    ("io-monitor", "63ed07e", "fix", "start line uses start_owner's own title, \u201cStart deployment\u201d (PEP 0019 amendment)"),
+    ("io-monitor", "d80700a", "peer", "launcher seam on like_keras: ensure() runs lk start <device> --timeout S (robot-drivers launch gone)"),
 ]
 
 MERGE = [
     ("plugin", "plugin", "the plugin file's own actions (entity.actions)", "1 (wins)"),
-    ("ownerless", "owner-free", "registry [[driver.utility]] with needs_owner = false; runs <driver>/.venv/bin/python -I -m <module>", "2"),
+    ("ownerless", "owner-free", "registry [[driver.utility]] with needs_owner = false; runs in robot_drivers' runner stack: "
+     "~/robot_drivers/.venv/bin/python3 -I -c <shim> <driver> <module> (PEP 0020)", "2"),
     ("live", "live", "the running owner's DESCRIBE params.utilities, read over like_keras", "3"),
-    ("cached", "last seen", "the last live list, kept in state/utilities/<driver>/<version>.json", "4"),
+    ("cached", "last seen", "the last live list, kept in state/utilities/<driver>/<version>.json with seen_on {device, name, time}; "
+     "on another device the chip reads \u201clast seen on <name>\u201d", "4"),
     ("standard", "standard", "the contract's own UTILITIES in robot_drivers' contracts.json", "5"),
     ("host", "host", "RobotDx's own: reset_port, start_owner", "6 (last)"),
 ]
@@ -88,7 +97,8 @@ def observed(phase: str) -> dict:
 
 
 def chips(rows) -> str:
-    return " ".join(f'<span class="chip src-{esc(r["chip"].replace(" ", "-"))}{" down" if r["down"] else ""}">{esc(r["name"])}'
+    # WHY split on " on ": "last seen on fdcanusb" is still the last-seen colour
+    return " ".join(f'<span class="chip src-{esc(r["chip"].split(" on ")[0].replace(" ", "-"))}{" down" if r["down"] else ""}">{esc(r["name"])}'
                     f' · {esc(r["chip"])}</span>' for r in rows)
 
 
@@ -117,9 +127,9 @@ BOXES = [
     ("Live owner", "WHAT it can do NOW", "like_keras attach socket · DESCRIBE",
      ["params.utilities per component", "<child>__request → lk call", "list cached as “last seen”"],
      "driver owner · robot_components"),
-    ("Launcher", "makes NOW true", "robot-drivers launch <device>",
-     ["called only on a confirmed real run", "dry run starts nothing", "lk-owner@<name> user unit"],
-     "robot_drivers · plug-in chat"),
+    ("Launcher", "makes NOW true", "lk start <device> (d80700a)",
+     ["called only on a confirmed real run", "dry run starts nothing", "lk-usb:<key> user unit"],
+     "like_keras · robot_drivers resolver"),
 ]
 
 
@@ -207,6 +217,11 @@ def build() -> str:
     def rows(table, name):
         return table.get(name, {}).get("rows")
 
+    state_note = standard.get("standard-adapter-state-light", {}).get("registryNote") or {}
+    note_text = (state_note.get("now") or ["(not found)"])[0]
+    note_count, note_after = len(state_note.get("now") or []), len(state_note.get("afterPoll") or [])
+    hint_text = (cached.get("cached-adapter2-menu-light", {}).get("hints") or ["(no hint found)"])[0]
+
     merge_rows = "".join(f'<tr><td><code>{esc(s)}</code></td><td><span class="chip src-{esc(c.replace(" ", "-"))}">{esc(c)}</span></td>'
                          f"<td>{esc(w)}</td><td>{esc(p)}</td></tr>" for s, c, w, p in MERGE)
     state_rows = "".join(f"<tr><td>{esc(a)}</td><td>{esc(b)}</td><td>{esc(c)}</td><td>{esc(d)}</td></tr>" for a, b, c, d in STATES)
@@ -221,22 +236,24 @@ def build() -> str:
 <h1>A device's page and Utilities now come from its contract, before any owner runs</h1>
 <p class="muted">RobotDx (io-monitor) · build contract v1 + PEP 0018 · {DATE}</p>
 
-<div class="verdict"><b>Plug in an fdcanusb with no owner and RobotDx already shows its CAN-bus page and its Utilities. The Utilities merge the
-contract's standard list, the owner's live list (kept as “last seen”), the registry's owner-free list and RobotDx's own. With no owner
-they are greyed, and a Start owner button sits on top. Pressing one asks the launcher to start the owner, then runs the utility.</b><br>
-On <code>origin/main</code> of 7 repos; io-monitor at <code>052b94a</code> (tests first in <code>ffe688e</code>). <b>Not proved on hardware:</b>
-no utility was run for real, and the <i>live</i> source was seen only on the stand-in owner (an IdealServo twin). The real owner's
-robot_components checkout predates <code>c5cfeb3</code>.</div>
+<div class="verdict"><b>Plug in an fdcanusb with no deployment and RobotDx already shows its CAN-bus page and its Utilities. The State tab
+now says where that page comes from, and the header Utilities ▾ menu draws the same source chips, grey and one Start deployment line as the
+tab. A list seen on another adapter says so (“last seen on fdcanusb”). Owner-free utilities run in robot_drivers' runner stack.</b><br>
+The six gaps of the first version are fixed on io-monitor <code>origin/main</code> @ <code>63ed07e</code> (tests red first in
+<code>9fa86b1</code>). These pictures are re-recorded from <code>cb640fe</code>. <b>Not proved on hardware:</b> no utility was run for real,
+the runner-stack argv was proved offline only, and <i>live</i> was seen only on the stand-in owner (an ideal-servo twin).</div>
 
-<div class="found"><span class="tag">FOUND WHILE TAKING THE PICTURES</span> The contract's note <i>“From the contract — no owner attached; values
-appear when it runs. Behind it: servo, conveyor.”</i> never shows in the app. <code>contract-page.js</code> builds it in <code>render()</code>,
-but the d6 State tab calls <code>render(…, {{note:false}})</code> and draws its note with <code>noteHtml()</code>, which has no registry line
-(the State stills below show only “CAN bus page · contract can_bus”). No JS test looks for the line (<code>grep data-cp-registry tests/*.js</code> is empty). The fix is one line in <code>noteHtml</code>; it is listed under <i>Left</i>.</div>
+<div class="found"><span class="tag">FIXED SINCE THE FIRST VERSION</span> The registry note that never showed now shows once on the State tab
+and stays once through the live poll (read from the page: 1 line now, 1 after 2.6 s). The header menu, which had no chip or grey, now has
+both. The last-seen list on the belt's adapter 12038DC8 still comes from 272813EF, but now it says “last seen on fdcanusb”. Evidence for
+each fix is under <i>Done and proved</i>.</div>
 
-<h2>The hero: owner stopped → Utilities → dry-run Check communication → Start owner's Run page</h2>
-<p class="muted">Recorded from the real server (origin/main 052b94a) on this machine's USB tree, right after the stand-in owner stopped. The
-captions quote the server's real JSON answers. Every non-dry POST was aborted in the browser, and the page's run step was a no-op, so
-nothing was launched ({blocked} real-run posts blocked; the lk-owner@ units on the user manager were the same 5 before and after).</p>
+<h2>The hero: deployment stopped → Utilities → dry-run Check communication → Start deployment's Run page</h2>
+<p class="muted">Recorded from the real server (origin/main cb640fe) on this machine's USB tree, right after the stand-in owner stopped. The
+captions quote the server's real JSON answers: the dry runs now name <code>lk start &lt;device&gt;</code>, the launcher that replaced
+<code>robot-drivers launch</code> in <code>d80700a</code>. Every non-dry POST was aborted in the browser, and the page's run step was a no-op,
+so nothing was launched ({blocked} real-run posts blocked). The server ran with a private <code>XDG_RUNTIME_DIR</code>, so it could not reach
+the real deployments. The user manager's 4 running <code>lk-usb:*</code> units were still running afterwards; this is the same set the verifier listed earlier.</p>
 {video}
 <table><tr><th>dry run</th><th>registered by</th><th>outcome</th><th>will start owner</th><th>server's message</th></tr>{dry_rows}</table>
 
@@ -249,9 +266,10 @@ as a CLI subprocess.</p>
 <h2>1 · No owner has ever run: the page and Utilities from the registry contract alone</h2>
 <p>fdcanusb 272813EF in port 1-3, fresh state directory. Page source <code>registry</code>, id <code>can_bus</code>, children
 <code>servo, conveyor</code>. check_comms, reset and identify come from the contract (<i>standard</i>): greyed, still runnable,
-<code>starts_owner</code>.</p>
+<code>starts_owner</code>. The State tab now opens with the registry note: <i>“{esc(note_text)}”</i>
+(found {note_count} time(s) on load, {note_after} after two live-poll ticks).</p>
 {pair("standard-adapter-utilities-light", "standard-adapter-utilities-dark", "fdcanusb 272813EF · Utilities, no owner, never seen one", rows(standard, "standard-adapter-utilities-light"))}
-{pair("standard-adapter-state-light", "standard-adapter-state-dark", "the same adapter · State: the CAN bus page drawn from contracts.json, no values yet", None)}
+{pair("standard-adapter-state-light", "standard-adapter-state-dark", "the same adapter · State: the registry note on top, then the CAN bus page drawn from contracts.json, no values yet", None)}
 
 <h2>2 · The owner is up (stand-in): live utilities, owner-free ones blocked</h2>
 <p><b>Stand-in, labelled:</b> <code>tests/fixtures/plugins-component/fake_owner.py</code> served IdealCanBus + two IdealServo boards
@@ -261,13 +279,20 @@ real owner (if any) stayed invisible to this server. The board's five owner-free
 {pair("up-board-utilities-light", "up-board-utilities-dark", "CAN 11 (board row) · Utilities: live + owner-free", rows(up, "up-board-utilities-light"))}
 {pair("up-adapter-utilities-light", "up-adapter-utilities-dark", "fdcanusb 272813EF · Utilities with its owner up: Start owner is nothing_to_do", rows(up, "up-adapter-utilities-light"))}
 <div class="one">{figure("up-board-state-light", "CAN 11 · State: the servo page with the owner's readings")}</div>
+<h3>The header Utilities ▾ menu: the same chips as the tab</h3>
+<p>The menu (<code>app.js</code>, any menu variant) now runs <code>IOUtilitySource.decorateMenu</code>, the helper the tab uses. The board's
+five owner-free utilities read <i>owner-free</i>, and their blocked reason is shown under each one (see <i>Left</i> for that reason's wording).</p>
+<div class="one">{figure("up-board-menu-light", "CAN 11 · header Utilities menu with the stand-in owner up", rows(up, "up-board-menu-light"))}</div>
 
-<h2>3 · The owner stopped: “last seen”, greyed, Start owner</h2>
-<p>The live list was cached in <code>state/utilities/driver_moteus/&lt;version&gt;.json</code>. It is keyed by driver and version,
-<b>not by device</b>, so 12038DC8 (port 1-7), which never had an owner here, shows the same <i>last seen</i> list. That adapter is the
-belt's. See <i>Left</i>.</p>
+<h2>3 · The owner stopped: “last seen”, greyed, Start deployment</h2>
+<p>The live list was cached in <code>state/utilities/driver_moteus/&lt;version&gt;.json</code>, now with
+<code>seen_on {{device: usb:1209:2323:272813EF@1-3, name: fdcanusb}}</code>. The cache is still keyed by driver and version, not by
+device, so 12038DC8 (port 1-7, the belt's adapter), which never had an owner here, offers the same list. The chip now says where it came
+from: plain <i>last seen</i> on 272813EF and <i>last seen on fdcanusb</i> on 12038DC8. The header menu says the same, with one
+“{esc(hint_text)}” line on top.</p>
 {pair("cached-adapter-utilities-light", "cached-adapter-utilities-dark", "fdcanusb 272813EF · Utilities after its owner stopped", rows(cached, "cached-adapter-utilities-light"))}
-<div class="one">{figure("cached-adapter2-utilities-light", "fdcanusb 12038DC8 (the belt's adapter) · the same last-seen list", rows(cached, "cached-adapter2-utilities-light"))}</div>
+<div class="one">{figure("cached-adapter2-utilities-light", "fdcanusb 12038DC8 (the belt's adapter) · the same list, now “last seen on fdcanusb”", rows(cached, "cached-adapter2-utilities-light"))}</div>
+{pair("cached-adapter2-menu-light", "cached-adapter2-menu-dark", "fdcanusb 12038DC8 · header Utilities menu: chips, grey, one Start deployment line", rows(cached, "cached-adapter2-menu-light"))}
 
 <h2>The merge rule (device_utilities.merge)</h2>
 <p>Deduped by <code>name</code>; the first source in this order wins. Inside the owner family the most specific known list wins.
@@ -277,7 +302,7 @@ When a live (or else last-seen) list exists, standard names missing from it are 
 <h2>The state table</h2>
 <table><tr><th>family</th><th>owner up</th><th>owner down, launcher ok</th><th>owner down, no launcher</th></tr>{state_rows}</table>
 <p class="muted">A dry run never starts an owner; it answers <code>will_start_owner: true</code>. Only a confirmed real run calls
-<code>launcher.ensure</code> → <code>robot-drivers launch &lt;device&gt;</code>. RobotDx issues its own single-use confirm token on
+<code>launcher.ensure</code> → <code>lk start &lt;device&gt; --timeout S</code> (since <code>d80700a</code>). RobotDx issues its own single-use confirm token on
 the dry run, and every real run must redeem it (<code>NoDryRun</code> otherwise).</p>
 
 <h2>What landed</h2>
@@ -286,59 +311,115 @@ the dry run, and every real run must redeem it (<code>NoDryRun</code> otherwise)
 <h2>Decision surface</h2>
 <h3>Done and proved</h3>
 <ul>
-<li>Python: lane F's 26 new tests (11 wire + 15 fixes) pass, including the two that use a real like_keras stand-in owner. The full suite is
-16 failed / 1508 passed / 9 skipped, against 16 / 1482 / 9 on the pre-lane baseline <code>59c178e</code>. The failure sets are
-identical, so there are 0 new reds (re-checked by an independent verifier in a fresh worktree).</li>
-<li>JS: <code>test_utilities_owner_down.js</code> 8/8, test_fixed_tabs 25/25, test_contract_pages 36/36, test_utilities_ux 25/25,
-test_entity_page 93/93. test_utilities 89/90 fails the same way on the baseline. test_dx_tree_past is a load flake: 7/7 twice when run alone.</li>
-<li>Lane E's frozen tests are untouched and green. <code>launcher.device_name</code> agrees with robot_drivers' own on 10 keys.</li>
-<li>On this machine (pictures above): the registry page and standard utilities with no owner; live and owner-free sources with the
-stand-in owner; last seen after it stopped. Both dry runs returned <code>ok</code> and started nothing.</li>
+<li><b>The six gaps from the first version are fixed</b> on <code>origin/main</code> @ <code>63ed07e</code>: <code>9fa86b1</code> (red tests) →
+<code>8766253</code> → <code>fffd9fe</code> → <code>63ed07e</code>. The verifier read the order off <code>git log</code>: the red commit
+touches only <code>tests/</code>.
+ <ul>
+ <li><b>Owner-free runs use the runner stack</b> (<code>io_diagnostics/ownerless_run.py</code>, PEP 0020):
+ <code>~/robot_drivers/.venv/bin/python3 -I -c &lt;shim&gt; &lt;driver&gt; &lt;module&gt; --device … --utility …</code>.
+  <ul>
+  <li>The shim refuses a runner/driver Python minor-version mismatch (exit 2) and puts the driver's paths on <code>PYTHONPATH</code> for child steps.</li>
+  <li>Offline proof, under <code>no_device_run.py</code>: a dry <code>check_firmware</code> against the deployed <code>driver_moteus</code> exited 0
+  with <code>ok:true</code> and a “would run” plan. The lane got this result and the verifier got it again.</li>
+  <li><code>tests/test_device_utilities_runner.py</code> exercises the real <code>~/robot_drivers</code> runner on a temporary driver.</li>
+  </ul></li>
+ <li><b>Registry note on the State tab:</b> shows once, and still once after two poll ticks. The JS test proves it, and so does this page's
+ recorder (section 1).</li>
+ <li><b>Header menu chips, grey, one Start deployment line:</b> from the shared <code>web/detail/utility-source.js</code>. Seen in sections 2
+ and 3; <code>test_utilities_sources_everywhere.js</code> 10/10.</li>
+ <li><b><code>--new-id</code> reaches set_id's owner-free argv:</b> dry run with 7 → <code>--new-id 7</code>; a confirm with 8 is refused NoDryRun.</li>
+ <li><b>“last seen on &lt;device&gt;”:</b> <code>utility_cache</code> writes <code>seen_on</code> and still reads older files that lack it.
+ Seen in section 3 and in the stored cache file.</li>
+ </ul></li>
+<li><b>Full suites, the verifier's run in fresh worktrees</b> (<code>937b447</code> before, <code>63ed07e</code> after):
+ <ul>
+ <li>Python: 14 failed / 1549 passed before, 14 / 1558 after. The 14 failures are the same names, so there are 0 new reds; the 9 extra passes are the runner tests.</li>
+ <li>JS: no new reds that survive a rerun. classic_perf, dx_page and camera_streams went red only under load (load average 32–44) and passed on rerun.</li>
+ </ul></li>
+<li><b>Live, read-only</b> (the verifier, port 8953, and this page, ports 8960–8962): the State note, the menu chips and
+<code>seen_on {{here:false}}</code> all show as built. A dry run on a board row whose deployment is up is refused “Blocked”, never NotInstalled.</li>
+<li><b>Earlier proof that still holds:</b> lane F's 26 tests; the registry page and standard utilities with no owner; live and owner-free
+with the stand-in; last seen after it stopped. Every dry run in the hero returned <code>ok</code> and started nothing.</li>
 </ul>
 <h3>Decided for you (each undoable)</h3>
 <ul>
-<li>PEP 0006's “RobotDx never calls launch” is superseded for a person's press. Recorded as robot_drivers PEP 0007 and io-monitor
-PEP 0018, quoting your 2026-12-11 approval. Undo: <code>git -C /home/bam/io-monitor revert 052b94a ffe688e</code>.</li>
-<li>An owner's <code>reset</code> hides the host's <code>reset</code> on contract rows; the host ladder stays as <code>reset_port</code>.
-Undo: flip the precedence in <code>device_utilities.merge</code>.</li>
-<li>RobotDx's own confirm token gates every owner, owner-free and start_owner run. It is the only gate for owner-free runs.</li>
-<li>Registry pages and merged utilities are on only for the live host; fixture and hand-built hosts are unchanged.</li>
-<li>The subscriber prints record <code>action-result</code> (what <code>runner.run_act</code> reads), not the contract's <code>action_result</code>.</li>
-<li>The catalog falls back to <code>~/robot_drivers/src/robot_drivers/contracts.json</code> while drivers pin an older robot_drivers.
-Undo for the earlier lanes: <code>git revert</code> each sha in the table above in its repo.</li>
+<li><b>driver_computer deployed at <code>74059e0</code></b> (each match names its contract). Roll back:
+<code>/home/bam/robot_drivers/.venv/bin/robot-drivers deploy --sha 2047ce761 /home/bam/driver_computer</code>.</li>
+<li><b>PEP 0020: an owner-free utility runs in robot_drivers' runner stack</b>, not in the driver's own <code>.venv</code>. One stack, no
+version mix. It supersedes that one clause of PEP 0018. Undo:
+<code>git -C /home/bam/io-monitor revert 63ed07e fffd9fe 8766253 9fa86b1</code>.</li>
+<li><b>The start line reads “Nothing runs this device yet … Start deployment”.</b> It uses the action's own title, following upstream's PEP 0019
+amendment, which keeps “owner” out of what a person reads. Undo: revert <code>63ed07e</code>.</li>
+<li><b>The fix lane edited its own new acceptance tests during the build</b> (named in its commit messages):
+ <ul>
+ <li>The mismatch refusal is now proved first, then the env is renamed.</li>
+ <li>A child-step assertion was added.</li>
+ <li><code>seen_on.device</code> keeps the claim's <code>@port</code>.</li>
+ <li>The hint regex accepts “Start owner” or “Start deployment”.</li>
+ </ul>
+The two old driver-env tests were replaced by a pointer in the red commit.</li>
+<li><b>Earlier calls, unchanged:</b>
+ <ul>
+ <li>PEP 0006's “RobotDx never calls launch” is superseded for a person's press (robot_drivers PEP 0007, io-monitor PEP 0018). Undo:
+ <code>git -C /home/bam/io-monitor revert 052b94a ffe688e</code>.</li>
+ <li>An owner's <code>reset</code> hides the host's (the host keeps <code>reset_port</code>).</li>
+ <li>RobotDx's own confirm token gates every run.</li>
+ <li>Registry pages are on only for the live host.</li>
+ <li>The catalog falls back to <code>~/robot_drivers</code> while drivers pin an older robot_drivers.</li>
+ </ul></li>
 </ul>
 <h3>Left</h3>
 <ul>
-<li><b>Registry note invisible</b> (found above): add the “From the contract — no owner attached…” line to <code>noteHtml</code>, with a
-test that reads the d6 State tab, not <code>render()</code>. Next, not blocked.</li>
-<li><b>The last-seen cache is per driver, not per device.</b> 12038DC8 (the belt's adapter, possibly held by its dora node) offers
-<i>last seen</i> utilities with <code>starts_owner</code>. A confirmed press would launch an owner on it, and the launcher's refusal of a
-held port is then the only guard. Key the cache by device, or show standard there. Next.</li>
-<li>The header Utilities menu (app.js) has no source chip or grey. The lane put them in the d6 Utilities tab only (a contract deviation).</li>
-<li>Owner-free servo utilities need board rows. Those exist only after an owner run, and the exclusive utilities are blocked while it
-runs, so they need a board picker on the device row (not built).</li>
-<li><i>Live</i> on the real owner: the robot_components checkout it runs (<code>b9ce31e</code>) lacks <code>c5cfeb3</code>'s params.utilities.
-It comes with the next owner deploy.</li>
-<li>The deployed driver_moteus copy has no <code>.venv</code>, so an owner-free run there refuses <code>NotInstalled</code> until deploy builds one.</li>
-<li>Test gaps: nothing asserts that <code>--new-id</code> reaches set_id's owner-free argv. Right after a server starts, the first node
-read can briefly miss start_owner and the registry page.</li>
+<li><b>Owner-free board utilities need a board picker.</b> Board rows exist only after an owner has run, and the exclusive utilities are
+blocked while it runs. So a device that no deployment has run yet cannot reach set_id, calibrate and the rest. Next, not blocked.</li>
+<li><b>Launcher seam on <code>lk start &lt;device&gt;</code>.</b> The brief said the <code>ensure()</code> swap would wait for the peer
+landing like_keras' verbs. <code>git log</code> shows it already landed on <code>origin/main</code> in <code>d80700a</code>
+(17:16), and the hero's dry runs answer “would run lk start usb:1209:2323:272813EF@1-3”.
+<code>~/robot_drivers/.venv/bin/lk</code> exists. The real start path is not proven: no real run was made.</li>
+<li><b>The blocked reason is wrong and uses the old word.</b> It still reads “needs the device without its owner (systemctl --user stop
+lk-owner@…)” (<code>device_utilities.EXCLUSIVE_REASON</code>, visible in the CAN 11 menu above). That unit does not exist: the deployment
+runs as <code>lk-usb:&lt;key&gt;.service</code>. It also says “owner”, against the PEP 0019 amendment. Next.</li>
+<li><b>“last seen on fdcanusb” does not say which fdcanusb.</b> Both adapters share that name. Use the row's name with its serial
+(272813EF). The cache is still per driver, not per device, so 12038DC8 (the belt's) is offered a list it never reported. The chip now says
+so, but a confirmed press would still try to start a deployment on it. Next.</li>
+<li><b>Not proven live:</b> the runner argv through <code>POST /api/v1/act</code> on a board row. Every board row (can1, can11–15 under
+272813EF) has its deployment up, so each one is refused “Blocked” with <code>argv: null</code>. The argv was proved offline only.</li>
+<li><b>Test coverage the red commit dropped:</b> the removed <code>test_ownerless_runs_driver_env_module</code> checked that a forged confirm
+token is refused and that a token is spent by its run. The new runner test checks neither, and its real-run argv check is loose
+(<code>ran.get('argv', dry['argv'][:-1])</code>). The <code>--new-id</code> test still covers one refusal.</li>
+<li><b>Looser assertions:</b> <code>seen_on.device</code> is now compared only before the <code>@</code>, and the hint regex also accepts the old
+“Start owner” wording. Each has a reason, but both are weaker than the red versions.</li>
+<li><b>JS harness under load:</b>
+ <ul>
+ <li>classic_perf, dx_page and camera_streams flake under load (camera_streams once exited rc=1 with 5/5 checks passed).</li>
+ <li>A timed-out run leaves orphaned fixture servers behind.</li>
+ <li><code>test_utilities_ux</code> writes screenshots to <code>/home/bam/io-diagnostics/reports/media/</code>, outside its tree.</li>
+ </ul></li>
+<li><b>New, seen while recording:</b> the stand-in owner logs <code>runtime_report raised: '&gt;' not supported between instances of 'method' and
+'int'</code> for every part. In <code>robot_components/reporting.py</code>, <code>overrun_is_a_problem</code> gets <code>getattr(self, "period")</code>,
+which is a method on these parts. Its pages still rendered. Not from this lane.</li>
+<li><b><i>Live</i> on the real owner</b> still depends on its robot_components checkout carrying <code>c5cfeb3</code>. It comes with the next deployment.</li>
 </ul>
 <h3>Needs you</h3>
 <p>Nothing.</p>
 <h3>Deliberately not done</h3>
 <ul>
-<li>No real utility run on hardware: no owner started or stopped, nothing flashed or moved. Every press in this report was a dry run.</li>
-<li>The drivers' robot_drivers pins are not bumped, so the catalog comes from the checkout fallback (bumping needs the arm off READY).</li>
-<li>driver_computer still has its own page encoder copy (<code>pages.py</code>). robot_drivers' <code>page_json</code> is now the single
-encoder, and the golden test pins them equal, but the copy was not removed.</li>
+<li>No real utility run, on hardware or anywhere else, and no real deployment started or stopped. Every press in this report was a dry
+run, and the stand-in owner ran under <code>no_device_run.py</code>.</li>
+<li>The drivers' robot_drivers pins are not bumped (the catalog still comes from the checkout fallback).</li>
+<li>driver_computer's own page encoder copy (<code>pages.py</code>) is not removed. The golden test pins it equal to robot_drivers'.</li>
+<li>The verifier's items above were not fixed here. This pass only updates the report.</li>
 </ul>
 
 <h2>How the pictures were taken</h2>
-<p class="muted">Server: <code>uv run --project &lt;origin/main 052b94a worktree&gt; io-diagnostics serve --plugins &lt;scratch&gt; --port 8931|8932
---no-udev</code>. It used scratch state and config dirs and a private <code>XDG_RUNTIME_DIR</code>, with this machine's real sysfs (read-only).
+<p class="muted">Server: <code>&lt;origin/main cb640fe worktree&gt;/.venv/bin/io-diagnostics serve --plugins &lt;scratch&gt; --port 8960|8961|8962
+--no-udev</code>, one port per phase. It used scratch state and config dirs and a private <code>XDG_RUNTIME_DIR</code>, with this machine's real sysfs (read-only).
 Phase 1: the stock <code>plugins.d/moteus_servo.toml</code> and a fresh state dir. Phases 2–3: the same file with
-<code>owner = "fake_owner:adapter_deployment"</code>. Headless Chrome via Playwright: <code>docs/record_pages_utilities.js</code>. Dark
-stills pin <code>&lt;html data-theme="dark"&gt;</code>. Every server and the stand-in owner were stopped by PID afterwards.</p>
+<code>owner = "fake_owner:adapter_deployment"</code>. The stand-in ran under
+<code>/home/bam/arm_motion_bench/scripts/no_device_run.py</code>, in the same private runtime dir as the server. Phase 3 started from a copy
+of phase 2's state dir. Headless Chrome via Playwright: <code>docs/record_pages_utilities.js</code>. Dark
+stills pin <code>&lt;html data-theme="dark"&gt;</code>. Menu stills click the header's Utilities ▾. Every server and the stand-in owner were
+stopped by PID afterwards. The first version (origin/main 052b94a, ports 8931–8932) is replaced in place.</p>
 </main></body></html>"""
 
 

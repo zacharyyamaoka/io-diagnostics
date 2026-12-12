@@ -8,8 +8,9 @@
 // phases (each one a server state the report shows; the server is started by hand, see docs/build_pages_utilities_report.py):
 //   standard  no owner has ever run for this state dir   -> the adapter's page + Utilities from the registry contract alone
 //   up        the stand-in owner (tests/fixtures/plugins-component/fake_owner.py, an IdealServo twin) is attached
-//   cached    the stand-in owner has stopped              -> "last seen" utilities, greyed, Start owner; plus the hero clip
-// Writes <out>/<phase>-*.png (+ hero.webm and hero.json for `cached`).
+//   cached    the stand-in owner has stopped              -> "last seen" utilities, greyed, Start deployment; plus the hero clip
+// Writes <out>/<phase>-*.png (+ hero.webm and hero.json for `cached`). Re-recorded after the PEP 0018 fix lane (63ed07e): the State tab
+// shot also reads the registry note ([data-cp-registry]) and the `menu-*` shots open the header's Utilities ▾ menu.
 'use strict';
 
 const fs = require('fs');
@@ -59,10 +60,31 @@ async function shot(browser, scheme, sel, tab, name) {
   await guard(page, answers);
   await open(page, sel, tab, scheme);
   await page.screenshot({ path: path.join(out, `${phase}-${name}-${scheme}.png`) });
+  // the registry line on the State tab, read once now and once after two live-poll ticks (the poll redraws [data-cp-note])
+  const note = () => page.$$eval('[data-cp-registry]', (els) => els.map((el) => el.textContent.trim()));
+  const registryNote = tab === 'state' ? { now: await note(), afterPoll: await page.waitForTimeout(2600).then(note) } : undefined;
   const rows = await page.$$eval('.d6-ur[data-util-row]', (els) => els.map((el) => ({ name: el.dataset.utilRow,
     chip: (el.querySelector('.d6-src-chip') || {}).textContent || '', down: el.classList.contains('is-owner-down') })));
   await context.close();
-  return { name: `${phase}-${name}-${scheme}`, sel, tab, rows, blocked: answers.filter((a) => a.blocked).length };
+  return { name: `${phase}-${name}-${scheme}`, sel, tab, rows, registryNote, blocked: answers.filter((a) => a.blocked).length };
+}
+
+// the header's Utilities ▾ menu, open over the State tab: the same source chips, owner-down grey and one Start deployment line as the tab
+async function menu(browser, scheme, sel, name) {
+  const context = await browser.newContext({ viewport: VIEWPORT, colorScheme: scheme });
+  const page = await context.newPage();
+  const answers = [];
+  await guard(page, answers);
+  await open(page, sel, 'state', scheme);
+  await page.click('#ent-util-btn');
+  await page.waitForSelector('#ent-menu [data-util-row]', { timeout: 8000 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(out, `${phase}-${name}-${scheme}.png`) });
+  const rows = await page.$$eval('#ent-menu [data-util-row]', (els) => els.map((el) => ({ name: el.dataset.utilRow,
+    chip: ((el.querySelector('[data-src]') || {}).textContent || '').trim(), down: el.classList.contains('is-owner-down') })));
+  const hints = await page.$$eval('#ent-menu [data-start-owner-hint]', (els) => els.map((el) => el.textContent.trim()));
+  await context.close();
+  return { name: `${phase}-${name}-${scheme}`, sel, tab: 'menu', rows, hints, blocked: answers.filter((a) => a.blocked).length };
 }
 
 async function caption(page, text) {
@@ -89,7 +111,7 @@ async function hero(browser) {
   await page.waitForTimeout(1800);
   await page.click('[data-d6-tab="utilities"]');
   await page.waitForTimeout(400);
-  await caption(page, 'Utilities: the owner\'s last-seen list, greyed, each still runnable; Start owner on top');
+  await caption(page, 'Utilities: the owner\'s last-seen list, greyed, each still runnable; Start deployment on top');
   await page.waitForTimeout(2600);
   // check_comms is a quiet query: one click = the dry run, then (here a no-op) the run; its answer comes from the real server
   await page.click('.d6-ur[data-util-row="check_comms"] [data-util]');
@@ -98,13 +120,13 @@ async function hero(browser) {
   const result = (got && got.answer && got.answer.result) || {};
   await caption(page, `Run → the server's dry-run answer: ${result.outcome || '?'} · will start owner: ${result.will_start_owner} — “${result.message || ''}” (the real run is held for this recording)`);
   await page.waitForTimeout(5200);
-  // Start owner opens its own Run page (a dry run on open; Run is never pressed here)
+  // Start deployment (the host's start_owner) opens its own Run page (a dry run on open; Run is never pressed here)
   await page.click('[data-d6-start-owner]');
   await page.waitForSelector('#modal:not([hidden]) [data-util-confirm]', { timeout: 8000 });
   for (let i = 0; i < 80 && answers.filter((a) => a.answer).length < 2; i += 1) await page.waitForTimeout(100);
   const second = answers.filter((a) => a.answer)[1];
   const startResult = (second && second.answer && second.answer.result) || {};
-  await caption(page, `Start owner → its Run page; dry run: ${startResult.outcome || '?'} — “${startResult.message || ''}”`);
+  await caption(page, `Start deployment → its Run page; dry run: ${startResult.outcome || '?'} — “${startResult.message || ''}”`);
   await page.waitForTimeout(4200);
   const video = page.video();
   await context.close();
@@ -125,9 +147,11 @@ async function hero(browser) {
         notes.push(await shot(browser, scheme, BOARD, 'utilities', 'board-utilities'));
         notes.push(await shot(browser, scheme, ADAPTER, 'utilities', 'adapter-utilities'));
         if (scheme === 'light') notes.push(await shot(browser, scheme, BOARD, 'state', 'board-state'));
+        if (scheme === 'light') notes.push(await menu(browser, scheme, BOARD, 'board-menu'));
       } else if (phase === 'cached') {
         notes.push(await shot(browser, scheme, ADAPTER, 'utilities', 'adapter-utilities'));
         if (scheme === 'light') notes.push(await shot(browser, scheme, ADAPTER2, 'utilities', 'adapter2-utilities'));
+        notes.push(await menu(browser, scheme, ADAPTER2, 'adapter2-menu'));
       }
     }
     if (phase === 'cached') notes.push(await hero(browser));
