@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Builds reports/stream-latency-2026-12-11.html: live camera streams, before and after, on the real plugged-in cameras.
+
+    /usr/bin/python3 /home/bam/bam_ws/src/core/io-monitor/docs/build_stream_latency_report.py
+
+Reads the benchmark runs in bench/streams/ (tools/bench_streams.py) and writes the page into the MAIN checkout's reports/
+(media beside it in reports/media/: the hero video, its GIF fallback, the before and after stills).
+"""
+
+from __future__ import annotations
+
+import html
+import json
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]
+MAIN = Path("/home/bam/bam_ws/src/core/io-monitor")
+OUT = MAIN / "reports" / "stream-latency-2026-12-11.html"
+BEFORE = HERE / "bench" / "streams" / "2026-12-11-7fffdf9-before.json"
+AFTER = HERE / "bench" / "streams" / "2026-12-11-c0bda4c-after.json"
+
+# The acceptance test's own run after the fix (tests/test_acceptance_foxglove_latency.py, 20:16, load average 65-106):
+ACCEPTANCE_AFTER = {
+    ("Intel RealSense D405", "color"): (5050, 23.2, "<= 100, passed"),
+    ("Intel RealSense D405", "depth"): (5050, 22.3, "110.9"),
+    ("OBSBOT Tiny 4K", "image"): (3266, 12.3, "294.2"),
+    ("EMEET PIXY", "image"): (1208, 15.8, "257.8"),
+}
+FIRST_MS, P95_MS, FPS_MIN = 500, 100, 27.0
+
+
+def cell(value, good) -> str:
+    if value is None:
+        return '<td class="na">not measurable</td>'
+    return f'<td class="{"ok" if good else "bad"}">{html.escape(str(value))}</td>'
+
+
+def rows() -> str:
+    before = {c["camera"]: c for c in json.loads(BEFORE.read_text())["cameras"]}
+    after = {c["camera"]: c for c in json.loads(AFTER.read_text())["cameras"]}
+    out = []
+    for name in ("Intel RealSense D405", "OBSBOT Tiny 4K", "EMEET PIXY"):
+        for stream, a in after[name]["streams"].items():
+            b = before[name]["streams"][stream]
+            out.append(
+                f"<tr><th>{html.escape(name)} · {stream}</th>"
+                f"<td class='bad'>{b['first_paint_ms']:,} ms</td>{cell(f'{a['first_paint_ms']:,} ms', a['first_paint_ms'] <= FIRST_MS)}"
+                f"<td class='bad'>≥ 2,000 ms*</td>{cell(f'{a['latency_p50_ms']:.0f} / {a['latency_p95_ms']:.0f} ms', a['latency_p95_ms'] <= P95_MS)}"
+                f"<td class='bad'>{b['painted_fps']}</td>{cell(a['painted_fps'], a['painted_fps'] >= FPS_MIN)}"
+                f"<td>{before[name]['cpu_pct_one_core']:.0f}% → {after[name]['cpu_pct_one_core']:.0f}%</td></tr>")
+    return "\n".join(out)
+
+
+def acceptance_rows() -> str:
+    out = []
+    for (name, stream), (first, fps, p95) in ACCEPTANCE_AFTER.items():
+        out.append(f"<tr><th>{html.escape(name)} · {stream}</th>{cell(f'{first:,} ms', first <= FIRST_MS)}"
+                   f"{cell(p95 if 'passed' in p95 else p95 + ' ms', 'passed' in p95)}{cell(fps, fps >= FPS_MIN)}</tr>")
+    return "\n".join(out)
+
+
+PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stream latency</title>
+<style>
+:root { --bg:#fff; --fg:#1d1f24; --muted:#5d6470; --line:#e3e6ea; --ok:#1f7a3a; --okbg:#e7f5ec; --bad:#a3271f; --badbg:#fbe9e7; --code:#f4f5f7; }
+@media (prefers-color-scheme: dark) { :root { --bg:#16181c; --fg:#e7e9ed; --muted:#9aa2ad; --line:#2c3038; --ok:#6fd08f; --okbg:#173022; --bad:#ff8a80; --badbg:#3a1d1b; --code:#22252b; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; margin:0; }
+main { max-width: 1060px; margin: 0 auto; padding: 24px 16px 64px; }
+h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 32px 0 8px; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.verdict { font-size: 17px; font-weight: 600; margin: 12px 0; } .muted { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 8px 0; } th, td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+thead th { background: var(--code); } td.ok { background: var(--okbg); color: var(--ok); font-weight: 600; } td.bad { background: var(--badbg); color: var(--bad); } td.na { color: var(--muted); }
+code, pre { background: var(--code); border-radius: 4px; font: 12.5px ui-monospace, monospace; } code { padding: 1px 4px; } pre { padding: 10px; overflow-x: auto; }
+video, img { max-width: 100%; border: 1px solid var(--line); border-radius: 6px; } .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 720px) { .pair { grid-template-columns: 1fr; } table { font-size: 12px; } }
+li { margin: 3px 0; } .chain { font: 12.5px ui-monospace, monospace; }
+</style></head><body><main>
+<h1>Live streams: from snapshots to the camera's own rate</h1>
+<p class="muted">io-monitor (RobotDx) · 2026-12-11 · the real D405, OBSBOT Tiny 4K and EMEET PIXY on bam-GPU · read-only, nothing commanded</p>
+<p class="verdict">The D405 now streams colour + depth at the camera's rate with ~35-70 ms capture-to-paint (was one picture every 4.5 s);
+the OBSBOT and PIXY went from 0.1-0.5 to 12-19 pictures a second. Foxglove level is <b>not</b> met on every line: the first picture
+still takes 1-5 s (cold camera start), the 1080p UVC cameras sit at 120-300 ms, and CAN-board state is not streamed at all.</p>
+<p class="muted">Every number below was taken with the workstation at load average 50-200 on 24 cores (other agents' sims, tests and
+builds, and several OOM kills during the session). They swing run to run: the same D405 measured p95 59 ms in one run and 111 ms in the next.</p>
+
+<h2>The D405 page now</h2>
+<video controls autoplay muted loop playsinline poster="media/stream-latency-2026-12-11-d405-after.png">
+<source src="media/stream-latency-2026-12-11-d405.mp4" type="video/mp4"><img src="media/stream-latency-2026-12-11-d405.gif" alt="the D405 State page streaming colour and depth"></video>
+<p class="muted">Headless Chrome on the real app (this branch's host), clicking the D405's row with the State tab open: colour + depth
+at the camera's rate. GIF fallback: <a href="media/stream-latency-2026-12-11-d405.gif">media/stream-latency-2026-12-11-d405.gif</a>.</p>
+<div class="pair"><figure><img src="media/stream-latency-2026-12-11-d405-before.png" alt="before"><figcaption class="muted">Before: one
+cold snapshot every ~4.5 s, first one 8.6 s after the click.</figcaption></figure>
+<figure><img src="media/stream-latency-2026-12-11-d405-after.png" alt="after"><figcaption class="muted">After: the same page streaming
+colour and depth.</figcaption></figure></div>
+
+<h2>Before / after (same ruler, tools/bench_streams.py)</h2>
+<table><thead><tr><th>stream</th><th colspan="2">first picture after the click</th><th colspan="2">capture → paint p50 / p95</th>
+<th colspan="2">painted fps (sensor 30)</th><th>CPU, one core</th></tr>
+<tr><th></th><th>before</th><th>after</th><th>before</th><th>after</th><th>before</th><th>after</th><th>before → after</th></tr></thead>
+<tbody>
+__ROWS__
+</tbody></table>
+<p class="muted">Before = origin/main 7fffdf9 (bench/streams/2026-12-11-7fffdf9-before.json); after = lane c0bda4c
+(bench/streams/2026-12-11-c0bda4c-after.json). *The old page drew an &lt;img&gt; of the MJPEG URL and could not say how old a
+picture was; each was a snapshot taken up to one 2 s period plus a 1-3 s cold start earlier. CPU counts the host, its watches and the
+camera's deployment (the before D405 figure includes the camera streaming on after an earlier look: see the open bug below).
+Thresholds (Zach's, fixed): first picture ≤ 500 ms, p95 ≤ 100 ms, painted fps ≥ 27.</p>
+
+<h2>The acceptance test</h2>
+<pre>env -u VIRTUAL_ENV /usr/bin/python3 -m pytest -q /home/bam/bam_ws/src/core/io-monitor/tests/test_acceptance_foxglove_latency.py</pre>
+<p>Committed red first (17d3e46) against origin/main: every camera failed every line, the CAN-board line found no row. Its run after the fix:</p>
+<table><thead><tr><th>stream</th><th>first picture ≤ 500 ms</th><th>p95 ≤ 100 ms</th><th>fps ≥ 27</th></tr></thead><tbody>
+__ACCEPT__
+<tr><th>CAN board state ≥ 10 Hz, p95 ≤ 100 ms</th><td class="bad" colspan="3">FAIL: the tree shows no CAN board row (the fdcanusb's deployment
+answers with an older robot_msgs: "schema hash … is not control/ServoConfig's"), and nothing streams board state to the page yet</td></tr>
+</tbody></table>
+<p>Still <b>4 failed</b>. The thresholds were not touched. The driver was made stricter once (a blank canvas no longer counts as a
+first picture).</p>
+
+<h2>What was slow, and what changed</h2>
+<p class="chain">before: click → beat → watch (new process) → every 2 s: connect, <b>identify</b> → part: holder scan 0.9-2.3 s, pipeline start
+0.8-2 s, settle 1 s, one frameset, stop → PNG/JPEG file → stdout → host → MJPEG polled every 40 ms → &lt;img&gt;</p>
+<p class="chain">after: click → beat → watch → ONE subscription; the part keeps streaming (set_config switch, or identify each second keeps a 3 s
+viewer window) → every new frame: JPEG per stream on its own thread → host wakes the MJPEG on the record → canvas paints the newest,
+logs capture stamp vs paint time</p>
+<ul>
+<li><b>Snapshot polling → streaming while a page looks</b> (plugins/component_subscriber.py <code>view</code>, <code>watch</code>, <code>unview</code>).
+The D405 uses driver_realsense's own stream switch (landed on its main the same afternoon); RobotDx switches it on and a sentinel switches
+it off when the watch ends. The OBSBOT and PIXY use a viewer window (driver_obsbot abe94de: identify keeps the stream open 3 s).</li>
+<li><b>like_keras A81</b> (3b822b3): a reader that falls behind gets each port's newest value instead of being dropped. The D405
+deployment publishes ~80 Images a second; RobotDx's reader was dropped every ~2 s and the picture froze.</li>
+<li><b>Host</b>: MJPEG wakes on each frame record (no 40 ms poll), 30 fps by default, stamps each part, never serves a frame older than
+1.5 s as live (a picture from an earlier look was being shown as the first frame).</li>
+<li><b>Page</b>: the Stream panel is a canvas fed by a fetch stream reader (decode off the main thread, paint only the newest) that logs
+<code>window.IOLatencyLog</code>.</li>
+<li><b>Drawing</b>: depth through a 256-entry Turbo table (was ~40 ms a frame), JPEG previews at most 1280 wide, the OBSBOT/PIXY watch in
+the driver's deployed env (Pillow JPEG instead of a stdlib PNG, no <code>uv run</code> resolve per watch).</li>
+</ul>
+
+<h2>Not at Foxglove level, and why</h2>
+<ul>
+<li><b>First picture 1-5 s (target 500 ms).</b> The deployments are idle until a viewer asks (robot_drivers PEP 0006), so the click pays
+a cold camera start: the driver's holder scan (every process's open files, 0.9-2.3 s under this load), the pipeline start (0.8-2 s) and,
+for the D405, a component restart (the stream switch is the restart tier). Foxglove assumes the node is already publishing.
+Reaching 500 ms needs the camera streaming before the click: Zach's call (it holds the camera's nodes and costs USB + CPU with nobody looking).</li>
+<li><b>OBSBOT / PIXY: 12-19 fps, p95 195-365 ms.</b> Each 1920×1080 frame crosses like_keras raw (6 MB bgr8) and is JPEG-encoded in the
+watch: ~185 MB/s through Python at 30 fps. Foxglove ships compressed frames. The fix is upstream: the driver publishing its camera's own
+MJPEG (a CompressedImage port), not more tuning here.</li>
+<li><b>D405 colour passes latency and, in one run, fps (27.2); depth p95 60-111 ms.</b> Under lighter load it holds; under load 100+ the
+deployment's 50 Hz tick and the extra hops (watch file + stdout + host) add the tail. Removing that hop (the page subscribing to the
+deployment, e.g. Foxglove's WebSocket protocol via foxglove-sdk) is the next structural step.</li>
+<li><b>CAN-board state: not done.</b> The page polls <code>/api/v1/reading</code> once a second and the servo plugin reads its boards on the
+diagnose period; the live fdcanusb deployment cannot be read right now (robot_msgs ServoSettings → ServoConfig rename in flight on its main).</li>
+</ul>
+
+<h2>Open bug found (not mine to fix)</h2>
+<p>driver_realsense 8ed26ce + robot_components 3f1c198, live on the D405: <code>set_config(color_enabled=False, depth_enabled=False)</code> is
+answered <code>restarted</code>, current_config says off, and the camera keeps streaming (152 frames in 3 s). So after a look the D405 can
+keep streaming until its deployment restarts. RobotDx's sentinel sends the contract's off; the switch has to honour it.</p>
+</main></body></html>
+"""
+
+
+def main() -> None:
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(PAGE.replace("__ROWS__", rows()).replace("__ACCEPT__", acceptance_rows()))
+    print(OUT)
+
+
+if __name__ == "__main__":
+    main()

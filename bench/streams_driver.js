@@ -31,7 +31,7 @@ const { chromium } = require(PLAYWRIGHT);
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     await page.goto(`${opts.base}/?sel=${encodeURIComponent(opts.from || 'host')}&page=state&view=tree`);
     const row = page.locator(`[role=treeitem][data-t6-path="${opts.path}"]`).first();
-    await row.waitFor({ timeout: 30000 });
+    await row.waitFor({ timeout: 30000 }).catch(() => { throw new Error(`the tree shows no row for ${opts.path} (it lists only what is plugged in and answering)`); });
     await page.evaluate(() => {
       const canvas = document.createElement('canvas');
       canvas.width = 32; canvas.height = 18;

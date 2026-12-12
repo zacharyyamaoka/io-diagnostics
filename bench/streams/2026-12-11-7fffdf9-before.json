@@ -1,0 +1,72 @@
+{
+  "label": "before",
+  "checkout": "/home/bam/bam_ws/src/core/io-monitor/.claude/worktrees/stream-latency-red",
+  "sha": "7fffdf9",
+  "load_average": [
+    55.958984375,
+    68.84033203125,
+    94.64453125
+  ],
+  "cpu_count": 24,
+  "cameras": [
+    {
+      "camera": "EMEET PIXY",
+      "path": "host/usb5/port-5-1/usb-5-1",
+      "streams": {
+        "image": {
+          "first_paint_ms": 2837,
+          "painted_fps": 0.5,
+          "sensor_fps": 30.0,
+          "latency_p50_ms": null,
+          "latency_p95_ms": null,
+          "frames_measured": 0
+        }
+      },
+      "cpu_pct_one_core": 20.0,
+      "cpu_counts": "host + its watches + the deployment",
+      "error": null
+    },
+    {
+      "camera": "Intel RealSense D405",
+      "path": "host/usb6/port-6-2/usb-6-2",
+      "streams": {
+        "color": {
+          "first_paint_ms": 8790,
+          "painted_fps": 0.2,
+          "sensor_fps": 30.0,
+          "latency_p50_ms": null,
+          "latency_p95_ms": null,
+          "frames_measured": 0
+        },
+        "depth": {
+          "first_paint_ms": 8807,
+          "painted_fps": 0.2,
+          "sensor_fps": 30.0,
+          "latency_p50_ms": null,
+          "latency_p95_ms": null,
+          "frames_measured": 0
+        }
+      },
+      "cpu_pct_one_core": 72.4,
+      "cpu_counts": "host + its watches + the deployment",
+      "error": null
+    },
+    {
+      "camera": "OBSBOT Tiny 4K",
+      "path": "host/usb1/port-1-2/usb-1-2",
+      "streams": {
+        "image": {
+          "first_paint_ms": 2821,
+          "painted_fps": 0.4,
+          "sensor_fps": 30.0,
+          "latency_p50_ms": null,
+          "latency_p95_ms": null,
+          "frames_measured": 0
+        }
+      },
+      "cpu_pct_one_core": 59.4,
+      "cpu_counts": "host + its watches + the deployment",
+      "error": null
+    }
+  ]
+}

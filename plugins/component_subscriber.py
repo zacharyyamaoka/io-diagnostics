@@ -1055,7 +1055,14 @@ def watch(table: dict, path: str) -> int:
     for name in slots:
         threading.Thread(target=draw, args=(name,), name=f"draw {name}", daemon=True).start()
 
+    flowing = [False]  # a frame came since the last (re)connect
+
     def emit(color: Any, depth: Any) -> None:
+        if not flowing[0]:
+            # WHY an ok line on the first frame: a warn from a dropped connection otherwise stayed on the device's row after
+            # the stream came back (seen live 2026-12-11)
+            flowing[0] = True
+            status("ok", "Streaming", "frames arrive from the device's like_keras deployment")
         for name, value in (("color", color), ("depth", depth)):
             if value is not None:
                 slots[name][0] = value
@@ -1075,6 +1082,7 @@ def watch(table: dict, path: str) -> int:
                                   "--address", address, "--watch-pid", str(os.getpid())], start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+            flowing[0] = False
             try:
                 view(address, who=f"robotdx watch pid {os.getpid()}", emit=emit, status=status,
                      on_switch=sentinel if not sentinels else None)
