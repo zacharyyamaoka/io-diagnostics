@@ -1,0 +1,141 @@
+{
+ "label": "dora-d405",
+ "at": 1797078558.771995,
+ "rows": [
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35751",
+   "run": 1,
+   "label": "dora-d405",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 52.8,
+   "load_average": 96.5,
+   "processes": 6,
+   "streams": {
+    "color": {
+     "first_paint_ms": 54,
+     "painted_fps": 28.8,
+     "received_per_s": 28.9,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 8.8,
+     "p95_ms": 28.8,
+     "frames": 288,
+     "pass": true
+    },
+    "depth": {
+     "first_paint_ms": 77,
+     "painted_fps": 28.9,
+     "received_per_s": 29,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 19,
+     "p95_ms": 35.4,
+     "frames": 289,
+     "pass": true
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35751",
+   "run": 2,
+   "label": "dora-d405",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 51.8,
+   "load_average": 88.0,
+   "processes": 6,
+   "streams": {
+    "color": {
+     "first_paint_ms": 56,
+     "painted_fps": 27.9,
+     "received_per_s": 28.4,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 18,
+     "p95_ms": 48.3,
+     "frames": 279,
+     "pass": true
+    },
+    "depth": {
+     "first_paint_ms": 73,
+     "painted_fps": 27.7,
+     "received_per_s": 28.3,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 21.3,
+     "p95_ms": 56.1,
+     "frames": 277,
+     "pass": true
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35751",
+   "run": 3,
+   "label": "dora-d405",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 56.2,
+   "load_average": 89.3,
+   "processes": 6,
+   "streams": {
+    "color": {
+     "first_paint_ms": 377,
+     "painted_fps": 28.5,
+     "received_per_s": 28.5,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 10.8,
+     "p95_ms": 36.3,
+     "frames": 286,
+     "pass": true
+    },
+    "depth": {
+     "first_paint_ms": 398,
+     "painted_fps": 28.4,
+     "received_per_s": 28.5,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 20.2,
+     "p95_ms": 43.4,
+     "frames": 285,
+     "pass": true
+    }
+   }
+  }
+ ]
+}

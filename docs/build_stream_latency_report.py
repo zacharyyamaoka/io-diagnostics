@@ -77,7 +77,8 @@ li { margin: 3px 0; } .chain { font: 12.5px ui-monospace, monospace; }
 </style></head><body><main>
 <h1>Live streams: from snapshots to the camera's own rate</h1>
 <p class="muted">io-monitor (RobotDx) · 2026-12-11 · the real D405, OBSBOT Tiny 4K and EMEET PIXY on bam-GPU · read-only, nothing commanded</p>
-<p class="verdict"><b>Latest: see "Second pass, 22:00" just below.</b></p>
+<p class="verdict"><b>Latest (2026-12-12): see "dora + Foxglove WS" just below.</b></p>
+__DORA__
 <p class="muted"><b>First pass (20:30):</b> The D405 now streams colour + depth at the camera's rate with ~35-70 ms capture-to-paint (was one picture every 4.5 s);
 the OBSBOT and PIXY went from 0.1-0.5 to 12-19 pictures a second. Foxglove level is <b>not</b> met on every line: the first picture
 still takes 1-5 s (cold camera start), the 1080p UVC cameras sit at 120-300 ms, and CAN-board state is not streamed at all.</p>
@@ -248,10 +249,117 @@ def fox_rows() -> tuple[str, str, str]:
     return "\n".join(out), verdict, ", ".join(data["load"])
 
 
+# The third pass (2026-12-12): every device deployment on like_keras's dora backend, read straight from its data recorder's
+# Foxglove WebSocket by a raw Foxglove client in headless Chrome (bench/foxglove_ws_driver.js via tools/bench_foxglove_ws.py),
+# no RobotDx and no Python relay in between. Three runs per line and backend, under the machine's load at the time.
+DORA_RUNS = {"inproc": ["2026-12-12-foxglove-inproc.json", "2026-12-12-foxglove-inproc-d405.json"],
+             "dora": ["2026-12-12-foxglove-dora.json", "2026-12-12-foxglove-dora-d405.json"]}
+LINES = [("Intel RealSense D405", "color"), ("Intel RealSense D405", "depth"), ("OBSBOT Tiny 4K", "image"),
+         ("EMEET PIXY", "image"), ("CAN board", "state")]
+
+
+def dora_runs(label: str) -> dict[tuple[str, str], list[dict]]:
+    found: dict[tuple[str, str], list[dict]] = {}
+    for name in DORA_RUNS[label]:
+        rows = json.loads((HERE / "bench" / "streams" / name).read_text())["rows"]
+        d405_file = "d405" in name
+        for row in rows:
+            if "streams" not in row or (row["what"] == "Intel RealSense D405") != d405_file:
+                continue  # WHY: the D405 lines come from the runs with the CAN deployment stopped (its rack lock starves it)
+            for stream, got in row["streams"].items():
+                found.setdefault((row["what"], stream), []).append({**got, "load": row["load_average"],
+                                                                     "cpu": row["cpu_percent"], "topic": row["topics"][stream]})
+    return found
+
+
+def dora_rows() -> str:
+    import statistics
+
+    runs = {label: dora_runs(label) for label in DORA_RUNS}
+    out = []
+    for line in LINES:
+        need = 10.0 if line[1] == "state" else FPS_MIN
+        cells = []
+        for label in ("inproc", "dora"):
+            got = runs[label].get(line, [])
+            if not got:
+                cells.append('<td class="muted" colspan="5">not measured</td>')
+                continue
+            first = statistics.median([g["first_paint_ms"] if g["first_paint_ms"] is not None else 1e9 for g in got])
+            p95 = statistics.median([g["p95_ms"] if g["p95_ms"] is not None else 1e9 for g in got])
+            fps = statistics.median([g["painted_fps"] for g in got])
+            cpu = statistics.median([g["cpu"] for g in got])
+            passed = sum(g["pass"] for g in got)
+            show = lambda v, f: "none" if v >= 1e9 else f.format(v)  # noqa: E731
+            cells += [cell(show(first, "{:,.0f} ms"), first <= FIRST_MS), cell(show(p95, "{:.0f} ms"), p95 <= P95_MS),
+                      cell(f"{fps:.1f}", fps >= need), cell(f"{passed} of {len(got)}", passed == len(got)),
+                      f"<td>{cpu:.0f} %</td>"]
+        out.append(f"<tr><th>{html.escape(line[0])} · {line[1]}</th>{''.join(cells)}</tr>")
+    return "\n".join(out)
+
+
+DORA = """
+<h2 id="dora-foxglove">dora + Foxglove WS, 2026-12-12 06:00</h2>
+<p class="verdict"><b>All four device deployments now run on like_keras&#x27;s dora backend, and the browser reads each one straight from
+its data recorder&#x27;s Foxglove WebSocket: no RobotDx, no Python relay.</b> On dora the D405 passes every line in 3 of 3 runs (first
+picture 54-398 ms, p95 29-56 ms, 28-29 fps, against inproc&#x27;s 20-24 fps and p95 108-143 ms on the same recorder). The CAN board passes 2
+of 3 (p95 35-101 ms; inproc 0 of 3, p95 106-166 ms). Still red: the OBSBOT&#x27;s painted fps (23-27: Chrome decoding 1080p JPEGs; it
+receives 29-30 a second) and the PIXY (its own ~19.6 fps at this light). Load average 84-103 on 24 cores throughout.</p>
+<div class="pair"><figure><video controls autoplay muted loop playsinline poster="media/stream-latency-2026-12-12-dora-d405.png">
+<source src="media/stream-latency-2026-12-12-dora-d405.mp4" type="video/mp4"><img src="media/stream-latency-2026-12-12-dora-d405.gif" alt="the D405's colour JPEG painted from its dora deployment's Foxglove WebSocket"></video>
+<figcaption class="muted">The D405 on dora, colour from <code>owner.part.current_state/compressed</code>, painted by a raw Foxglove client in headless
+Chrome (recorded while measuring; the cell&#x27;s lights were off, 05:50).</figcaption></figure>
+<figure><video controls autoplay muted loop playsinline poster="media/stream-latency-2026-12-12-dora-obsbot.png">
+<source src="media/stream-latency-2026-12-12-dora-obsbot.mp4" type="video/mp4"><img src="media/stream-latency-2026-12-12-dora-obsbot.gif" alt="the OBSBOT's own MJPEG from its dora deployment"></video>
+<figcaption class="muted">The OBSBOT on dora, its own MJPEG (<code>owner.part.compressed</code>) as is, the same client. Dark room: the pictures are real.</figcaption></figure></div>
+<p>Each cell is the median of three runs; a line passes a run when first picture ≤ 500 ms, capture → paint p95 ≤ 100 ms and painted fps
+≥ 27 (state ≥ 10 Hz). CPU: the deployment&#x27;s whole process tree, percent of one core. Same browser client and thresholds for both backends.
+The D405 lines run the same like_keras code (A95) on both, with the CAN deployment stopped; the OBSBOT, PIXY and CAN inproc runs are the
+v1 lane&#x27;s live deployments (inproc, A90/A91, recorder at 10 Hz) just before the switch. For reference, the RobotDx acceptance test
+(MJPEG through the host) at 04:46, load 78-88: D405 nothing painted, OBSBOT 856 ms / 226 ms / 17.5 fps, PIXY 724 ms / 203 ms / 19 fps,
+no CAN row.</p>
+<table><thead><tr><th rowspan="2">line</th><th colspan="5">inproc (lk run, recorder in the process)</th><th colspan="5">dora (lk run --transport dora)</th></tr>
+<tr><th>first</th><th>p95</th><th>fps</th><th>runs passed</th><th>CPU</th><th>first</th><th>p95</th><th>fps</th><th>runs passed</th><th>CPU</th></tr></thead>
+<tbody>__DORA_ROWS__</tbody></table>
+<h3>What runs where now</h3>
+<ul>
+<li><b>One data recorder component, both backends</b> (like_keras A95). Under inproc it runs on its own drain thread in the deployment&#x27;s
+process; under dora in a node of its own (<code>lk_recorder</code>), fed every component&#x27;s Arrow outputs over dora&#x27;s shared memory. The
+Foxglove WebSocket is that component&#x27;s Foxglove backend (A82-A91, foxglove-sdk); no Foxglove code knows which backend runs it.</li>
+<li><b>Each frame as it arrives.</b> The recorder used to send only on its 10 Hz frame (up to 100 ms late, in bursts); now the sink wakes
+its drain on every message, on both backends.</li>
+<li><b>JPEG once, lazily.</b> A raw picture channel gets a sibling <code>&lt;topic&gt;/compressed</code>, encoded in the recorder only while a
+client subscribes. WHY: Chrome took only ~10 raw 640x480 frames a second off the WebSocket at this load (seconds behind, WebGL painting
+or not); the same camera as JPEG paints at 28-29. The OBSBOT and PIXY send their own MJPEG, passed through untouched.</li>
+<li><b>Nothing is copied for nobody.</b> On dora an output only the gateway or the recorder reads is sent only while one of them wants it
+(an attach client or a Foxglove client subscribed). Without this the OBSBOT&#x27;s 6 MB raw frames, copied into dora for nobody, held its
+own node to 12 pictures a second (inproc kept 30); with it, 29-30.</li>
+<li><b>Started the like_keras way:</b> <code>lk run / lk start &lt;device&gt; --transport dora</code>: a private dora 1.2.0 coordinator and daemon
+per deployment, the gateway serving the name the launcher holds, each node building the part again through robot_drivers&#x27; resolver
+(and the moteus owner&#x27;s rack locks handed from the launcher to the node: <code>Target.release</code>).</li>
+</ul>
+<h3>Still red, and why</h3>
+<ul>
+<li><b>OBSBOT painted fps 23-27 (needs 27), p95 101-139 ms.</b> It now arrives at 29-30 a second, 1-2 ms after the recorder writes it;
+the page drops frames while Chrome decodes 1920x1080 JPEGs on a machine at load 90-100. Next: ask the camera for a smaller MJPEG mode,
+or decode at the panel&#x27;s size.</li>
+<li><b>EMEET PIXY ~19.6 fps.</b> The camera&#x27;s own rate at this light (aperture-priority exposure, as in the second pass): no
+backend changes it.</li>
+<li><b>The D405 starves while the fdcanusb deployment runs</b> (both backends, and RobotDx before): driver_moteus&#x27; owner holds the rack
+bus lock exclusively for its life and driver_realsense needs it shared for every read (<code>read_config refused: BusLockHeld</code>). The
+D405 lines above were measured with the CAN deployment stopped. A driver fix, not a transport one.</li>
+<li><b>dora costs more CPU</b> than inproc (D405 52-58 % vs 22-26 %; three to four Python processes plus the private dora): the price of
+process isolation. The Foxglove server itself is not the bottleneck (frames leave it 1-2 ms after they arrive), so no Rust port yet.</li>
+<li><b>The PIXY on inproc</b> was advertised as JSON (<code>sensor/CompressedImage</code>, not foxglove.CompressedImage) in the v1 lane&#x27;s run:
+its inproc p95 (371-955 ms) is that, not the backend.</li>
+</ul>
+"""
+
+
 def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     rows_html, verdict, load = fox_rows()
-    OUT.write_text(PAGE.replace("__ROWS__", rows()).replace("__ACCEPT__", acceptance_rows()).replace("__FOX_ROWS__", rows_html)
+    OUT.write_text(PAGE.replace("__DORA__", DORA.replace("__DORA_ROWS__", dora_rows())).replace("__ROWS__", rows()).replace("__ACCEPT__", acceptance_rows()).replace("__FOX_ROWS__", rows_html)
                    .replace("__FOX_VERDICT__", html.escape(verdict)).replace("__LOAD__", load).replace("__FOX_LEFT__", FOX_LEFT))
     print(OUT)
 

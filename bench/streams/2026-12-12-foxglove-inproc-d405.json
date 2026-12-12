@@ -1,0 +1,141 @@
+{
+ "label": "inproc-d405",
+ "at": 1797078675.2603,
+ "rows": [
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:38113",
+   "run": 1,
+   "label": "inproc-d405",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 21.9,
+   "load_average": 88.4,
+   "processes": 1,
+   "streams": {
+    "color": {
+     "first_paint_ms": 237,
+     "painted_fps": 23.1,
+     "received_per_s": 28.5,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 75.6,
+     "p95_ms": 126.9,
+     "frames": 231,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": 232,
+     "painted_fps": 20.4,
+     "received_per_s": 28.5,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 82.4,
+     "p95_ms": 143.4,
+     "frames": 204,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:38113",
+   "run": 2,
+   "label": "inproc-d405",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 21.8,
+   "load_average": 85.1,
+   "processes": 1,
+   "streams": {
+    "color": {
+     "first_paint_ms": 125,
+     "painted_fps": 22.9,
+     "received_per_s": 28.9,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 76.1,
+     "p95_ms": 118,
+     "frames": 230,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": 125,
+     "painted_fps": 20,
+     "received_per_s": 29,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 83.7,
+     "p95_ms": 129.4,
+     "frames": 201,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:38113",
+   "run": 3,
+   "label": "inproc-d405",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 26.1,
+   "load_average": 83.8,
+   "processes": 1,
+   "streams": {
+    "color": {
+     "first_paint_ms": 112,
+     "painted_fps": 24.2,
+     "received_per_s": 29,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 68.9,
+     "p95_ms": 108,
+     "frames": 242,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": 217,
+     "painted_fps": 20.8,
+     "received_per_s": 29,
+     "size": [
+      640,
+      480,
+      "jpeg"
+     ],
+     "p50_ms": 74.4,
+     "p95_ms": 119.1,
+     "frames": 208,
+     "pass": false
+    }
+   }
+  }
+ ]
+}

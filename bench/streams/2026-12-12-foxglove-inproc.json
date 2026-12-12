@@ -1,0 +1,378 @@
+{
+ "label": "inproc",
+ "at": 1797077137.814656,
+ "rows": [
+  {
+   "what": "CAN board",
+   "run": 1,
+   "error": "no running deployment for it"
+  },
+  {
+   "what": "EMEET PIXY",
+   "name": "usb:328f:00c0:A260306000500384",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:42773",
+   "run": 1,
+   "label": "inproc",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 47.1,
+   "load_average": 120.6,
+   "processes": 1,
+   "streams": {
+    "image": {
+     "first_paint_ms": 142,
+     "painted_fps": 19.8,
+     "received_per_s": 19.7,
+     "size": null,
+     "p50_ms": 305.3,
+     "p95_ms": 955.3,
+     "frames": 199,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "name": "usb:1209:2323:272813EF",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:39459",
+   "run": 1,
+   "label": "inproc",
+   "topics": {
+    "state": "fdcanusb_272813EF.can1.current_state"
+   },
+   "cpu_percent": 38.4,
+   "load_average": 123.5,
+   "processes": 1,
+   "streams": {
+    "state": {
+     "first_paint_ms": 122,
+     "painted_fps": 59.3,
+     "received_per_s": 59.3,
+     "size": null,
+     "p50_ms": 61.1,
+     "p95_ms": 105.8,
+     "frames": 594,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:41647",
+   "run": 1,
+   "label": "inproc",
+   "topics": {
+    "color": "owner.part.current_state",
+    "depth": "owner.part.depth"
+   },
+   "cpu_percent": 183.7,
+   "load_average": 124.1,
+   "processes": 1,
+   "streams": {
+    "color": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0.1,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0.1,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "OBSBOT Tiny 4K",
+   "name": "usb:3564:fef4@1-2",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:40693",
+   "run": 1,
+   "label": "inproc",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 20.2,
+   "load_average": 132.8,
+   "processes": 1,
+   "streams": {
+    "image": {
+     "first_paint_ms": 197,
+     "painted_fps": 19.8,
+     "received_per_s": 29.7,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 100.7,
+     "p95_ms": 142.5,
+     "frames": 198,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "run": 2,
+   "error": "no running deployment for it"
+  },
+  {
+   "what": "EMEET PIXY",
+   "name": "usb:328f:00c0:A260306000500384",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:42773",
+   "run": 2,
+   "label": "inproc",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 45.6,
+   "load_average": 127.8,
+   "processes": 1,
+   "streams": {
+    "image": {
+     "first_paint_ms": 131,
+     "painted_fps": 20,
+     "received_per_s": 19.9,
+     "size": null,
+     "p50_ms": 197.1,
+     "p95_ms": 370.9,
+     "frames": 200,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "name": "usb:1209:2323:272813EF",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:39459",
+   "run": 2,
+   "label": "inproc",
+   "topics": {
+    "state": "fdcanusb_272813EF.can1.current_state"
+   },
+   "cpu_percent": 40.3,
+   "load_average": 131.8,
+   "processes": 1,
+   "streams": {
+    "state": {
+     "first_paint_ms": 26,
+     "painted_fps": 66.9,
+     "received_per_s": 66.9,
+     "size": null,
+     "p50_ms": 64.1,
+     "p95_ms": 166.3,
+     "frames": 669,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:41647",
+   "run": 2,
+   "label": "inproc",
+   "topics": {
+    "color": "owner.part.current_state",
+    "depth": "owner.part.depth"
+   },
+   "cpu_percent": 198.5,
+   "load_average": 127.4,
+   "processes": 1,
+   "streams": {
+    "color": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0.1,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0.1,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "OBSBOT Tiny 4K",
+   "name": "usb:3564:fef4@1-2",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:40693",
+   "run": 2,
+   "label": "inproc",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 21.5,
+   "load_average": 119.1,
+   "processes": 1,
+   "streams": {
+    "image": {
+     "first_paint_ms": 38,
+     "painted_fps": 19.6,
+     "received_per_s": 29.9,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 108.4,
+     "p95_ms": 176.6,
+     "frames": 196,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "run": 3,
+   "error": "no running deployment for it"
+  },
+  {
+   "what": "EMEET PIXY",
+   "name": "usb:328f:00c0:A260306000500384",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:42773",
+   "run": 3,
+   "label": "inproc",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 43.1,
+   "load_average": 120.3,
+   "processes": 1,
+   "streams": {
+    "image": {
+     "first_paint_ms": 27,
+     "painted_fps": 19.4,
+     "received_per_s": 19.4,
+     "size": null,
+     "p50_ms": 178.8,
+     "p95_ms": 508.7,
+     "frames": 194,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "name": "usb:1209:2323:272813EF",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:39459",
+   "run": 3,
+   "label": "inproc",
+   "topics": {
+    "state": "fdcanusb_272813EF.can1.current_state"
+   },
+   "cpu_percent": 39.0,
+   "load_average": 114.5,
+   "processes": 1,
+   "streams": {
+    "state": {
+     "first_paint_ms": 16,
+     "painted_fps": 68.3,
+     "received_per_s": 67.8,
+     "size": null,
+     "p50_ms": 60.1,
+     "p95_ms": 108.9,
+     "frames": 683,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:41647",
+   "run": 3,
+   "label": "inproc",
+   "topics": {
+    "color": "owner.part.current_state",
+    "depth": "owner.part.depth"
+   },
+   "cpu_percent": 198.5,
+   "load_average": 112.1,
+   "processes": 1,
+   "streams": {
+    "color": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0.2,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0.2,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "OBSBOT Tiny 4K",
+   "name": "usb:3564:fef4@1-2",
+   "backend": "inproc",
+   "ws": "ws://127.0.0.1:40693",
+   "run": 3,
+   "label": "inproc",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 20.4,
+   "load_average": 102.3,
+   "processes": 1,
+   "streams": {
+    "image": {
+     "first_paint_ms": 118,
+     "painted_fps": 16.3,
+     "received_per_s": 29.5,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 102.4,
+     "p95_ms": 243.1,
+     "frames": 163,
+     "pass": false
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,390 @@
+{
+ "label": "dora",
+ "at": 1797079674.7633398,
+ "rows": [
+  {
+   "what": "CAN board",
+   "run": 1,
+   "error": "no running deployment for it"
+  },
+  {
+   "what": "EMEET PIXY",
+   "name": "usb:328f:00c0:A260306000500384",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:38945",
+   "run": 1,
+   "label": "dora",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 24.8,
+   "load_average": 93.3,
+   "processes": 6,
+   "streams": {
+    "image": {
+     "first_paint_ms": 83,
+     "painted_fps": 19.6,
+     "received_per_s": 19.7,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 65.4,
+     "p95_ms": 119.7,
+     "frames": 196,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "name": "usb:1209:2323:272813EF",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35587",
+   "run": 1,
+   "label": "dora",
+   "topics": {
+    "state": "fdcanusb_272813EF.can1.current_state"
+   },
+   "cpu_percent": 62.1,
+   "load_average": 89.7,
+   "processes": 6,
+   "streams": {
+    "state": {
+     "first_paint_ms": 154,
+     "painted_fps": 37.7,
+     "received_per_s": 37.7,
+     "size": null,
+     "p50_ms": 10.9,
+     "p95_ms": 62.9,
+     "frames": 378,
+     "pass": true
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35163",
+   "run": 1,
+   "label": "dora",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 203.1,
+   "load_average": 86.5,
+   "processes": 6,
+   "streams": {
+    "color": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "OBSBOT Tiny 4K",
+   "name": "usb:3564:fef4@1-2",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:32905",
+   "run": 1,
+   "label": "dora",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 34.2,
+   "load_average": 90.0,
+   "processes": 6,
+   "streams": {
+    "image": {
+     "first_paint_ms": 53,
+     "painted_fps": 27.3,
+     "received_per_s": 29.9,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 42.9,
+     "p95_ms": 100.8,
+     "frames": 273,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "run": 2,
+   "error": "no running deployment for it"
+  },
+  {
+   "what": "EMEET PIXY",
+   "name": "usb:328f:00c0:A260306000500384",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:38945",
+   "run": 2,
+   "label": "dora",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 25.3,
+   "load_average": 95.7,
+   "processes": 6,
+   "streams": {
+    "image": {
+     "first_paint_ms": 206,
+     "painted_fps": 16.2,
+     "received_per_s": 19.3,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 89.1,
+     "p95_ms": 191.1,
+     "frames": 162,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "name": "usb:1209:2323:272813EF",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35587",
+   "run": 2,
+   "label": "dora",
+   "topics": {
+    "state": "fdcanusb_272813EF.can1.current_state"
+   },
+   "cpu_percent": 46.8,
+   "load_average": 93.9,
+   "processes": 6,
+   "streams": {
+    "state": {
+     "first_paint_ms": 72,
+     "painted_fps": 45.3,
+     "received_per_s": 45.3,
+     "size": null,
+     "p50_ms": 10.8,
+     "p95_ms": 35.3,
+     "frames": 453,
+     "pass": true
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35163",
+   "run": 2,
+   "label": "dora",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 194.5,
+   "load_average": 90.7,
+   "processes": 6,
+   "streams": {
+    "color": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "OBSBOT Tiny 4K",
+   "name": "usb:3564:fef4@1-2",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:32905",
+   "run": 2,
+   "label": "dora",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 32.9,
+   "load_average": 91.5,
+   "processes": 6,
+   "streams": {
+    "image": {
+     "first_paint_ms": 188,
+     "painted_fps": 24.5,
+     "received_per_s": 29.5,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 50.1,
+     "p95_ms": 138.8,
+     "frames": 245,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "run": 3,
+   "error": "no running deployment for it"
+  },
+  {
+   "what": "EMEET PIXY",
+   "name": "usb:328f:00c0:A260306000500384",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:38945",
+   "run": 3,
+   "label": "dora",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 25.4,
+   "load_average": 91.6,
+   "processes": 6,
+   "streams": {
+    "image": {
+     "first_paint_ms": 168,
+     "painted_fps": 18.2,
+     "received_per_s": 19.6,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 72.3,
+     "p95_ms": 156.5,
+     "frames": 183,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "CAN board",
+   "name": "usb:1209:2323:272813EF",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35587",
+   "run": 3,
+   "label": "dora",
+   "topics": {
+    "state": "fdcanusb_272813EF.can1.current_state"
+   },
+   "cpu_percent": 45.7,
+   "load_average": 90.2,
+   "processes": 6,
+   "streams": {
+    "state": {
+     "first_paint_ms": 125,
+     "painted_fps": 41.8,
+     "received_per_s": 41.6,
+     "size": null,
+     "p50_ms": 12.6,
+     "p95_ms": 100.7,
+     "frames": 419,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "Intel RealSense D405",
+   "name": "usb:8086:0b5b:130523071221",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:35163",
+   "run": 3,
+   "label": "dora",
+   "topics": {
+    "color": "owner.part.current_state/compressed",
+    "depth": "owner.part.depth/compressed"
+   },
+   "cpu_percent": 191.3,
+   "load_average": 96.8,
+   "processes": 6,
+   "streams": {
+    "color": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    },
+    "depth": {
+     "first_paint_ms": null,
+     "painted_fps": 0,
+     "received_per_s": 0,
+     "size": null,
+     "p50_ms": null,
+     "p95_ms": null,
+     "frames": 0,
+     "pass": false
+    }
+   }
+  },
+  {
+   "what": "OBSBOT Tiny 4K",
+   "name": "usb:3564:fef4@1-2",
+   "backend": "dora",
+   "ws": "ws://127.0.0.1:32905",
+   "run": 3,
+   "label": "dora",
+   "topics": {
+    "image": "owner.part.compressed"
+   },
+   "cpu_percent": 32.3,
+   "load_average": 102.7,
+   "processes": 6,
+   "streams": {
+    "image": {
+     "first_paint_ms": 130,
+     "painted_fps": 23.4,
+     "received_per_s": 28.9,
+     "size": [
+      1920,
+      1080,
+      "jpeg"
+     ],
+     "p50_ms": 50.6,
+     "p95_ms": 139.1,
+     "frames": 236,
+     "pass": false
+    }
+   }
+  }
+ ]
+}
