@@ -15,7 +15,10 @@ name = "driver_hikrobot"
 description = "TWIN: Hikrobot line-scan RGB camera on its firmware twin (the real one is on the hyper box, no remote route yet)"
 
 # TWIN: the driver ships enabled = false. On: the twin opens no device, no port, no network.
-enabled = true
+# WHY off (Zach, 2026-12-11: "the Haiku robot thing certainly is not on this computer ... We just want to show what is actually plugged
+# in at the moment"): a firmware twin is not hardware on this PC, so it is not a row in its tree. For the part pages on the twin, run
+# one host with `io-diagnostics serve --enable <name>` (docs/remote-parts.md); docs/peps/0021-the-tree-shows-only-what-answers-now.md
+enabled = false
 
 # WHY uv run in the driver's own project: the vendor SDK lives in the driver's environment, never in io-diagnostics'.
 command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_hikrobot", "python", "-m", "driver_hikrobot.diagnostics"]

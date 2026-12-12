@@ -53,9 +53,10 @@ def every_verb_argv(spec) -> dict[str, list[str]]:
 
 
 @pytest.mark.parametrize("name", sorted(PARTS))
-def test_the_shipped_declaration_is_on_claims_this_host_and_runs_only_the_twin(name):
+def test_the_shipped_declaration_is_off_claims_this_host_and_runs_only_the_twin(name):
     spec, notes = load_plugin(ROOT / "plugins.d" / f"{name}.toml")
-    assert notes == [] and spec.enabled and spec.kind == "driver"
+    # WHY off since 2026-12-11 (docs/peps/0021): a twin is not hardware on this PC, so the default tree does not draw it; --enable runs it
+    assert notes == [] and not spec.enabled and spec.kind == "driver"
     assert [match.accepts({"bus": "host", "id": "host", "path": "host"}) for match in spec.matches] == [True]
     assert list(spec.command[:5]) == ["uv", "run", "--quiet", "--project", f"/home/bam/{name}"] and str(spec.cwd) == f"/home/bam/{name}"
     assert spec.period_s == RECORDING[name]["describe"]["period_s"]  # every status promises it as expected_period_s

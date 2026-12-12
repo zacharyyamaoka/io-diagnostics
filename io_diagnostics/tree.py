@@ -653,6 +653,46 @@ def merge(layer: OsLayer, jobs: list, extra_statuses: list[DiagnosticStatus]) ->
     return Merged(entities, statuses, icons, children, edge, parent, plugin_devices, host_parts, same_hardware)
 
 
+def not_answering(rows: "Rows", layer: OsLayer, memory: dict[str, float], live, answering: dict[str, float] | None) -> set[str]:
+    """The rows nothing hears now, and every row under them: a driver's row whose presence is stale (remembered from an earlier session
+    and not re-heard, or heard once and silent since). Never an OS row: what the OS enumerates is plugged in, whatever its driver says.
+    WHY the presence the page draws (``presence_of``) and not a second rule: the tree drops exactly the rows it would draw hollow
+    (Zach, 2026-12-11: "We just want to show what is actually plugged in at the moment"; docs/peps/0021)."""
+
+    merged = rows.merged
+    gone: set[str] = set()
+    for path, entity in merged.entities.items():
+        if path in layer.entities or path == HOST_PATH:
+            continue
+        own = [status for status in rows.own.get(path, []) if not is_not_run(status)]
+        presence = presence_of(path, entity, rows.summaries[path], own, last_seen(own), rows.now, memory, live, answering)
+        if presence and presence["state"] == "stale":
+            gone.add(path)
+    stack = list(gone)
+    while stack:
+        for child in merged.children.get(stack.pop(), ()):
+            if child not in gone and child not in layer.entities:
+                gone.add(child)
+                stack.append(child)
+    return gone
+
+
+def without(merged: Merged, gone: set[str]) -> Merged:
+    """``merged`` with the ``gone`` rows and their statuses taken out (a new Merged; the input is not changed)."""
+
+    if not gone:
+        return merged
+    keep = lambda path: path not in gone  # noqa: E731
+    return Merged({path: entity for path, entity in merged.entities.items() if keep(path)},
+                  [status for status in merged.statuses if keep(status.path)],
+                  {path: icon for path, icon in merged.icons.items() if keep(path)},
+                  {path: [child for child in children if keep(child)] for path, children in merged.children.items() if keep(path)},
+                  {path: edge for path, edge in merged.edge.items() if keep(path)},
+                  {path: parent for path, parent in merged.parent.items() if keep(path)},
+                  merged.plugin_devices, merged.host_parts - gone,
+                  {os_path: part for os_path, part in merged.same_hardware.items() if keep(os_path) and keep(part)})
+
+
 def _path_ancestors(path: str) -> list[str]:
     parts = path.split("/")
     return ["/".join(parts[:index]) for index in range(len(parts) - 1, 0, -1)]

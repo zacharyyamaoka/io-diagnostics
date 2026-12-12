@@ -865,7 +865,7 @@ class Host:
                  watch_grace_s: float | None = None, watch_tick_s: float | None = None, frames_dir: Path | None = None,
                  describe_check_s: float | None = None, diagnostics_beat_s: float | None = None,
                  stock_diagnostics_defaults: bool = True, rack_archive: Path | None = None, moteus_calibrations: Path | None = None,
-                 sim_cells: Path | None = None):
+                 sim_cells: Path | None = None, show_expected: bool | None = True):
         self.plugins_dir = Path(plugins_dir)
         self.describe_check_s = describe_check_s if describe_check_s is not None else DESCRIBE_CHECK_S
         # WHY settable: the defaults are the product (probe.py: holders' pids every 1 s, 0.5 s settle, 10 s first
@@ -905,6 +905,14 @@ class Host:
         self._composition: composition_module.CompositeView | None = None
         # the app-wide settings (settings.toml; None: memory only) and the rolling history they size (history.py)
         self.settings = settings_module.Settings(settings_file, history_window_s)
+        # WHY off by default live (Zach, 2026-12-11: "I definitely want to get rid of all that expected stuff. We just want to show what is
+        # actually plugged in at the moment"): the tree, its header counts and the drivers see only what answers now; the rig file, its
+        # composites, "expected, not on USB" lines and the rows remembered from an earlier session come back with show_expected on
+        # (View options, settings.toml). ``None`` reads the setting; a hand-built host (tests, a fixture) passes True: it keeps the
+        # behaviour it was written for. See docs/peps/0021-the-tree-shows-only-what-answers-now.md
+        if show_expected is not None:
+            self.settings.show_expected = bool(show_expected)
+        self._no_setup = expected_module.ExpectedSetup(None)
         self.history = history_module.History(self.settings.history_window_s)
         self.layer = tree.OsLayer()
         self.sources: list[dict] = []
@@ -1134,7 +1142,7 @@ class Host:
         boots = self.os.boots()
         usb = activity_module.usb_activity(boots, now, self.utc_offset_s)
         layer = tree.build_os_layer(self.os.hostname, devices, extra_ports=frozenset(usb.recent_ports))
-        composites = self.setup.manifest.active_composites()
+        composites = self.shown_setup.manifest.active_composites()
         composition_module.add_to_layer(layer, composites)  # their rows (the file's) right under the Computer
         usb.events = [self._placed(event, layer) for event in usb.events]
         usb.events = self._downgrades(usb.events, layer)
@@ -1262,6 +1270,24 @@ class Host:
             self.notify("udev")
         self._wake.set()
 
+    @property
+    def show_expected(self) -> bool:
+        """The expectation view (settings.toml ``show_expected``; off by default): rig rows, composites, "expected, not on USB" lines and
+        rows remembered from an earlier session. Off, the tree is what answers now (docs/peps/0021-the-tree-shows-only-what-answers-now.md)."""
+
+        return self.settings.show_expected
+
+    @show_expected.setter
+    def show_expected(self, value: bool) -> None:
+        self.settings.show_expected = bool(value)
+
+    @property
+    def shown_setup(self) -> expected_module.ExpectedSetup:
+        """What the tree, the drivers and the page are told is expected: the person's rig file with the expectation view on, else
+        nothing. WHY never the edits: Expect what's here / Forget / Retire still read and write the real file (``self.setup``)."""
+
+        return self.setup if self.show_expected else self._no_setup
+
     # --- expected but absent ------------------------------------------------------------------------------------
     def expected_devices(self) -> dict[str, dict]:
         """``hardware_id -> {name, last_seen, source, owner, expected}``: the devices this host has seen a plugin
@@ -1308,6 +1334,8 @@ class Host:
         why realsense metrics randomly appear on this page"): on the Computer they read as its own problems and set its
         level, though nothing on the PC is wrong. WHY warn, not error: absent is not broken. Devices that were only seen are one OK status, "Recently seen", for ``RECENTLY_SEEN_S``."""
 
+        if not self.show_expected:
+            return []  # WHY: what is not here is not drawn, not counted, not said (Zach, 2026-12-11; docs/peps/0021)
         present = {ids for entity in layer.entities.values() if (ids := activity_module.usb_id(entity.hardware_id))}
         note = str(getattr(getattr(self.os, "kernel_log", None), "note", "") or "")
         unreadable = note if note.startswith("journalctl unavailable") else ""
@@ -1359,7 +1387,7 @@ class Host:
             plugin_row = job.cache.entities.get("")
         hardware_id = entity.hardware_id if entity else str((job.device.get("attrs") or {}).get("hardware_id") or "")
         serials = [str(job.device.get("serial") or ""), str(((plugin_row.identity if plugin_row else {}) or {}).get("serial_number") or "")]
-        env["IO_DIAGNOSTICS_EXPECTED"] = self.setup.plugin_env(hardware_id, tuple(serial for serial in serials if serial)).get(
+        env["IO_DIAGNOSTICS_EXPECTED"] = self.shown_setup.plugin_env(hardware_id, tuple(serial for serial in serials if serial)).get(
             "IO_DIAGNOSTICS_EXPECTED", "")
         if str(job.device.get("bus")) == "composite":
             env.update(self._composite_env(job))
@@ -2250,10 +2278,11 @@ class Host:
             merged = tree.merge(layer, jobs, self.os_records)
             # WHY judged on the merged tree, every view: a rig counts boards and matches cameras by the serial their
             # DRIVER reports (the RealSense SDK serial), which only the plugins' records carry
-            setup = expected_module.evaluate(self.setup, merged, layer, now, RUNNER_SOURCE)
+            setup = expected_module.evaluate(self.shown_setup, merged, layer, now, RUNNER_SOURCE)
             self.roster.keep_rigs()
             notes = (self._host_notes(merged, now) + self._links_summary(merged, now) + self._console_notes(merged, now)
-                     + roster_module.stopped_answering(merged, now) + self._describe_notes(now) + self._composition_notes(now))
+                     + (roster_module.stopped_answering(merged, now) if self.show_expected else [])  # WHY: names rows not drawn (PEP 0021)
+                     + self._describe_notes(now) + self._composition_notes(now))
             # WHY here: the rig rows and the host's own lines are judged per view, never stored; their changes are
             # what the history keeps
             self.history.sync("view", setup.statuses + notes, now)
@@ -2277,6 +2306,15 @@ class Host:
             memory = self.roster.pending([(roster_module.memory_key(job.spec.name, self._device_hardware_id(job)),
                                            self.layer.device_paths.get(str(job.device.get("id")), job.device_path)) for job in jobs])
             streaming = self._live_paths(jobs)
+            answering = self._presence_answering(now)
+            if not self.show_expected:
+                # WHY (Zach, 2026-12-11: "We just want to show what is actually plugged in at the moment"): a row nothing hears now (a
+                # board remembered from the last session, one that went silent) is not drawn and not counted; the OS rows always are.
+                # The rows are summarized again without it, so no roll-up, header count or chip points at a row nobody sees (docs/peps/0021)
+                gone = tree.not_answering(rows, self.layer, memory, streaming, answering)
+                if gone:
+                    merged = tree.without(merged, gone)
+                    rows = tree.build_rows(merged, now)
             activity = self._activity()
             claimed = frozenset(setup.by_path) | frozenset(setup.retired)
             active_runs = frozenset(run.id for run in self.runs.active())  # before the events: a run that ends now has its ending in them
@@ -2304,7 +2342,7 @@ class Host:
         self.eventlog.record(events, now)
         events = [event for event in self.eventlog.overlay(events, now) if event.stamp is None or event.stamp <= now]
         return View(now, layer, merged, rows, events, self.faults.open_by_path(), setup, checks, memory, streaming, claimed, composed,
-                    self.history.rates(now), frozen, active_runs=active_runs, answering=self._presence_answering(now),
+                    self.history.rates(now), frozen, active_runs=active_runs, answering=answering,
                     activity=activity)
 
     def _device_hardware_id(self, job: Job) -> str:
@@ -2599,10 +2637,10 @@ class Host:
                 "runs": self.runs.json(RUNS_IN_STATE)}
 
     def _rig_names(self) -> dict[str, str]:
-        return {expected_module.rig_path(rig): rig.name for rig in self.setup.manifest.rigs}
+        return {expected_module.rig_path(rig): rig.name for rig in self.shown_setup.manifest.rigs}
 
     def setup_summary(self, view: View) -> dict:
-        manifest = self.setup.manifest
+        manifest = self.shown_setup.manifest
         return {"file": str(self.setup.path) if self.setup.path else None, "editable": bool(self.setup.path) and not self.setup.note,
                 "note": self.setup.note,
                 # `members`: the rows of the rig's devices that are here (the page nests them under the rig row, tree structure p6)
@@ -4576,7 +4614,7 @@ class Host:
         each problem (no composite loads while any exists), and a WARN on a composite whose plugin cannot serve it."""
 
         notes = []
-        manifest = self.setup.manifest
+        manifest = self.shown_setup.manifest
         if manifest.composite_problems:
             problems = manifest.composite_problems
             numbered = "\n".join(f"{number}. {problem}" for number, problem in enumerate(problems, start=1))
@@ -4632,7 +4670,7 @@ class Host:
                 "leaves": len(composition_module.leaves(composite.id, cv.resolved))}
 
     def composition_json(self, view: View) -> dict:
-        manifest = self.setup.manifest
+        manifest = self.shown_setup.manifest
         cv = view.composition
         return {"file": str(self.setup.path) if self.setup.path else None, "problems": list(manifest.composite_problems),
                 "composites": [self.composite_json(composite, cv) for composite in composition_module.preorder(cv.composites)] if cv else []}
@@ -5224,10 +5262,12 @@ class Host:
         ``{"dashboard": [tiles]}``, and the depth colour map (``depth_colormap``, ``depth_equalize``, ``depth_min_m``,
         ``depth_max_m``; a change restarts the running watches). Raises SettingsError."""
 
-        unknown = sorted(set(body) - {"history_window_s", "visibility", "dashboard", *settings_module.DEPTH_KEYS})
+        unknown = sorted(set(body) - {"history_window_s", "visibility", "dashboard", "show_expected", *settings_module.DEPTH_KEYS})
         if unknown:
-            raise settings_module.SettingsError(f"no setting {', '.join(map(repr, unknown))}: only history_window_s, visibility, dashboard and "
-                                                + ", ".join(settings_module.DEPTH_KEYS))
+            raise settings_module.SettingsError(f"no setting {', '.join(map(repr, unknown))}: only history_window_s, visibility, dashboard, "
+                                                "show_expected and " + ", ".join(settings_module.DEPTH_KEYS))
+        if "show_expected" in body and not isinstance(body["show_expected"], bool):
+            raise settings_module.SettingsError(f"show_expected is true or false, got {body['show_expected']!r}")
         if "dashboard" in body:
             settings_module.check_dashboard(body["dashboard"])  # before anything is applied: a refused body changes nothing
         if "history_window_s" in body:
@@ -5242,6 +5282,10 @@ class Host:
             self.history.window_s = self.settings.history_window_s
         if "dashboard" in body:
             self.settings.set_dashboard(body["dashboard"])
+        if "show_expected" in body and body["show_expected"] != self.settings.show_expected:
+            self.settings.set_show_expected(body["show_expected"])
+            self._wake.set()  # the next refresh adds or drops the rig rows, composites and expectations; the page sees it within a tick
+            self.notify("settings")
         return self.settings_json()
 
 
@@ -5253,7 +5297,8 @@ def fixture_info(document: dict, frame: dict) -> dict:
 
 def make_host(*, fixture: str | None = None, plugins_dir: Path | None = None, once: bool = False, at_s: float = 0.0,
               offset_s: float = 0.0, enable: tuple[str, ...] = (), machine: Path | None = None,
-              expected: Path | None = None, history_window_s: float | None = None, restore_later: bool = False) -> Host:
+              expected: Path | None = None, history_window_s: float | None = None, restore_later: bool = False,
+              show_expected: bool | None = None) -> Host:
     """Live: ``plugins.d`` on this machine's clock. Fixture: the recorded frame's OS side, its clock, and the fixture
     plugin directory (``tests/fixtures/plugins``), whose plugin learns the frame from ``IO_DIAGNOSTICS_FIXTURE``.
     Machine: a fake machine's skeleton (``MachineOs``) on this clock. ``enable`` turns on plugins their declaration
@@ -5289,7 +5334,7 @@ def make_host(*, fixture: str | None = None, plugins_dir: Path | None = None, on
                     describes_file=None if once else default_state_dir() / DESCRIBES_FILE,
                     expected_file=expected or expected_module.default_config_dir() / expected_module.EXPECTED_FILE,
                     rack_archive=default_rack_archive(), moteus_calibrations=default_moteus_calibrations(),
-                    sim_cells=default_sim_cells(), **settings)
+                    sim_cells=default_sim_cells(), show_expected=show_expected, **settings)
         # WHY live only (build contract v1 §2): the registry names THIS machine's devices' contracts and owners; a fixture or a fake
         # machine is replayed as it was recorded
         from io_facts import registry as registry_module

@@ -26,7 +26,9 @@ HEADER = ("# IO diagnostics · app settings. The page's View options rewrite thi
           "# dashboard: the tiles pinned from sparklines, as JSON text (the page owns its shape).\n"
           "# [visibility]: a row's id (its hardware id, else its path) = \"hide\" | \"show\" | \"ack\" (hidden, and its error acknowledged).\n"
           "# depth_colormap: realsense-viewer's colour scheme names (Jet, Classic, White to Black, ..., Hue, or Turbo); depth_equalize: histogram\n"
-          "# equalization; depth_min_m / depth_max_m: the colours' reach in metres, used when equalization is off.\n")
+          "# equalization; depth_min_m / depth_max_m: the colours' reach in metres, used when equalization is off.\n"
+          "# show_expected: also draw the expected setup (rig rows, composites, what is expected but not here) and the rows remembered from\n"
+          "# an earlier session; false (the default) draws only what is plugged in and answering now.\n")
 VISIBILITY_CHOICES = ("hide", "show", "ack")
 # The depth colour map: the names of realsense-viewer's "Color Scheme" (the SDK's rs.colorizer option color_scheme, values
 # 0..9 in this order; verified against librealsense src/proc/colorizer.cpp, 2026-10-24), then "Turbo", which the SDK lacks
@@ -117,6 +119,9 @@ class Settings:
         self.depth_equalize = DEFAULT_DEPTH_EQUALIZE
         self.depth_min_m, self.depth_max_m = DEFAULT_DEPTH_MIN_M, DEFAULT_DEPTH_MAX_M
         self.source = "default"  # default | file | flag | page
+        # WHY default False (Zach, 2026-12-11: "We just want to show what is actually plugged in at the moment"): the tree is what answers
+        # now; the expectation view is opt-in (docs/peps/0021-the-tree-shows-only-what-answers-now.md)
+        self.show_expected = False
         self.note = ""  # why the file could not be read or written
         if self.path and self.path.exists():
             try:
@@ -130,6 +135,8 @@ class Settings:
                     self.visibility = {str(key): value for key, value in data["visibility"].items()
                                        if value in VISIBILITY_CHOICES and 0 < len(str(key)) <= MAX_KEY}
                 self._read_depth(data)
+                if isinstance(data.get("show_expected"), bool):
+                    self.show_expected = data["show_expected"]
             except (OSError, tomllib.TOMLDecodeError, SettingsError, json.JSONDecodeError, TypeError) as error:
                 self.note = f"{self.path}: unreadable ({type(error).__name__}: {error}); using the default"
         if history_window_s is not None:
@@ -182,6 +189,14 @@ class Settings:
         self.dashboard = check_dashboard(tiles)
         self._write()
 
+    def set_show_expected(self, value) -> None:
+        """The page's "Expected setup" switch: applied now and written. Raises SettingsError for anything but true / false."""
+
+        if not isinstance(value, bool):
+            raise SettingsError(f"show_expected is true or false, got {value!r}")
+        self.show_expected = value
+        self._write()
+
     def set_visibility(self, changes) -> None:
         """The page's Visibility choices: ``{row id: "hide" | "show" | "ack" | None}`` (None forgets the choice). Raises
         SettingsError for anything else."""
@@ -217,6 +232,7 @@ class Settings:
                 file.write(f"dashboard = {json.dumps(json.dumps(self.dashboard, separators=(',', ':')))}\n")
                 file.write(f"depth_colormap = {json.dumps(self.depth_colormap)}\ndepth_equalize = {json.dumps(self.depth_equalize)}\n"
                            f"depth_min_m = {self.depth_min_m:g}\ndepth_max_m = {self.depth_max_m:g}\n")
+                file.write(f"show_expected = {json.dumps(self.show_expected)}\n")
                 if self.visibility:
                     file.write("\n[visibility]\n")
                     for key, value in sorted(self.visibility.items()):
@@ -232,7 +248,7 @@ class Settings:
 
     def json(self) -> dict:
         return {"history_window_s": self.history_window_s, "visibility": dict(self.visibility), "dashboard": self.dashboard, **self.depth(),
-                "source": self.source,
+                "show_expected": self.show_expected, "source": self.source,
                 "file": str(self.path) if self.path else None, "note": self.note,
                 "limits": {"history_window_s": {"min": MIN_WINDOW_S, "max": MAX_WINDOW_S, "default": DEFAULT_WINDOW_S},
                            "depth_colormap": {"choices": list(DEPTH_COLORMAPS), "default": DEFAULT_DEPTH_COLORMAP},

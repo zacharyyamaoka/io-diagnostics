@@ -16,7 +16,10 @@ name = "driver_iot_relay"
 description = "TWIN: the workcell lamps (relay-switched halogens) on the relay board's firmware twin; the real route is HTTP to the hyper box's relay server"
 
 # TWIN: the driver ships enabled = false. On: the twin opens no port and no socket. Switching stays a person's act (confirm).
-enabled = true
+# WHY off (Zach, 2026-12-11: "the Haiku robot thing certainly is not on this computer ... We just want to show what is actually plugged
+# in at the moment"): a firmware twin is not hardware on this PC, so it is not a row in its tree. For the part pages on the twin, run
+# one host with `io-diagnostics serve --enable <name>` (docs/remote-parts.md); docs/peps/0021-the-tree-shows-only-what-answers-now.md
+enabled = false
 
 # TWIN: through plugins/verb_args.py, so `act` gets the twin too: diagnose_args reach only diagnose, and the driver's act would
 # otherwise default to the real relay server. WHY no extra: the relay server is plain HTTP (standard library).

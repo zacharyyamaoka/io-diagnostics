@@ -618,6 +618,7 @@ async function loadSettings() {
   try { S.settings = await getJson('/api/v1/settings'); } catch (error) { S.settings = null; }
   renderWindowPicker();
   renderDepthControls();
+  renderToggles();
 }
 function renderWindowPicker() {
   const picker = $('history-window');
@@ -986,7 +987,25 @@ function renderToggles() {
     + `<span class="vo-label">${esc(toggle.label)}</span><input type="checkbox" role="switch" data-opt="${esc(toggle.key)}"${options[toggle.key] ? ' checked' : ''}></label>`).join('')
     // the plug button's own setting, in every grouping (Zach, 2026-11-10: "give me the option to hide the expected ones")
     + `<label class="vo-row vo-switch" title="Hide what the model remembers but nothing hears now: stale boards, a rig's absent parts. The same as the plug button.">`
-    + `<span class="vo-label">Only what's connected</span><input type="checkbox" role="switch" data-connected${S.connected ? ' checked' : ''}></label>`;
+    + `<span class="vo-label">Only what's connected</span><input type="checkbox" role="switch" data-connected${S.connected ? ' checked' : ''}></label>`
+    // WHY off by default, and the host's (Zach, 2026-12-11: "We just want to show what is actually plugged in at the moment"): the rig file,
+    // its composites, "expected, not on USB" lines and the rows remembered from an earlier session (docs/peps/0021)
+    + (S.settings && 'show_expected' in S.settings
+      ? `<label class="vo-row vo-switch" title="Also draw the expected setup (rigs, composites, what is expected but not plugged in) and the rows remembered from an earlier session. Off: only what is plugged in and answering now.">`
+        + `<span class="vo-label">Expected setup</span><input type="checkbox" role="switch" data-show-expected${S.settings.show_expected ? ' checked' : ''}></label>`
+      : '');
+}
+async function setShowExpected(on) {
+  try {
+    const response = await fetch('/api/v1/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-IO-Diagnostics': 'ui' },
+      body: JSON.stringify({ show_expected: Boolean(on) }) });
+    const answer = await response.json();
+    if (!response.ok) throw new Error(answer.error || answer.refused || `HTTP ${response.status}`);
+    S.settings = answer;
+  } catch (error) {
+    console.warn('expected setup:', error);
+  }
+  renderToggles();
 }
 // ---- Connected only (Zach, 2026-11-09: "just show connected things"; docs/api-v1.md "Presence") ----
 // While it is on and the page is in view, the page beats POST /api/v1/presence every few seconds: the host then keeps one query-only
@@ -1458,7 +1477,8 @@ function detailContext(byPath) {
     },
     whatToCheck: () => (detail ? whatToCheckBody(detail, row) : ''),
     // (round 3.5: no `utilities` part: the utilities live only in the entity header's Utilities ▾, drawn by the shell)
-    setup: () => (detail ? setupBody(detail) : ''),
+    // WHY only with the expectation view on (docs/peps/0021): off, the page says nothing about what is expected, only what is here
+    setup: () => (detail && S.settings && S.settings.show_expected ? setupBody(detail) : ''),
     status() {
       if (!node) return '';
       return kv([
@@ -2483,6 +2503,7 @@ $('history-window').addEventListener('change', (event) => { const seconds = Numb
 $('detail').addEventListener('scroll', () => { if (S.drawnAt && S.drawnAt === drillAt()) S.scrolls.set(S.drawnAt, $('detail').scrollTop); }, { passive: true });
 $('structure-toggles').addEventListener('change', (event) => {
   if (event.target.closest('[data-connected]')) { setConnected(event.target.checked); return; }
+  if (event.target.closest('[data-show-expected]')) { setShowExpected(event.target.checked); return; }
   const box = event.target.closest('[data-opt]');
   if (box) setToggle(box.dataset.opt, box.checked);
 });
