@@ -309,5 +309,5 @@ a.cp-link { cursor: pointer; }
     return `<div class="cp-note" data-cp-note>${registryNote(cp)}${esc(title)} page${cp && cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp && cp.stale ? ' · <b>stale</b>' : ''}</div>`;
   }
 
-  root.IOContractPage = { sections, sectionsIn, placeOf, noteHtml, registryNote, plotFields, render, display, plugins, PANELS, injectCss, at };
+  root.IOContractPage = { sections, sectionsIn, placeOf, noteHtml, registryNote, plotFields, render, display, scaleFor, plugins, PANELS, injectCss, at };
 })(typeof window !== 'undefined' ? window : globalThis);

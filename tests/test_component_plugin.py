@@ -454,3 +454,36 @@ def test_a_colour_cameras_snapshot_needs_no_depth_port(monkeypatch):
     response, colour, depth = subscriber.snapshot("unix:x", who="t", timeout_s=2.0)
     assert response.status == "done" and colour == "frame" and depth is None
     assert "self__depth" not in client.subscribed
+
+
+
+# ---------------------------------------------------------------------------------------------------- applies (docs/peps/0023)
+
+
+def _subscriber():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("component_subscriber", SUBSCRIBER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_a_components_current_config_becomes_config_records_with_its_declared_tiers():
+    """robot_components publishes each field's tier in current_config.header.meta["apply"] (live / restart / fixed); the subscriber
+    turns every field into a read-only config record whose `applies` is that tier (fixed = it changes only with a restart)."""
+
+    settings = {"max_velocity": 50.0, "frame_rate": 30, "gains": {"kp": 4.0}, "pins": [1],
+                "header": {"stamp": 0.0, "meta": {"apply": json.dumps({"max_velocity": "live", "frame_rate": "restart", "gains": "fixed"})}}}
+    lines = {line["key"]: line for line in _subscriber().config_lines("can/11", settings, source="s")}
+    assert set(lines) == {"max_velocity", "frame_rate", "gains.kp", "pins"}  # the header is not a setting; nested fields are dotted
+    assert lines["max_velocity"]["applies"] == "live" and lines["frame_rate"]["applies"] == "restart" and lines["gains.kp"]["applies"] == "restart"
+    assert "applies" not in lines["pins"] and lines["pins"]["value"] == 1  # undeclared: absent, which the host reads as live
+    assert all(line["record"] == "config" and not line.get("writable") for line in lines.values())
+
+
+def test_the_twins_settings_reach_the_node_as_config_rows_with_the_tier_the_component_declares(host):
+    rows = {row["key"]: row for row in host.node("host/can/11")["config"]}
+    assert {"max_effort", "max_velocity", "watchdog_timeout"} <= set(rows)
+    assert all(row["applies"] == "live" for row in rows.values())  # ServoComponent declares every field live today
+    assert math.isclose(rows["max_velocity"]["value"], 500 * 2 * math.pi)

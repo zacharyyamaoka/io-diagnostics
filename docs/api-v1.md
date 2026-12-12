@@ -300,7 +300,7 @@ specified in `docs/state-config-v1.md`; `history`'s `state: true` marks a series
   "config": [{"key": "servo.max_current_A", "value": 20.0, "unit": "A", "group": "servo", "expected": 25.0,
               "expected_source": "deployment record rack-2026-10-21", "differs": true, "stamp": 1761095500.0, "age_s": 10.0, "source": "",
               "writable": true, "type": "float", "range": [0.0, 30.0], "choices": [], "default": 20.0, "stored": 20.0, "safety": true,
-              "unsaved": false, "edit": null}],
+              "unsaved": false, "applies": "live", "edit": null}],
   "editable": true,
   "editing": {"active": false, "grace_s": 10.0, "board": ""},
   "command": {"supported": true, "backend": "firmware_twin", "panel": "servo", "verbs": "moteus", "active": false, "grace_s": 1.0},

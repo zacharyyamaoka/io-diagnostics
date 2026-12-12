@@ -43,7 +43,9 @@ def config_rows(cache: JobCache, rel: str, now: float) -> list[dict]:
                      "stamp": config.stamp, "age_s": round(now - config.stamp, 3) if config.stamp is not None else None,
                      "source": config.source, "writable": config.writable, "type": config.type,
                      "range": list(config.range) if config.range else None, "choices": list(config.choices), "default": config.default,
-                     "stored": config.stored, "safety": config.safety, "unsaved": unsaved})
+                     "stored": config.stored, "safety": config.safety, "unsaved": unsaved,
+                     # WHY "live" when absent: a driver that predates the field changes everything at once (state-config-v1 §8)
+                     "applies": config.applies or "live"})
     return rows
 
 

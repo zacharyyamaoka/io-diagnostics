@@ -18,6 +18,10 @@ configuration, the others answer and stream State (the composition fixtures put 
 ``$STATE_ACT_S`` (default 0): how long a real (refused) utility run lasts, so a batch's queue can be watched.
 ``$STATE_LOG`` (a file) gets one JSON line per verb (verb, argv, pid, the frame dir) so a test can see what ran.
 ``$STATE_HOLD_PORT`` set: ``watch`` prints a ``PortBusy`` status and exits (the plugin found the port held itself).
+``$STATE_APPLIES`` (or ``--applies``) set: each ``config`` record says when it takes effect (``applies``: two of the board's settings are ``restart``, the
+rest say nothing, which reads as live; docs/state-config-v1.md section 8). ``--config-dump F`` / ``$STATE_CONFIG_DUMP`` (a moteus dump):
+``diagnose`` also prints every key of that dump as a read-only setting of ``can/1`` (a real board's 2116), its ``applies`` from a rule
+list that stands in for the driver's declaration (``DUMP_RESTART``).
 ``$STATE_DX_RECORDS`` (a JSON file, ``{"records": [...]}``): ``diagnose`` also prints those status records on ``can/1``, each stamped with
 this plugin's clock, read again every run so a test moves the fixture on by rewriting the file (tests/fixtures/dx_hints: robotdx.diagnostics'
 dressed Results, one per data-ui view hint).
@@ -275,6 +279,14 @@ CONFIG = {
 }
 for _row in CONFIG.values():
     _row.setdefault("writable", True)
+# with $STATE_APPLIES: the two settings this board reads only at boot (a pin's mode, which encoder is the output reference)
+RESTART_KEYS = {"aux1.pins.0.mode", "servo.motor_position.output.reference_source"}
+# with $STATE_CONFIG_DUMP: which keys of a moteus dump a board reads at boot. A FIXTURE's stand-in for the driver's own
+# declaration (the record's ``applies``), the same list prototypes/state-config-2026-12-11 used: ids, CAN, clocks, PWM rate, pin and
+# encoder-source modes, the gate driver's configuration
+DUMP_RESTART = [r"^id\.", r"^can\.", r"^clock\.", r"^uuid\.", r"^servo\.pwm_rate_hz$", r"^servo\.adc_(cur|aux)_cycles$",
+                r"^aux[12]\.(pins\.\d+\.mode|spi\.mode|uart\.mode|i2c\.i2c_mode|i2c\.devices\.\d+\.type)$",
+                r"^motor_position\.sources\.\d+\.(type|aux_number|i2c_device)$", r"^drv8323_conf\."]
 
 
 def board() -> dict:
@@ -312,7 +324,37 @@ def config_record(path: str, key: str, state: dict, now: float) -> dict:
         record["safety"] = True
     if row.get("expected") is not None:
         record["expected"], record["expected_source"] = row["expected"], EXPECTED_SOURCE
+    if (os.environ.get("STATE_APPLIES") or "--applies" in ARGS) and key in RESTART_KEYS:
+        record["applies"] = "restart"
     return {name: value for name, value in record.items() if value is not None}
+
+
+def dump_configs(path: str, now: float) -> list[dict]:
+    """``$STATE_CONFIG_DUMP``'s keys as read-only settings (a moteus ``conf enumerate``: ``key value`` lines); none by default.
+    A key this fixture's editable board already has keeps the editable row."""
+
+    import re  # noqa: PLC0415
+
+    file = arg("--config-dump") or os.environ.get("STATE_CONFIG_DUMP")
+    if not file or not os.path.exists(file):
+        return []
+    out = []
+    with open(file) as handle:
+        for line in handle:
+            key, _, raw = line.strip().partition(" ")
+            if not key or key in CONFIG:
+                continue
+            try:
+                number = float(raw)
+                value = None if number != number else int(number) if number.is_integer() and "." not in raw else number
+            except ValueError:
+                value = raw
+            record = {"record": "config", "path": path, "key": key, "value": value, "stored": value, "writable": False, "stamp": now,
+                      "type": "float" if isinstance(value, float) else "int" if isinstance(value, int) else "string"}
+            if any(re.search(pattern, key) for pattern in DUMP_RESTART):
+                record["applies"] = "restart"
+            out.append({name: item for name, item in record.items() if item is not None})
+    return out
 
 
 def configs(path: str, now: float) -> list[dict]:
@@ -383,7 +425,7 @@ def diagnose(device: str) -> None:
             for number in range(1, NODES + 1):
                 emit(**motor_state(f"can/{number}", now, 30))
             time.sleep(float(os.environ.get("STATE_CONFIG_S") or 0))
-            for row in [*configs("can/1", clock()), *extra_configs("can/1", clock())]:
+            for row in [*configs("can/1", clock()), *extra_configs("can/1", clock()), *dump_configs("can/1", clock())]:
                 emit(**{key: value for key, value in row.items() if key != "schema"})
             if os.environ.get("STATE_MOTOR_KV"):  # WHY opt-in: a moteus board's conf enumerate includes motor.Kv (rpm/V), as the real driver's
                 emit(record="config", path="can/1", key="motor.Kv", value=float(os.environ["STATE_MOTOR_KV"]), unit="rpm/V", type="float",

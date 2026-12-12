@@ -297,6 +297,13 @@ class Config:
     default: Any = None  # the factory default, when the driver knows it
     stored: Any = None
     safety: bool = False  # a safety key: asks a second confirm and is refused unless the board is stopped (mode 0)
+    # 0.2 addendum (2026-12-11, docs/state-config-v1.md section 8): when a change takes effect, as the HARDWARE declares it:
+    # "live" (at once) or "restart" (the board reads it at boot: it runs after Save and a restart). "" = absent = live.
+    # WHY the driver's word and not a host list: Zach, 2026-12-11, "the hardware can kind of define what those ones are"
+    applies: str = ""
+
+
+CONFIG_APPLIES = ("live", "restart")
 
 
 @dataclass(frozen=True)
@@ -760,6 +767,8 @@ def validate(record) -> list[str]:
             problems.append(f"{where}: range must be (low, high) with low <= high")
         if record.safety and not record.writable:
             problems.append(f"{where}: a safety key that is not writable has nothing to guard")
+        if record.applies and record.applies not in CONFIG_APPLIES:
+            problems.append(f"{where}: applies {record.applies!r} must be one of {CONFIG_APPLIES} (or absent: live)")
     elif isinstance(record, Reading):
         where = f"reading {record.path or '-'}"
         if not isinstance(record.page, str) or not record.page:
@@ -1215,7 +1224,7 @@ class FaultManager:
 
 
 __all__ = [
-    "SCHEMA", "RECORD_VERSION", "CAUSED_BY_KEY", "CAUSED_BY_SEPARATOR", "STANDARD_ACTIONS", "QUALIFIED_ACTIONS", "STANDARD_EVENT_CODES", "UNKNOWN", "OK", "WARN", "ERROR", "STALE", "LEVELS", "RANK", "ROS_LEVEL", "FROM_ROS_LEVEL", "MODES",
+    "SCHEMA", "RECORD_VERSION", "CONFIG_APPLIES", "CAUSED_BY_KEY", "CAUSED_BY_SEPARATOR", "STANDARD_ACTIONS", "QUALIFIED_ACTIONS", "STANDARD_EVENT_CODES", "UNKNOWN", "OK", "WARN", "ERROR", "STALE", "LEVELS", "RANK", "ROS_LEVEL", "FROM_ROS_LEVEL", "MODES",
     "STALE_FACTOR", "STALE_FLOOR_S", "EVENT_SEVERITIES", "PENDING", "CONFIRMED", "HEALED", "CLEARED",
     "FAULT_STATUSES", "IDENTITY_KEYS", "PASSIVE", "TOUCHES", "CHANGES", "DANGERS",
     "KeyValue", "Measurement", "SourceRef", "DiagnosticStatus", "Action", "AssemblyPart", "Entity", "Event", "Fault", "Reading",

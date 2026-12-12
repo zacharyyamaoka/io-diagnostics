@@ -198,6 +198,13 @@ edited and what the board stores:
 | `range` / `choices` | `(low, high)` of a number, the allowed values of an enum; a range is the **board's** to enforce (it may clamp) |
 | `default` | the factory default, when the driver knows it |
 | `safety` | true for a safety key (the interlock's set: rotor_to_output_ratio, kp / kd / ki, max current, output sign, watchdog, position limits) |
+| `applies` | 0.2 addendum (2026-12-11, docs/peps/0023): when a change takes effect, **as the hardware declares it**: `"live"` (at once) or `"restart"` (the board reads it at boot; it runs after Save and a restart). **Absent = `"live"`**: a driver that predates the field is read as changing everything at once. The host passes it through (`/api/v1/node` `config[].applies`, always one of the two) and never keeps a per-key list of its own. A like_keras component's `current_config.header.meta["apply"]` tiers become it (`live`, `restart`; `fixed` reads as `restart`) |
+
+**The two sections.** The default page (d7, docs/peps/0023) draws Configuration as two folder trees, **Applies live** and **Applies
+after a restart**, from `applies`; a restart setting whose `value` differs from `stored` is **pending** ("↻ runs after Save and a
+restart"). The pending bar counts both ("2 live changes not saved · 1 waits for a restart") and offers **Save & restart** only when the
+part has the standard `reboot` utility (Save, then that utility's own dry run and confirm). When no row says `restart`, that section
+says the driver declares none.
 
 **Three actions** (standard names, `docs/actions-vocabulary-v0.1.md`, danger `changes`, scope node): `set_config` (`--key K --value V`),
 `persist_config` (moteus `conf write`), `reset_config` (`--to stored|expected|default` [`--key K`]; no key and `--to stored` =

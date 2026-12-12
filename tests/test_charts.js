@@ -656,6 +656,9 @@ async function testC6(browser, base) {
       await sleep(1000);
     }
     browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    // WHY d6 pinned (docs/peps/0023): this suite measures d6's own State / Configuration (contract blocks, flat rows, the Edit… form);
+    // the default is d7 now (tests/test_state_config_splice.js), and d6 stays a pick in the Prototype picker. No assertion changed.
+    require('./pin_layout').pinDetailLayout(browser, 'd6');
     if (wants('c0')) await testC0(browser, base);
     if (wants('c1')) await testC1(browser, base);
     if (wants('c2')) await testC2(browser, base);

@@ -21,6 +21,9 @@ const row = (page, entity) => page.evaluate((p) => {
 (async () => {
   const servers = [];
   const browser = await chromium.launch({ executablePath: H.CHROME, headless: true });
+  // WHY d6 pinned (docs/peps/0023): this suite measures d6's own State / Configuration (contract blocks, flat rows, the Edit… form);
+  // the default is d7 now (tests/test_state_config_splice.js), and d6 stays a pick in the Prototype picker. No assertion changed.
+  require('./pin_layout').pinDetailLayout(browser, 'd6');
   try {
     const main = await H.compositionHost();
     servers.push(main);

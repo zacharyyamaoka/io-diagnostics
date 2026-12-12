@@ -65,6 +65,9 @@ async function scenario(browser, name, body) {
 (async () => {
   const server = await H.fixtureHost('F1');
   const browser = await chromium.launch({ executablePath: H.CHROME, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  // WHY d6 pinned (docs/peps/0023): this suite measures d6's own State / Configuration (contract blocks, flat rows, the Edit… form);
+  // the default is d7 now (tests/test_state_config_splice.js), and d6 stays a pick in the Prototype picker. No assertion changed.
+  require('./pin_layout').pinDetailLayout(browser, 'd6');
   const url = (path, extra = '') => `${server.base}/?sel=${encodeURIComponent(path)}${extra}`;
   try {
     // ----- one request at a time, and its answer lands ----------------------------------------------------------------------------
@@ -323,6 +326,7 @@ async function scenario(browser, name, body) {
 
   // ----- a restart is invisible -----------------------------------------------------------------------------------------------------
   const browser2 = await chromium.launch({ executablePath: H.CHROME, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  require('./pin_layout').pinDetailLayout(browser2, 'd6');
   const root = H.fs.mkdtempSync(H.path.join(H.os.tmpdir(), 'instant-pages-'));
   const port = await freePort();
   let first = await H.startServer(root, 'F1', {}, { args: ['--port', String(port)] });

@@ -9,7 +9,7 @@ A part that has a like_keras component (`robot_drivers.component(driver)` -> rob
 | page source | component port | becomes |
 |---|---|---|
 | `state` | `current_state` (e.g. robot_msgs `ServoState`) | the `reading`'s `value`, drawn on the contract's page |
-| `settings` | `current_config` (e.g. `ServoSettings`) | the `reading`'s `sources.settings` (the Settings form) |
+| `settings` | `current_config` (e.g. `ServoSettings`) | the `reading`'s `sources.settings` (the Settings form), and one read-only `config` record per field (dotted when nested) whose `applies` is the tier the component declares in `header.meta["apply"]` (docs/peps/0023) |
 | — | `diagnostics` (robot_msgs `DiagnosticRecord`) | the part's `<title>: component` status (level, code, message, mode, uptime) |
 
 ## Declaring one

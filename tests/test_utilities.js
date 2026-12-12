@@ -36,7 +36,7 @@
 //                a run is one quiet line under the header that becomes its result (Details ▸), lands in Activity and
 //                re-reads the entity; a failure is the one coloured (diagnostic-level) line; every drill-down is a
 //                browser-history entry (page.goBack / goForward and the mouse's back / forward buttons, as CDP mouse
-//                events); every entity opens in d6 (the entity page) unless the Prototype picker says otherwise; the history window in
+//                events); every entity opens in d7 (the entity page, tree + plot: docs/peps/0023) unless the Prototype picker says otherwise; the history window in
 //                View options (POST /api/v1/settings, page-only, on a server with its own config dir); the depth colour map beside it
 //                (select, equalization switch, range): changes persist, survive a reload, and are shot light and dark.
 // Screenshots: reports/media/round2/integration-*.png, expected-*.png, reports/media/round3/a-*-<light|dark>.png.
@@ -875,8 +875,8 @@ async function computerDefault(browser, base) {
     await page.waitForFunction((p) => S.node && S.node.node.path === p, CAN15, { timeout: 15000 });
     await page.waitForTimeout(400);
     const other = await state();
-    check('layout: a fresh profile opens every entity, the Computer too, in d6 (the entity page)', host.layout === 'd6' && host.picker === 'd6' && host.d4 && host.stored === null
-      && other.layout === 'd6' && other.picker === 'd6' && other.d4 && other.stored === null, { host, other });
+    check('layout: a fresh profile opens every entity, the Computer too, in d7 (the entity page, tree + plot)', host.layout === 'd7' && host.picker === 'd7' && host.d4 && host.stored === null
+      && other.layout === 'd7' && other.picker === 'd7' && other.d4 && other.stored === null, { host, other });
     await page.goBack();
     await page.waitForFunction(() => S.node && S.node.node.path === 'host', null, { timeout: 15000 });
     await page.selectOption('#detail-layout', 'd2');

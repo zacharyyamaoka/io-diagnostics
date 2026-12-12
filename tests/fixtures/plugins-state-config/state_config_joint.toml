@@ -1,0 +1,11 @@
+# Fixture plugin for the State + Configuration splice (docs/peps/0023): the state fixture's joint (tests/fixtures/plugins-state), its
+# editable board plus the 2116 settings of a REAL moteus c1 dump (the five-bar W1, CAN 14, 2026-11-22: c1_can14_2026-11-22.cfg, copied from
+# driver_moteus/src/driver_moteus/data), every row saying when it applies. The live / restart split of the dump's keys is the fixture's
+# stand-in for the driver's declaration (state_plugin.py DUMP_RESTART); the State values are the fixture's sine. Never touches hardware.
+#   serve --fixture F1 --plugins tests/fixtures/plugins-state-config --port 0 --no-udev
+name = "state_joint"
+description = "a joint-like device with a real moteus c1's 2116 settings, live and after-a-restart (State + Configuration splice fixture)"
+command = ["{python}", "{here}/../plugins-state/state_plugin.py", "--role", "joint", "--applies", "--config-dump", "{here}/c1_can14_2026-11-22.cfg"]
+timeout_s = 20
+period_s = 30
+matches = ["usb:0483:5740"]

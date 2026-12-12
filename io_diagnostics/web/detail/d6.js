@@ -58,6 +58,10 @@
   const Heard = { base: null, at: 0, source: null, text: null, path: null, stale: '', none: 'never heard' };
   let last = null;
   const wired = new WeakSet();
+  // WHY one module for two layouts: d7 (docs/peps/0023) is d6 with its State and Configuration tabs drawn as a tree (detail/state-config.js);
+  // the header, Diagnostics, Log, Utilities, the live loops and the edit session are d6's own. The Prototype picker switches between them.
+  const Mode = { splice: false };
+  const SCX = () => root.IOStateConfig;
   const ER = () => root.IOEntityRows;
   const CONFIG_ACTIONS = new Set(['set_config', 'persist_config', 'reset_config']); // driven by the Configuration tab's edit session
   const LOAD_BOUND_MS = 8000; // the longest a live poll or a heartbeat is waited for
@@ -611,12 +615,22 @@
     StateWindow.nodes = current;
   }
   const stateId = (group, row) => (group.name ? `${group.name}::${row.key}` : row.key);
+  function stateHead(detail, h) {
+    const note = watchNote(detail);
+    return `<div class="d6-note ${note.cls}" role="status" data-d6-watch="${h.esc(!Live.loaded && (Live.watch || detail.watch || {}).supported ? 'starting' : (Live.watch || detail.watch || {}).state || '')}">${note.cls === 'paused' ? '⏸ ' : note.cls === 'live' ? '<span class="d6-dot"></span>' : ''}${h.esc(note.text)}</div>`;
+  }
+  function imageBlockHtml(node, detail, h) {
+    const streams = Live.streams && Live.streams.length ? Live.streams : (detail.streams || []);
+    const images = streams.filter((s) => s.kind === 'image');
+    const open = !U.folded.has('images');
+    return images.length ? `<section class="d6-block"><h3 class="d6-bh"><button class="d6-fold" data-d6-fold="images" aria-expanded="${open}"><svg class="ic sec-chev"><use href="#i-chev"/></svg>Images · ${images.length}</button><span class="right">click an image to enlarge</span></h3>`
+      + (open ? `<div class="d6-tiles">${images.map((s) => tile(s, node.path, h)).join('')}${grip('tile', 'Resize the image tiles')}</div>` : '') + '</section>' : '';
+  }
   function statePanel(node, detail, ctx) {
     const h = ctx.h;
     childName = (path) => (ctx.byPath && ctx.byPath.has(path) ? ctx.byPath.get(path).name : null);
-    const note = watchNote(detail);
     const streams = Live.streams && Live.streams.length ? Live.streams : (detail.streams || []);
-    const head = `<div class="d6-note ${note.cls}" role="status" data-d6-watch="${h.esc(!Live.loaded && (Live.watch || detail.watch || {}).supported ? 'starting' : (Live.watch || detail.watch || {}).state || '')}">${note.cls === 'paused' ? '⏸ ' : note.cls === 'live' ? '<span class="d6-dot"></span>' : ''}${h.esc(note.text)}</div>`;
+    const head = stateHead(detail, h);
     if (!Live.loaded && !Live.groups.length) {
       return `${head}${Live.error
         ? `<div class="muted">The live values have not answered (${h.esc(Live.error)}). They are asked for again by themselves. <button class="al-act" data-d6-repoll>Retry</button></div>`
@@ -1075,6 +1089,7 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
   }
 
   function panelHtml(active, tabs, node, detail, ctx) {
+    if (Mode.splice && SCX() && (active === 'state' || active === 'config')) return active === 'state' ? spliceStateTab(node, detail, ctx) : spliceConfig(node, detail, ctx);
     switch (active) {
       case 'diagnostics': return diagnosticsPanel(node, detail, ctx);
       case 'state': return stateTab(node, detail, ctx);
@@ -1122,6 +1137,92 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     return note + blocksHtml(blocks, ctx);
   }
 
+  // -------------------------------------------------------------------------------- the tree view (d7) ----
+  // docs/peps/0023: State is a tree of every field (value, unit, sparkline, + to plot) beside a plot pane; Configuration is two folder
+  // trees, "Applies live" and "Applies after a restart", from each config record's `applies`. Drawn by detail/state-config.js from the
+  // same records d6 draws: /api/v1/values' Measurements, or the contract page's reading (every field of it, not only the panels'), and
+  // the node's config rows. A camera's stream panels and a part's link panels stay as blocks above the tree; a driver's tables below.
+  const NOT_TREE = new Set(['stream', 'link', 'custom']);
+  function stateRowsOf(node, detail) {
+    const cp = detail && detail.contract_page;
+    if (cp && root.IOContractPage) {
+      const data = PageLive.path === node.path ? PageLive.data : null;
+      return { rows: SCX().rowsFromReading(cp, data), now: data && typeof data.now === 'number' ? data.now : 0, paged: true };
+    }
+    return { rows: SCX().rowsFromGroups(Live.groups || [], Live.rings), now: Live.now || 0, paged: false };
+  }
+  // the contract page's Sections, each with only its stream / link / custom panels (the tree draws every value and plot)
+  function treeBlocks(node, detail, ctx) {
+    const cp = detail.contract_page;
+    const kept = { ...cp, page: { ...cp.page, sections: cp.page.sections.map((section) => ({ ...section, panels: (section.panels || []).filter((p) => NOT_TREE.has(p.kind)) })) } };
+    const view = { ...detail, contract_page: kept };
+    return contractBlocks(node, view, ctx, 'state').filter((b) => kept.page.sections[Number(b.id.split('-')[1])].panels.length)
+      .map((b) => ({ ...b, html: contractPanel(node, view, ctx, Number(b.id.split('-')[1])) }));
+  }
+  function spliceStateTab(node, detail, ctx) {
+    const h = ctx.h;
+    SCX().injectCss();
+    const { rows, now, paged } = stateRowsOf(node, detail);
+    const drivers = ((detail && detail.tabs) || []).map((tab) => ({ id: `driver-${tab.id}`, title: tab.title, html: driverPanel(node, detail, ctx, tab) }));
+    let live, blocks;
+    if (paged) {
+      const cp = detail.contract_page;
+      live = root.IOContractPage.noteHtml(cp, PageLive.path === node.path ? PageLive.data : null);
+      blocks = blocksHtml(treeBlocks(node, detail, ctx), ctx);
+    } else {
+      childName = (path) => (ctx.byPath && ctx.byPath.has(path) ? ctx.byPath.get(path).name : null);
+      if (!Live.loaded && !Live.groups.length) return statePanel(node, detail, ctx); // still reading, or the host did not answer: d6's words
+      live = stateHead(detail, h);
+      blocks = imageBlockHtml(node, detail, h);
+    }
+    const streams = (Live.streams && Live.streams.length ? Live.streams : (detail.streams || [])).length;
+    if (!rows.length && !blocks && !drivers.length && !streams) return `${live}<div class="muted">This entity reports no state of its own.</div>`;
+    const problem = !paged && Live.error ? `<div class="d6-staleq">the host did not answer: ${h.esc(Live.error)}</div>` : '';
+    const names = (path) => (ctx.byPath && ctx.byPath.has(path) ? ctx.byPath.get(path).name : null);
+    const tree = rows.length ? SCX().stateHtml({ h, path: node.path, kind: node.kind || 'device', rows, now, live, blocks, problem, childName: names }) : `${live}${blocks}`;
+    return tree + (drivers.length ? blocksHtml(drivers, ctx) : '');
+  }
+  // the settings a contract page's form reads (a component's current_config), for a field no config record carries
+  function pageSettings(node, detail) {
+    const cp = detail && detail.contract_page;
+    const data = PageLive.path === node.path ? PageLive.data : null;
+    const reading = (data && data.reading) || cp || {};
+    return ((reading.sources || {}).settings) || ((cp && cp.sources) || {}).settings || null;
+  }
+  function configEnv(node, detail, ctx) {
+    const er = ER();
+    return { h: ctx.h, ctx, node, detail, path: node.path, kind: node.kind || 'device', api: er.config.api, copied: U.copied,
+      rows: SCX().configRows(detail, pageSettings(node, detail)), reboot: (detail.actions || []).some((action) => action.name === 'reboot') };
+  }
+  function spliceConfig(node, detail, ctx) {
+    SCX().injectCss();
+    return SCX().configHtml(configEnv(node, detail, ctx));
+  }
+  // what the tree view's clicks act on: the tab on screen, its rows, and the edit session's own entry points
+  function liveSplice() {
+    if (!Mode.splice || !last || !last.detail || !SCX()) return null;
+    const panel = last.container.querySelector('[data-d6-panel]');
+    if (!panel) return null;
+    const { ctx, detail } = last;
+    const node = ctx.node;
+    const tab = panel.dataset.d6Panel;
+    const api = ER().config.api;
+    const env = {
+      path: node.path, kind: node.kind || 'device', tab, api, canEdit: Boolean(detail.editable),
+      rows: () => (tab === 'config' ? SCX().configRows(detail, pageSettings(node, detail)) : stateRowsOf(node, detail).rows),
+      now: () => stateRowsOf(node, detail).now,
+      askEdit: () => api.askStart(ctx, detail),
+      // Save, then the part's own Reboot through Utilities: its dry run, its confirm and its gates, never a restart sent from here
+      saveAndRestart: async () => {
+        await api.saveAll(ctx);
+        if (api.state.E.error) return;
+        chooseTab(ctx, node, tabsFor(detail), 'utilities');
+        setTimeout(() => { const run = last && last.container.querySelector('[data-util="reboot"]'); if (run && !run.disabled) run.click(); }, 400);
+      },
+    };
+    return { ctx, env };
+  }
+
   // -------------------------------------------------------------------------------- contract pages ----
   // A block draws one Section of the part's contract page with the shared renderer (detail/contract-page.js); its live data is
   // /api/v1/reading (the latest reading and the plotted fields' recent points), polled once a second while State shows. WHY one poll
@@ -1132,7 +1233,7 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
   function stopPageLive() {
     if (PageLive.timer) clearInterval(PageLive.timer);
     if (PageLive.beat) clearInterval(PageLive.beat);
-    Object.assign(PageLive, { path: null, data: null, timer: null, inflight: false, fields: '', beat: null });
+    Object.assign(PageLive, { path: null, data: null, timer: null, inflight: false, fields: '', beat: null, splice: false });
   }
   // WHY sources.settings from the entity's config rows (2026-12-10, lane fivebar-wire): a settings_form reads its page's "settings"
   // source, and only a driver that sends Reading.sources (driver_moteus) filled it; every other part's form listed types alone. A
@@ -1171,6 +1272,7 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
       if (!response.ok || data.error || PageLive.path !== path) return;
       PageLive.data = data;
       if (typeof document === 'undefined' || !last || !last.detail || !last.detail.contract_page || last.ctx.node.path !== path) return;
+      if (PageLive.splice) { last.ctx.redraw(); return; }
       const panel = last.container.querySelector('[data-d6-panel="state"]');
       if (!panel) return;
       for (const body of panel.querySelectorAll('[data-cp-index]')) patch(body, contractBody(last.ctx.node, last.detail, last.ctx, Number(body.dataset.cpIndex)));
@@ -1179,11 +1281,12 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     } catch (_) { /* the next tick asks again; the page keeps the last values */ } finally { PageLive.inflight = false; }
   }
   function startPageLive(path, detail) {
-    if (PageLive.path === path) return;
+    if (PageLive.path === path && PageLive.splice === Mode.splice) return;
     stopPageLive();
     const cp = detail.contract_page;
-    const fields = [...new Set(root.IOContractPage.sectionsIn(cp, 'state').flatMap((s) => root.IOContractPage.plotFields(cp, s.index)))].join(',');
-    Object.assign(PageLive, { path, fields });
+    const plotted = root.IOContractPage.sectionsIn(cp, 'state').flatMap((s) => root.IOContractPage.plotFields(cp, s.index));
+    const fields = [...new Set([...plotted, ...(Mode.splice && SCX() ? SCX().readingFields(cp) : [])])].join(',');
+    Object.assign(PageLive, { path, fields, splice: Mode.splice });
     pollPage(path, fields);
     PageLive.timer = setInterval(() => pollPage(path, fields), PAGE_POLL_MS);
     // WHY a heartbeat from a contract page too (2026-12-11, the real D405): a camera part's pixels come from its plugin's watch, which runs
@@ -1223,6 +1326,14 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
   }
 
   function render(container, detail, ctx) {
+    Mode.splice = false;
+    return draw(container, detail, ctx);
+  }
+  function renderSplice(container, detail, ctx) {
+    Mode.splice = Boolean(SCX());
+    return draw(container, detail, ctx);
+  }
+  function draw(container, detail, ctx) {
     injectCss();
     wire(container);
     last = { container, detail, ctx };
@@ -1277,14 +1388,21 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     if (er && !er.arrangement.started) er.loadArrangements(() => { if (last) last.ctx.redraw(); });
     if (er && er.config.editing && (active !== 'config' || !er.config.editing(node.path))) er.config.leave(); // editing ends with the tab
     const banners = p.banners();
-    const style = `--d6-name-w:${U.nameW}px;--d6-tile-w:${U.tileW}px`;
+    const style = `--d6-name-w:${U.nameW}px;--d6-tile-w:${U.tileW}px;--sc-top:${U.scTop || 0}px`;
     ctx.draw(`<div class="d6-top">${headerHtml(node, detail, ctx, row)}${banners ? `<div class="d6-banners">${banners}</div>` : ''}${tabBar(ctx, node, detail, tabs, active)}</div>`
-      + `<div class="d6-panel" role="tabpanel" id="d6-panel" aria-labelledby="d6-tab-${h.esc(active)}" data-d6 data-d6-panel="${h.esc(active)}" style="${style}">${panelHtml(active, tabs, node, detail, ctx)}</div>${lightboxHtml(node, h)}${active === 'config' && er ? er.config.modalHtml(node, ctx) : ''}`);
+      + `<div class="d6-panel" role="tabpanel" id="d6-panel" aria-labelledby="d6-tab-${h.esc(active)}" data-d6 data-d6-panel="${h.esc(active)}" style="${style}">${panelHtml(active, tabs, node, detail, ctx)}</div>${lightboxHtml(node, h)}${active === 'config' && er && !Mode.splice ? er.config.modalHtml(node, ctx) : ''}`);
     bindStateWindow(container, node.path);
     afterDraw(container);
     bindLog(container, node, active);
     if (er) er.config.afterDraw(container);
     if (er && er.dx) er.dx.afterDraw(container);
+    if (Mode.splice && SCX()) {
+      SCX().afterDraw(container);
+      // the plot pane and the pending bar stick under the page's sticky header: its height, measured, drawn into the panel's style
+      const top = container.querySelector('.d6-top');
+      const height = top ? Math.round(top.getBoundingClientRect().height) + 8 : 0;
+      if (height && height !== U.scTop) { U.scTop = height; setTimeout(() => { if (last) last.ctx.redraw(); }, 0); }
+    }
   }
 
   // ---------------------------------------------------------------------------------- the clicks ----
@@ -1325,6 +1443,7 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
   function wire(container) {
     if (wired.has(container)) return;
     wired.add(container);
+    if (SCX()) SCX().wire(container, liveSplice);
     const live = () => last && container.querySelector('[data-d6-panel]') ? last : null;
     container.addEventListener('click', (event) => {
       const target = event.target;
@@ -1513,6 +1632,15 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     },
     pause() { stopLive(); stopPageLive(); if (LogView.inst) LogView.inst.stop(); if (root.IOCommandTab) root.IOCommandTab.unmount(); },
     // for tests and the next lane
-    internals: { Live, U, Heard, tabsFor, headMessage, PageLive },
+    internals: { Live, U, Heard, tabsFor, headMessage, PageLive, Mode },
+  };
+  // d7: the same page, its State a tree beside a plot pane and its Configuration split live / after a restart (docs/peps/0023). The
+  // DEFAULT since 2026-12-11 (detail/index.json); d6 stays one pick away in the Prototype picker.
+  root.IODetailLayouts.d7 = {
+    ...root.IODetailLayouts.d6,
+    name: 'Entity page · tree + plot',
+    description: 'The entity page (d6) with State as a tree of every field (value, unit, sparkline, + to plot) beside a resizable plot pane, and Configuration as two folder trees, Applies live and Applies after a restart, as the hardware declares them; fuzzy search and go-to-path in both.',
+    order: -1,
+    render: renderSplice,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

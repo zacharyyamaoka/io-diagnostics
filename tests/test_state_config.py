@@ -480,3 +480,30 @@ def test_a_plugin_run_by_an_older_host_behaves_as_it_did_before():
     new = json.loads(run("describe", version="0.2"))
     assert new["record_version"] == "0.2" and "watch" in new
     assert {"state", "config"} <= {json.loads(line)["record"] for line in run("diagnose", "--device", "usb:9-1", version="0.2").splitlines()}
+
+
+
+# ----- applies: when a setting takes effect, as the hardware declares it (docs/state-config-v1.md §8, docs/peps/0023) -------------
+def test_applies_round_trips_and_an_unknown_word_is_named():
+    config = Config(path="b", key="servo.pwm_rate_hz", value=30000, applies="restart")
+    assert from_dict(to_dict(config)) == config and validate(config) == []
+    assert "applies" not in to_dict(Config(key="k", value=1))  # absent stays absent on the wire (additive, 0.2)
+    assert any("applies 'soon'" in problem for problem in validate(Config(key="k", value=1, applies="soon")))
+
+
+def test_the_host_passes_applies_through_and_absent_reads_as_live():
+    cache = JobCache()
+    cache.apply(outcome(Config(path="b", key="r", value=1, applies="restart"), Config(path="b", key="l", value=2, applies="live"),
+                        Config(path="b", key="n", value=3)), received=7.0)
+    rows = {row["key"]: row["applies"] for row in entity_state.config_rows(cache, "b", now=9.0)}
+    assert rows == {"r": "restart", "l": "live", "n": "live"}
+
+
+def test_a_drivers_applies_reaches_the_node_through_a_real_plugin_run(tmp_path):
+    rig = Rig(tmp_path, env={"STATE_APPLIES": "1"})
+    try:
+        by_key = {row["key"]: row for row in rig.host.node(rig.board)["config"]}
+        assert by_key["aux1.pins.0.mode"]["applies"] == "restart"
+        assert by_key["servo.max_current_A"]["applies"] == "live"  # the plugin sent none
+    finally:
+        rig.stop()

@@ -6,7 +6,7 @@
 // It starts its own `cli.py serve --fixture F1 --port 0 --no-udev --expected <temporary rig file>` (a free port, temporary state and
 // config dirs, stopped by its process group) and refuses to go on unless /api/v1/plugins lists only the fixture plugin: nothing here
 // touches hardware, and it never uses ports 8820-8822. Checked:
-//   defaults     the page starts on layout L1, the Nested tree (p6), run view r1, chart view c6, entity page d6; the Layout picker still lists L0-L5
+//   defaults     the page starts on layout L1, the Nested tree (p6), run view r1, chart view c6, entity page d7 (tree + plot, docs/peps/0023; d6 one pick away); the Layout picker still lists L0-L5
 //   nested       the top level is the computer and the rig side by side, the rig holds its adapter and cameras, no section rows
 //   roll-ups     a collapsed row's roll-up is ONE shape and no number (in the DOM, not only in the model); the header counts stay
 //   group by     Nested · Physical · Type · Port · Bus · API tree · Purpose; Type draws one folder per kind and survives a reload
@@ -147,8 +147,8 @@ async function main() {
     // ---- defaults ----
     const defaults = await page.evaluate(() => ({ layout: document.getElementById('layout-pick').value, layouts: [...document.querySelectorAll('#layout-pick option')].map((o) => o.value).join(),
       structure: S.structure, runView: S.runView, chart: document.documentElement.dataset.chart, detail: S.layout, tree: S.variant, l1: Boolean(document.querySelector('.l1-ribbon')) }));
-    check('defaults: layout L1 (the Layout picker still lists L0-L5), Nested tree, run view r1, chart view c6, entity page d6',
-      defaults.layout === 'l1' && defaults.layouts === 'l0,l1,l2,l3,l4,l5' && defaults.structure === 'p6' && defaults.runView === 'r1' && defaults.chart === 'c6' && defaults.detail === 'd6' && defaults.l1, defaults);
+    check('defaults: layout L1 (the Layout picker still lists L0-L5), Nested tree, run view r1, chart view c6, entity page d7',
+      defaults.layout === 'l1' && defaults.layouts === 'l0,l1,l2,l3,l4,l5' && defaults.structure === 'p6' && defaults.runView === 'r1' && defaults.chart === 'c6' && defaults.detail === 'd7' && defaults.l1, defaults);
     check('defaults: the tabbed entity page is what the page shows', await page.evaluate(() => Boolean(document.querySelector('.d6-tabs'))));
 
     // ---- nested ----

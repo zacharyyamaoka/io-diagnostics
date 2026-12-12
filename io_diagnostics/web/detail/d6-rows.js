@@ -505,15 +505,16 @@
       + `<div class="d6-modal-b"><button class="btn" data-er-cancel>Cancel</button><button class="btn primary moves" data-er-confirm="${m.kind}" autofocus>Apply safety change</button></div></div></div>`;
   }
 
+  // the edit session's one confirm naming the board (§8): the Edit… button's, and a click on a value in the tree view (state-config.js)
+  function askStart(ctx, detail) {
+    const stores = (detail.config || []).some((r) => r.writable && r.stored !== null && r.stored !== undefined);
+    C.modal = { kind: 'start', stores, board: `${ctx.node.name}${detail.badge && detail.badge.kind === 'can' ? ` · ${detail.badge.text.split(' · ')[1] || ''}` : ''}` };
+    ctx.redraw();
+  }
   // clicks of the Configuration tab (the page's own buttons, by data-er-*)
   function configClick(target, ctx, detail) {
     const path = ctx.node.path;
-    if (target.closest('[data-er-start]')) {
-      const stores = (detail.config || []).some((r) => r.writable && r.stored !== null && r.stored !== undefined);
-      C.modal = { kind: 'start', stores, board: `${ctx.node.name}${detail.badge && detail.badge.kind === 'can' ? ` · ${detail.badge.text.split(' · ')[1] || ''}` : ''}` };
-      ctx.redraw();
-      return true;
-    }
+    if (target.closest('[data-er-start]')) { askStart(ctx, detail); return true; }
     if (target.closest('[data-er-stop]')) { stopEdit(); ctx.redraw(); return true; }
     if (target.closest('[data-er-cancel]')) { C.modal = null; ctx.redraw(); return true; }
     const confirm = target.closest('[data-er-confirm]');
@@ -801,7 +802,9 @@
     loadArrangements, spec, update, build, renderTree, sortControl, star, handle, rowAttrs, natural, RANK, folderPath, countLeaves, install,
     onClick, onChange, onDragStart, onDragOver, onDrop, clearDrag,
     config: { panel: configPanel, modalHtml, click: configClick, key: configKey, input: configInput, change: configChange, afterDraw, copyText, leave, editing,
-      state: { C, E }, stop: stopEdit },
+      state: { C, E }, stop: stopEdit,
+      // for the tree view of the same tab (detail/state-config.js, docs/peps/0023): the same session, writes and answers, drawn there
+      api: { edits, field: input, askStart, saveAll, editing, state: { C, E } } },
     dx: { lead: dxLead, body: dxBody, click: dxClick, key: dxKeyDown, input: dxInput, change: dxChange, afterDraw: dxAfterDraw, isStock, state: DXC },
     arrangement: A,
   };

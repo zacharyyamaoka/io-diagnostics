@@ -359,7 +359,54 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
         if "settings" in got:
             reading["sources"] = {"settings": plain(got["settings"])}
         lines.append(reading)
+    if "settings" in got:
+        lines += config_lines(entity, got["settings"], source=source)
     return lines
+
+
+# robot_components' tiers (``current_config.header.meta["apply"]``) -> the config record's ``applies`` (docs/state-config-v1.md §8).
+# WHY "fixed" reads as "restart": a fixed field takes no live set_config; it changes only when the component is rebuilt with its
+# Config, i.e. after a restart. The record knows two words; the host never guesses a tier the component did not declare.
+APPLIES = {"live": "live", "restart": "restart", "fixed": "restart"}
+
+
+def config_lines(entity: str, settings: Any, *, source: str) -> list[dict]:
+    """One read-only ``config`` record per field of the part's ``current_config`` (dotted for a nested message), with the
+    tier the component declares for it in ``header.meta["apply"]`` as ``applies``. The header itself is not a setting.
+
+    WHY read-only: RobotDx writes a setting only through an edit session's set_config (docs/state-config-v1.md §8); a component's
+    set_config port is not wired to it yet, so the page shows the values and their tiers and offers no edit."""
+
+    value = plain(settings)
+    if not isinstance(value, Mapping):
+        return []
+    header = value.get("header") if isinstance(value.get("header"), Mapping) else {}
+    meta = header.get("meta") if isinstance(header.get("meta"), Mapping) else {}
+    try:
+        tiers = json.loads(meta.get("apply") or "{}")
+    except (TypeError, ValueError):
+        tiers = {}
+    stamp = time.time()
+    out: list[dict] = []
+
+    def walk(prefix: str, node: Any, tier: str | None) -> None:
+        for name, item in node.items():
+            key = f"{prefix}{name}"
+            own = tiers.get(key, tier) if isinstance(tiers, Mapping) else tier
+            if isinstance(item, Mapping) and "shape" not in item and "bytes" not in item:
+                walk(f"{key}.", item, own)
+                continue
+            if isinstance(item, list):
+                item = item[0] if len(item) == 1 else json.dumps(item)  # a record's value is a JSON scalar
+            if isinstance(item, Mapping):
+                item = json.dumps(item)
+            line = {"schema": SCHEMA, "record": "config", "path": entity, "key": key, "value": item, "source": source, "stamp": stamp}
+            if own in APPLIES:
+                line["applies"] = APPLIES[own]
+            out.append(line)
+
+    walk("", {name: item for name, item in value.items() if name != "header"}, None)
+    return out
 
 
 def error_lines(entity: str, title: str, code: str, message: str, *, source: str, period_s: float, parent: str = "",

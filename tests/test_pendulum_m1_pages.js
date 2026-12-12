@@ -31,6 +31,9 @@ const VIDEO = process.env.IO_DIAG_VIDEO || '';
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pendulum-m1-'));
   const server = await H.startServer(root, 'F1', {}, { plugins: PLUGINS });
   const browser = await chromium.launch({ executablePath: H.CHROME, headless: true });
+  // WHY d6 pinned (docs/peps/0023): this suite measures d6's own State / Configuration (contract blocks, flat rows, the Edit… form);
+  // the default is d7 now (tests/test_state_config_splice.js), and d6 stays a pick in the Prototype picker. No assertion changed.
+  require('./pin_layout').pinDetailLayout(browser, 'd6');
   const shot = async (page, name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name), fullPage: false }); } };
   const panel = (page) => page.textContent('.d6-panel');
   try {
