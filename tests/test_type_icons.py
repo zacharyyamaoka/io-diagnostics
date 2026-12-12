@@ -39,3 +39,16 @@ def test_every_api_icon_is_drawn_by_the_tree_and_picked_in_the_catalog():
     v6 = (ROOT / "io_diagnostics" / "web" / "tree" / "v6.js").read_text()
     drawn = set(re.findall(r"^    (\w+): '", v6[v6.index("const TYPE_ICONS = {"):], re.M))
     assert set(tree.ICONS) <= drawn
+
+
+def test_a_component_row_draws_its_contracts_icon():
+    """moteus boards reach RobotDx only through their like_keras component (PEP 0012): the servo contract still draws the
+    servo-controller icon, not the generic chip every node got."""
+
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("component_subscriber", ROOT / "plugins" / "component_subscriber.py")
+    subscriber = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(subscriber)
+    icon = lambda contract: subscriber.records_for("can/11", "CAN 11", contract, {}, {}, source="t", period_s=1.0,
+                                                   address="unix:x")[0].get("icon")
+    assert [icon("servo"), icon("camera/rgbd"), icon("")] == ["servo", "camera", None]

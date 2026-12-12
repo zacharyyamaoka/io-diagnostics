@@ -3,6 +3,9 @@ see exactly what each type is: for each type show 5 choices and pick your favori
 
 Candidates come from two stock icon sets on the same 24-unit stroke grid as the tree (off-the-shelf first):
   L = Lucide (lucide-static, ISC)   T = Tabler outline (@tabler/icons, MIT)   C = the tree's own icon before this round
+  X = custom, drawn on Lucide's grid (docs/custom_icons.py) for rows no stock icon fits
+Lucide first, so the tree reads as one set (Zach, 2026-12-11: "we're just doing Lucide icons primarily, but then when they
+don't fit, then I guess we do something alternative ... it's important that we try to keep like a consistent set of icons").
 `docs/build_type_icons.py` renders the choices into a report and writes the picks into web/tree/v6.js's TYPE_ICONS.
 """
 
@@ -19,6 +22,7 @@ class IconType:
     candidates: tuple[str, ...]  # five "L:name" / "T:name" / "C:name"
     pick: int  # index into candidates
     why: str  # one line: why that one reads best at 16 px
+    was: str = ""  # the pick a redraw replaced, shown beside the new candidates for comparison
 
 
 TYPES: tuple[IconType, ...] = (
@@ -31,12 +35,12 @@ TYPES: tuple[IconType, ...] = (
              "a plain folder is still the right word for a grouping row"),
     IconType("usb", "USB bus / USB controller", "USB bus 1 · 480 Mb/s, USB controller", ("C:usb", "L:usb", "T:usb", "T:device-usb", "T:topology-bus"), 2,
              "the trident logo printed on every USB port, upright (Lucide's is tilted and thinner at 16 px)"),
-    IconType("port", "USB port", "Port 1-2", ("C:port", "L:usb-c-port", "L:hdmi-port", "L:ethernet-port", "T:plug-connected"), 0,
-             "a rectangular socket with two contacts; the C-port glyph reads as USB-C, which these are not"),
-    IconType("hub", "USB hub", "USB2.0 HUB", ("C:hub", "T:sitemap", "L:network", "T:topology-star-3", "T:hierarchy-2"), 1,
-             "one in, several out, drawn as boxes so it reads as hardware fanning out"),
-    IconType("pci", "PCI bus", "PCI root bus 0000:00", ("C:pci", "L:circuit-board", "L:microchip", "T:components", "L:cpu"), 0,
-             "the add-in card with gold fingers along the edge is what PCI looks like"),
+    IconType("port", "USB port", "Port 1-2", ("C:port", "L:usb-c-port", "L:hdmi-port", "L:ethernet-port", "T:plug-connected"), 1,
+             "Zach's pick, from the report (2026-12-11)"),
+    IconType("hub", "USB hub", "USB2.0 HUB", ("C:hub", "T:sitemap", "L:network", "T:topology-star-3", "T:hierarchy-2"), 2,
+             "Zach's pick, from the report (2026-12-11)"),
+    IconType("pci", "PCI bus", "PCI root bus 0000:00", ("C:pci", "L:circuit-board", "L:microchip", "T:components", "L:cpu"), 2,
+             "Zach's pick, from the report (2026-12-11)"),
     IconType("controller", "Chipset / system controller", "IOMMU, SMBus, PSP/CCP, PCI bridges", ("L:microchip", "T:components", "L:cpu", "C:pci", "L:circuit-board"), 0,
              "a chip, not a card: these are functions on the motherboard, nothing you could pull out; narrow, so it never reads as the CPU"),
     # ----- computer parts
@@ -48,16 +52,16 @@ TYPES: tuple[IconType, ...] = (
              "a card with a fan circle: graphics card, not just any card"),
     IconType("ssd", "SSD (NVMe)", "FIKWOT FN960 4TB", ("L:hard-drive", "T:device-sd-card", "L:memory-stick", "L:card-sim", "T:device-floppy"), 0,
              "a drive bay with status LEDs: storage, kept apart from the spinning HDD"),
-    IconType("hdd", "Hard disk (HDD)", "ST12000NT001, ST8000DM004", ("L:disc", "L:disc-3", "L:database", "L:cylinder", "L:hard-drive"), 2,
-             "a stack of platters: spinning storage; the disc reads as a CD"),
+    IconType("hdd", "Hard disk (HDD)", "ST12000NT001, ST8000DM004", ("L:disc", "L:disc-3", "L:database", "L:cylinder", "L:hard-drive"), 4,
+             "Zach's pick, from the report (2026-12-11)"),
     IconType("storage", "Storage controller", "SATA controller, NVMe controller", ("L:server", "L:database-zap", "T:stack", "L:hard-drive", "L:layers"), 0,
              "drive bays stacked in one box: the thing drives plug into"),
     IconType("ethernet", "Ethernet card", "Realtek RTL8111H", ("L:ethernet-port", "L:network", "T:router", "L:cable", "L:hdmi-port"), 0,
              "the RJ45 socket shape: wired network at a glance"),
-    IconType("wifi", "Wi-Fi card", "ASUS PCE-AXE59BT, MT7922", ("L:wifi", "T:wifi", "L:router", "T:antenna", "L:radio-tower"), 0,
-             "the Wi-Fi arcs, nothing else means wireless"),
-    IconType("audio", "Audio controller", "HD Audio Controller, Audio device", ("L:audio-lines", "L:speaker", "L:volume-2", "T:device-speaker", "L:headphones"), 2,
-             "a speaker with sound waves: sound, not a waveform chart"),
+    IconType("wifi", "Wi-Fi card", "ASUS PCE-AXE59BT, MT7922", ("L:wifi", "T:wifi", "L:router", "T:antenna", "L:radio-tower"), 2,
+             "Zach's pick, from the report (2026-12-11)"),
+    IconType("audio", "Audio controller", "HD Audio Controller, Audio device", ("L:audio-lines", "L:speaker", "L:volume-2", "T:device-speaker", "L:headphones"), 1,
+             "Zach's pick, from the report (2026-12-11)"),
     IconType("fan", "Fan", "cooling fans", ("L:fan", "T:propeller", "T:car-fan", "L:refresh-cw", "L:wind"), 0,
              "three blades around a hub"),
     # ----- OS nodes a device exposes
@@ -68,20 +72,20 @@ TYPES: tuple[IconType, ...] = (
     IconType("video", "Video node (/dev/video…)", "/dev/video0 · capture", ("C:video", "L:video", "L:film", "L:aperture", "L:scan-eye"), 1,
              "the video-camera glyph: a video stream"),
     # ----- robot hardware
-    IconType("adapter", "CAN adapter (fdcanusb)", "fdcanusb 272813EF", ("C:adapter", "T:device-usb", "L:plug", "L:cable", "L:plug-zap"), 1,
-             "a USB dongle: the adapter is a stick in a USB port, not a mains plug"),
+    IconType("adapter", "CAN adapter (fdcanusb)", "fdcanusb 272813EF", ("X:can-stick-pair", "X:can-stick-terminal", "X:usb-sine", "X:usb-to-pair", "X:stick-bus-tap"), 0,
+             "a USB stick with a twisted pair out the bottom: USB in, CAN out — the twisted pair is what a CAN bus is", was="T:device-usb"),
     IconType("bus", "CAN bus", "CAN bus", ("C:bus", "T:topology-bus", "L:waypoints", "L:git-commit-horizontal", "L:workflow"), 1,
              "the textbook bus topology: one line, nodes tapped off it"),
-    IconType("servo", "Servo controller (moteus)", "moteus · CAN 11", ("C:servo", "L:circuit-board", "L:microchip", "T:circuit-motor", "L:cpu"), 1,
-             "a PCB with traces: a controller board, apart from the motor it drives"),
-    IconType("motor", "Motor", "motor jmc-60asm200", ("C:motor", "T:circuit-motor", "T:engine", "L:cog", "L:fan"), 1,
-             "the schematic motor symbol, an M in a circle: unmistakable to an engineer; the old sun read as light"),
-    IconType("joint", "Joint", "can11_hinge", ("L:rotate-cw", "T:rotate-360", "L:orbit", "L:rotate-3d", "L:move-3d"), 1,
-             "a full turn about an axis: a revolute joint"),
-    IconType("camera", "Camera", "Logi Webcam C920e, RealSense", ("C:camera", "L:camera", "L:webcam", "T:device-computer-camera", "T:device-cctv"), 2,
-             "a webcam on a stand; the photo camera read as 'take a picture'"),
-    IconType("webcam", "Webcam", "PTZ / desk webcams", ("C:webcam", "L:webcam", "T:device-computer-camera", "L:camera", "L:scan-face"), 1,
-             "same glyph as Camera, the stock one"),
+    IconType("servo", "Servo controller (moteus)", "moteus · CAN 11", ("X:chip-sine", "X:board-three-phase", "X:driver-to-motor", "X:round-board", "X:board-on-motor"), 0,
+             "a driver chip with a sine wave on it: it makes the motor's phase currents — apart from the plain Chipset chip", was="L:circuit-board"),
+    IconType("motor", "Motor", "motor jmc-60asm200", ("X:motor-side", "X:motor-cable", "X:motor-face", "X:motor-stator", "X:motor-m"), 0,
+             "the side view every motor datasheet draws: a can, a flange and a shaft", was="T:circuit-motor"),
+    IconType("joint", "Joint", "can11_hinge", ("X:joint-elbow", "X:joint-links", "X:joint-arc", "X:joint-kinematic", "X:joint-hub-rotate"), 0,
+             "two links meeting at one pin, with the angle between them marked: a revolute joint, not a refresh arrow", was="T:rotate-360"),
+    IconType("camera", "Camera", "Logi Webcam C920e, RealSense", ("C:camera", "L:camera", "L:webcam", "T:device-computer-camera", "T:device-cctv"), 1,
+             "Zach's pick, from the report (2026-12-11)"),
+    IconType("webcam", "Webcam", "PTZ / desk webcams", ("C:webcam", "L:webcam", "T:device-computer-camera", "L:camera", "L:scan-face"), 3,
+             "Zach's pick, from the report (2026-12-11)"),
     IconType("stream", "Data stream", "a driver's stream rows", ("C:stream", "L:activity", "L:audio-waveform", "T:wave-sine", "L:radio"), 1,
              "a live trace"),
     IconType("keyboard", "Keyboard", "DURGOD Taurus K320", ("L:keyboard", "T:keyboard", "C:hid", "L:keyboard-music", "T:device-gamepad"), 0,
@@ -90,8 +94,8 @@ TYPES: tuple[IconType, ...] = (
              "the mouse body with its scroll wheel"),
     IconType("hid", "Other input device", "ITE Device (RGB / keyboard controller)", ("C:hid", "L:joystick", "L:gamepad-2", "T:device-gamepad", "L:keyboard"), 1,
              "an input device that is not a keyboard or mouse: the joystick says 'input' without claiming a type"),
-    IconType("check", "Check (a plugin with no device)", "check-dora_obsbot", ("L:stethoscope", "L:activity", "L:list-checks", "L:clipboard-check", "T:heartbeat"), 0,
-             "a diagnosis, not hardware"),
+    IconType("check", "Check (a plugin with no device)", "check-dora_obsbot", ("L:stethoscope", "L:activity", "L:list-checks", "L:clipboard-check", "T:heartbeat"), 4,
+             "Zach's pick, from the report (2026-12-11)"),
     IconType("device", "Unknown device", "anything not classified", ("C:device", "L:box", "L:package", "T:device-unknown", "L:component"), 3,
              "a device with a question mark: honestly unknown, not a guess"),
 )

@@ -320,6 +320,11 @@ def _edge(parent: str, via: str | None) -> dict:
     return {"via": via or None} if via is not None else {"part_of": parent or None}
 
 
+# WHY: a part's contract says what it is, so its row draws that type's icon (a moteus is a servo controller, not a generic
+# chip); Zach, 2026-12-10: "we should at a glance clearly see exactly what each type is" — icons in docs/type_icons.py
+CONTRACT_ICONS = {"servo": "servo", "motor": "motor", "joint": "joint", "camera": "camera", "can_bus": "adapter"}
+
+
 def records_for(entity: str, title: str, contract_key: str, got: dict, missing: dict, *, source: str, period_s: float,
                 address: str, hardware_id: str = "", parent: str = "", via: str | None = None, kind: str = "node") -> list[dict]:
     """The lines for one part: its entity, one status per standard port (the component's own diagnostics verdict, or why a
@@ -331,6 +336,8 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
     # rides on the component status's "via" value (2026-12-11: "has both via and part_of" on every subscriber row)
     lines: list[dict] = [{"schema": SCHEMA, "record": "entity", "path": entity, "name": title, "kind": kind, **_edge(parent, via),
                           "hardware_id": hardware_id or f"like_keras:{source}/{entity}", "owner": source}]
+    if contract_key.split("/")[0] in CONTRACT_ICONS:
+        lines[0]["icon"] = CONTRACT_ICONS[contract_key.split("/")[0]]
     record = got.get("diagnostics")
     if record is not None:
         level = record.level if record.level in LEVELS else "unknown"
