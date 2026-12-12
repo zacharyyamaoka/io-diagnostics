@@ -564,9 +564,12 @@ class Handler(BaseHTTPRequestHandler):
         since, sent, generation = None, None, -1
         try:
             while not self.host._stop.is_set():
+                self.host.want_frames(path)  # WHY: a warm watch prints only while someone wants its state (host.WANTED_FILE)
                 found = self.host.reading_json(path, fields, since)
                 reading = (found or {}).get("reading") or {}
-                if found is not None and reading.get("received") is not None and reading.get("received") != sent:
+                fresh = reading.get("received") is not None and self.host.clock.now() - float(reading["received"]) <= MJPEG_STALE_S
+                # WHY fresh only for the first one: the 15 s diagnose's reading, shown on a new look, is the past passed off as live
+                if found is not None and reading.get("received") is not None and reading.get("received") != sent and (sent is not None or fresh):
                     sent = reading["received"]
                     since = max([since or 0.0, *[points[-1][0] for points in found["series"].values() if points]]) or since
                     self.wfile.write(f"data: {json.dumps(found, default=str)}\n\n".encode())

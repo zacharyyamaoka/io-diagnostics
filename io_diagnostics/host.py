@@ -4104,12 +4104,15 @@ class Host:
                 continue  # WHY: the socket rule is the like_keras component subscriber's (PEP 0012); a driver's own plugin has none
             answer = self.describes.get(job.spec.name) or {}
             streams = answer.get("streams") or []
-            declared = self._watch_declared(job) if streams else None
-            if not streams or declared is None or "refused" in declared:
+            declared = self._watch_declared(job)
+            if declared is None or "refused" in declared:
                 continue
             live = _deployment_answers(job.device)
-            for item in streams:
-                rel = str(item.get("path") or "")
+            with self.lock:
+                # a camera: its declared streams' rows; any other part (an adapter and its boards): every row it reported
+                rels = ([str(item.get("path") or "") for item in streams] if streams
+                        else sorted({"", *(rel for rel in job.cache.entities if rel and not rel.startswith("#"))}))
+            for rel in rels:
                 with self._watch_lock:
                     watch = self.watches.get((job.key, rel))
                     if live and (watch is None or watch.stopped):

@@ -1257,11 +1257,14 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     PageLive.painting = false;
     if (PageLive.path !== path || !PageLive.data || typeof document === 'undefined' || !last || !last.detail
       || !last.detail.contract_page || last.ctx.node.path !== path) return;
-    const panel = last.container.querySelector('[data-d6-panel="state"]');
-    if (!panel) return;
-    for (const body of panel.querySelectorAll('[data-cp-index]')) patch(body, contractBody(last.ctx.node, last.detail, last.ctx, Number(body.dataset.cpIndex)));
-    const note = panel.querySelector('[data-cp-note]');
-    if (note) note.outerHTML = root.IOContractPage.noteHtml(last.detail.contract_page, PageLive.data);
+    if (PageLive.splice) last.ctx.redraw(); // the State + Configuration splice draws the whole tab from PageLive.data
+    else {
+      const panel = last.container.querySelector('[data-d6-panel="state"]');
+      if (!panel) return;
+      for (const body of panel.querySelectorAll('[data-cp-index]')) patch(body, contractBody(last.ctx.node, last.detail, last.ctx, Number(body.dataset.cpIndex)));
+      const note = panel.querySelector('[data-cp-note]');
+      if (note) note.outerHTML = root.IOContractPage.noteHtml(last.detail.contract_page, PageLive.data);
+    }
     const reading = PageLive.data.reading;
     if (reading && typeof reading.stamp === 'number') {
       const log = root.IOLatencyLog || (root.IOLatencyLog = []);
@@ -1277,7 +1280,6 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
       let data;
       try { data = JSON.parse(event.data); } catch (_) { return; }
       mergePushed(data);
-      if (PageLive.splice) { if (last) last.ctx.redraw(); return; }
       if (!PageLive.painting) { PageLive.painting = true; requestAnimationFrame(() => paintPushed(path)); }
     };
     return true;

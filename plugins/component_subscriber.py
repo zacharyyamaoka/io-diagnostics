@@ -1060,6 +1060,21 @@ def unview(address: str, watch_pid: int, *, who: str) -> int:
 STATE_HZ_MAX = 30.0  # a state watch prints at most this many readings a second (the newest; the page paints each one)
 
 
+def wanted() -> bool:
+    """Whether someone wants this watch's output now: the host touches the file ``IO_DIAGNOSTICS_WANTED`` names while a page
+    beats or a client reads it. WHY (the Foxglove model, docs/peps/0025): the host keeps a watch warm while its deployment runs,
+    so the newest value is always at hand, but it draws and prints nothing nobody looks at (like_keras A82, "write only what
+    someone watches"). No file named (an older host, a test): always."""
+
+    wanted_file = os.environ.get("IO_DIAGNOSTICS_WANTED")
+    if not wanted_file:
+        return True
+    try:
+        return time.time() - os.stat(wanted_file).st_mtime <= WANTED_S
+    except OSError:
+        return False
+
+
 def epoch_stamp(value: Any) -> float:
     """A message's header stamp as UNIX epoch seconds, host clock. WHY: a driver may stamp with the monotonic clock (driver_moteus'
     ServoState: seconds since boot), and the page's capture-to-paint latency subtracts it from its own epoch clock; both run on
@@ -1109,7 +1124,7 @@ def state_watch(table: dict, path: str) -> int:
                         _, name, value = client.news.popleft()
                         if name == port:
                             newest = value
-                    if newest is None or time.monotonic() - printed < gap:
+                    if newest is None or time.monotonic() - printed < gap or not wanted():
                         continue
                     printed = time.monotonic()
                     if not flowing:
@@ -1176,20 +1191,6 @@ def watch(table: dict, path: str) -> int:
         threading.Thread(target=draw, args=(name,), name=f"draw {name}", daemon=True).start()
 
     flowing = [False]  # a frame came since the last (re)connect
-    wanted_file = os.environ.get("IO_DIAGNOSTICS_WANTED")
-
-    def wanted() -> bool:
-        """Whether someone wants pictures now: the host touches the wanted file while a page beats or a client streams. WHY
-        (the Foxglove model, docs/peps/0025): the host keeps this watch warm while the deployment runs, so the newest frame is
-        always at hand, but it encodes and writes nothing nobody looks at (like_keras A82, "write only what someone watches").
-        No file named (an older host, a test): always."""
-
-        if not wanted_file:
-            return True
-        try:
-            return time.time() - os.stat(wanted_file).st_mtime <= WANTED_S
-        except OSError:
-            return False
 
     def emit(color: Any, depth: Any) -> None:
         if not flowing[0]:
