@@ -3066,7 +3066,7 @@ class Host:
         if check == "owner_running":
             claim = self._device_claim(path, view)
             address = launcher.attach_address(claim["device_key"]) if claim else None
-            return (True, f"its owner answers at {address}") if address else (False, "no owner answers")
+            return (True, f"its like_keras deployment runs at {address}") if address else (False, "no like_keras deployment running")
         if check in host_utilities.CHECKS:
             return self._evaluate_utility(check, path, view)
         if check == "board_idle":

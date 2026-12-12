@@ -530,10 +530,11 @@ def owner_address(table: Mapping, device: Mapping) -> str:
     keys = device_keys(device)
     socket_path = next((path for key in keys if answers(path := sockets_dir() / f"{key}.sock")), None)
     if socket_path is None:
-        hint = f" (by hand: {table['owner_hint'].format(serial=device.get('serial') or '', key=keys[0] if keys else '')})" \
+        hint = f" (start it: {table['owner_hint'].format(serial=device.get('serial') or '', key=keys[0] if keys else '')})" \
             if table.get("owner_hint") else ""
         where = sockets_dir() / f"{keys[0]}.sock" if keys else "no socket (the device has no USB ids)"
-        raise NoOwner(f"claimed by {table['plugin']}; no owner answers at {where}{hint}")
+        # WHY no "owner" (Zach, relayed 2026-12-11): a person reads this row; a device runs as a plain like_keras deployment
+        raise NoOwner(f"claimed by {table['plugin']}; no like_keras deployment running at {where}{hint}")
     return f"unix:{socket_path}"
 
 
@@ -576,7 +577,7 @@ def owner_lines(table: dict, device: Mapping, *, source: str, period_s: float, w
     except Exception as error:  # noqa: BLE001  WHY: an owner that answers badly is the device's error status, never the run's crash
         return [{**common, "level": "error", "code": "OwnerUnreadable", "message": f"{type(error).__name__}: {error}"}]
     lines: list[dict] = [{**common, "level": "ok",
-                          "message": f"attached to the device's owner: {len(rows)} component{'s' * (len(rows) != 1)} at {address}",
+                          "message": f"attached to the device's like_keras deployment: {len(rows)} component{'s' * (len(rows) != 1)} at {address}",
                           "values": [{"key": "via", "value": f"like_keras owner at {address}"}]}]
     for row in rows:
         title = label_of(row["got"].get("state"), row["path"] or source, row["got"].get("settings"))

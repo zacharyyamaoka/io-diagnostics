@@ -110,6 +110,9 @@ def test_with_no_deployment_the_row_says_why_and_how_to_start_one(tmp_path, monk
     status = lines[0]
     assert status["level"] == "unknown" and status["code"] == "NoOwner", status
     assert "usb:8086:0b5b:130523071221" in status["message"] and "lk start usb:8086:0b5b:130523071221" in status["message"]
+    # WHY (Zach, relayed 2026-12-11): no "owner" in anything a person reads; a device runs as a like_keras deployment
+    assert "owner" not in status["message"].lower(), status["message"]
+    assert "no like_keras deployment running at" in status["message"] and "(start it: " in status["message"], status["message"]
     assert list((tmp_path / "run" / "like_keras").iterdir()) == [], "RobotDx started a deployment"
 
 
@@ -144,3 +147,14 @@ def test_the_shipped_hint_starts_the_device_with_lk():
     spec, _ = load_plugin(SHIPPED)
     table = json.loads(spec.command[spec.command.index(str(SUBSCRIBER)) + 2])
     assert table["owner_hint"].split()[-2:] == ["start", "{key}"] and table["owner_hint"].split()[0].endswith("/lk")
+
+
+def test_an_attached_rows_status_says_deployment_not_owner(monkeypatch):
+    pytest.importorskip("robot_drivers")
+    pytest.importorskip("robot_components")
+    module = subscriber()
+    monkeypatch.setattr(module, "read_owner", lambda table, device, wait_s: ([], "unix:/run/x.sock"))
+    status = module.owner_lines({"plugin": "realsense_rgbd", "contract": "camera/rgbd", "owner": "a:b"}, realsense(),
+                                source="realsense_rgbd", period_s=10.0, wait_s=0.5)[0]
+    assert status["level"] == "ok" and "owner" not in status["message"].lower(), status["message"]
+    assert "like_keras deployment" in status["message"]
