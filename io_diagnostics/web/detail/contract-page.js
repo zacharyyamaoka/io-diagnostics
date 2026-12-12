@@ -249,7 +249,7 @@
     const full = { ...env, value: reading.value, sources, live };
     const age = typeof reading.age_s === 'number' ? `read ${reading.age_s < 1 ? 'just now' : `${Math.round(reading.age_s)} s ago`}` : '';
     // WHY (build contract v1 §2; Zach, 2026-12-11, goal (a)): a page drawn from the registry's contract before any owner runs says so
-    const behind = cp.source === 'registry' ? `<div class="cp-note" data-cp-registry>From the contract — no owner attached; values appear when it runs.${(cp.children || []).length ? ` Behind it: ${esc(cp.children.join(', '))}.` : ''}</div>` : '';
+    const behind = registryNote(cp, 'cp-note');
     const note = `${behind}<div class="cp-note">${esc(cp.page.title)} page${cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp.stale ? ' · <b>stale</b>' : ''}</div>`;
     // WHY env.note === false: the State tab stacks several Sections and draws the page's note once above them, not once per block
     return `<div class="cp-page" data-cp-page="${esc(cp.id)}" data-cp-section="${esc(section.title)}">${env.note === false ? '' : note}${section.panels.map((panel) => panelHtml(panel, full)).join('')}</div>`;
@@ -294,13 +294,20 @@ a.cp-link { cursor: pointer; }
     document.head.appendChild(style);
   }
 
-  // the page's one-line note (its title, contract, how fresh), for a tab that stacks several Sections
+  // WHY (build contract v1 §2; Zach, 2026-12-11, goal (a)): a page drawn from the registry's contract before any owner runs says so,
+  // on one renderer's page and on the State tab's stacked note alike (PEP 0018 fix lane: the State tab drew noteHtml, which lacked it)
+  function registryNote(cp, cls = '') {
+    if (!cp || cp.source !== 'registry') return '';
+    return `<div${cls ? ` class="${cls}"` : ''} data-cp-registry>From the contract — no owner attached; values appear when it runs.${(cp.children || []).length ? ` Behind it: ${esc(cp.children.join(', '))}.` : ''}</div>`;
+  }
+  // the page's one-line note (its title, contract, how fresh), for a tab that stacks several Sections. WHY one element (the registry
+  // line inside it): the live poll replaces [data-cp-note] by its outerHTML each second; a sibling would be drawn again each time
   function noteHtml(cp, live) {
     const reading = (live && live.reading) || cp || {};
     const age = typeof reading.age_s === 'number' ? `read ${reading.age_s < 1 ? 'just now' : `${Math.round(reading.age_s)} s ago`}` : '';
     const title = cp && cp.page ? cp.page.title : '';
-    return `<div class="cp-note" data-cp-note>${esc(title)} page${cp && cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp && cp.stale ? ' · <b>stale</b>' : ''}</div>`;
+    return `<div class="cp-note" data-cp-note>${registryNote(cp)}${esc(title)} page${cp && cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp && cp.stale ? ' · <b>stale</b>' : ''}</div>`;
   }
 
-  root.IOContractPage = { sections, sectionsIn, placeOf, noteHtml, plotFields, render, display, plugins, PANELS, injectCss, at };
+  root.IOContractPage = { sections, sectionsIn, placeOf, noteHtml, registryNote, plotFields, render, display, plugins, PANELS, injectCss, at };
 })(typeof window !== 'undefined' ? window : globalThis);

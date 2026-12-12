@@ -13,6 +13,7 @@ Fake machine as in tests/test_device_utilities_wire.py; the one test that uses t
 from __future__ import annotations
 
 import json
+import subprocess
 import types
 from pathlib import Path
 
@@ -35,13 +36,14 @@ printf '{"name":"x","ok":true,"message":"runner ran","dry_run":%s,"values":{}}\\
 REAL_RUNNER = Path.home() / "robot_drivers" / ".venv" / "bin" / "python3"
 
 FAKE_OWNERLESS = '''"""A stand-in driver_moteus.ownerless: one UtilityResult line naming what the runner stack gave it."""
-import json, sys
+import json, subprocess, sys
 import robot_drivers.launcher as launcher
+child = subprocess.run([sys.executable, "-c", "import driver_moteus; print(driver_moteus.__file__)"], capture_output=True, text=True)
 dry = "--dry-run" in sys.argv
 ok = "--refuse" not in sys.argv
 print(json.dumps({"name": sys.argv[sys.argv.index("--utility") + 1], "ok": ok, "message": "fake ownerless", "dry_run": dry,
                   "values": {"argv": sys.argv[1:], "main": __name__, "file": __file__, "launcher": launcher.__file__,
-                             "path0": sys.path[0]}}))
+                             "path0": sys.path[0], "child": child.stdout.strip()}}))
 raise SystemExit(0 if ok else 2)
 '''
 
@@ -112,16 +114,26 @@ def test_real_runner_stack_imports_the_driver_from_its_src(tmp_path, runtime, no
 
     monkeypatch.setenv(ownerless_run.RUNNER_ENV, str(REAL_RUNNER))
     host = make_host(tmp_path)
+    path = adapter_path(host)
     package = project_of(tmp_path) / "src" / "driver_moteus"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text("")
     (package / "ownerless.py").write_text(FAKE_OWNERLESS)
-    dry = host.act(adapter_path(host), "bus_snapshot", dry_run=True, human=False)
+    # the fixture's env is python3.12: a runner of another minor refuses (its compiled libraries would not load), as owners do
+    mine = subprocess.run([str(REAL_RUNNER), "-I", "-c", "import sys; print(f'python{sys.version_info[0]}.{sys.version_info[1]}')"],
+                          capture_output=True, text=True, check=True).stdout.strip()
+    lib = project_of(tmp_path) / ".venv" / "lib"
+    if mine != "python3.12":
+        refused = host.act(path, "bus_snapshot", dry_run=True, human=False)
+        assert refused["refused"] == "Refused" and "python3.12" in refused["message"], refused
+    (lib / "python3.12").rename(lib / mine)
+    dry = host.act(path, "bus_snapshot", dry_run=True, human=False)
     assert dry["refused"] is None and dry["outcome"] == "ok", dry
     values = dry["action_result"]["values"]
     assert values["main"] == "__main__" and values["file"] == str(package / "ownerless.py")
     assert values["argv"] == ["--device", HARDWARE_ID, "--utility", "bus_snapshot", "--dry-run"]
     assert values["path0"] == str(project_of(tmp_path) / "src"), "compose puts the driver's src in front"
+    assert values["child"] == str(package / "__init__.py"), "a child step (sys.executable -m <driver module>) finds the driver too"
     assert values["launcher"].startswith(str(Path.home() / "robot_drivers")), "robot_drivers is the runner's own"
 
 
@@ -213,4 +225,4 @@ def test_caching_an_owners_list_records_the_device_row_name(tmp_path, runtime, n
     data = utility_cache.load(tmp_path / "state", "driver_moteus", "0.3.0")
     assert data is not None, "the owner's list was cached"
     assert data["seen_on"]["name"] == host.view().merged.entities[path].name
-    assert data["seen_on"]["device"] == HARDWARE_ID
+    assert data["seen_on"]["device"].split("@")[0] == HARDWARE_ID, "the claim's key (its port after @)"

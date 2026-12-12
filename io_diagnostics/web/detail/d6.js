@@ -738,8 +738,8 @@
   // ------------------------------------------------------------------------------------- Utilities ----
   const DANGER = { query: 'reads only', interrupts: 'interrupts what runs', changes: 'changes what the device stores', moves: 'makes hardware move' };
   const DANGER_ORDER = ['query', 'interrupts', 'changes', 'moves'];
-  const SOURCE_CHIP = { live: 'live', cached: 'last seen', standard: 'standard', ownerless: 'owner-free', plugin: 'plugin', host: 'host' };
-  const OWNER_SOURCES = new Set(['live', 'cached', 'standard']);
+  // the source chip, the owner-down grey and the Start owner line: one helper with the header's menu (detail/utility-source.js)
+  const Source = () => root.IOUtilitySource;
   // WHY a real table with headers and the menu's icons (Zach, 2026-10-29: "add the icons to the main utilities page. Better
   // format it so the columns are aligned and the table has proper headers"), and the menu's buttons: a click here goes to the
   // same next page as the same item in the Utilities ▾ menu ("they are basically the same buttons").
@@ -764,8 +764,8 @@
       // WHY the chip and the grey (build contract v1 §2; Zach, 2026-12-11, approved): a device's utilities come from the owner (live,
       // or last seen when it is down), the contract's standard list, the registry's owner-free ones, a plugin or the host; an owner
       // utility whose owner is down is greyed but still runs (the host starts the owner first)
-      const down = action.owner_state === 'down' && OWNER_SOURCES.has(action.source);
-      const chip = SOURCE_CHIP[action.source] ? ` <span class="d6-src-chip" data-src="${h.esc(action.source)}">${h.esc(SOURCE_CHIP[action.source])}</span>` : '';
+      const down = Source().ownerDown(action);
+      const chip = Source().chipHtml(action, 'd6-src-chip');
       return `<tr class="d6-ur${runnable ? '' : ' blocked'}${down ? ' is-owner-down' : ''}" data-util-row="${h.esc(action.name)}"><td class="d6-ui">${u.icon(action.name)}</td>`
         + `<td class="d6-un"><b>${h.esc(u.label(action))}</b>${chip}<small>${h.esc(action.description || '')}</small></td>`
         + `<td class="d6-ud">${h.esc(DANGER[action.danger] || action.danger)}</td><td class="d6-us" title="${h.esc(status)}">${h.esc(status)}${fix}</td><td class="d6-ul">${last}</td>`
@@ -774,10 +774,7 @@
     const lead = actions.length ? `${actions.length} utilit${actions.length === 1 ? 'y' : 'ies'} · ${h.esc(actions[0].owner || 'its plugin')} runs them · the same buttons as the Utilities menu in the header`
       : 'no utilities of its own';
     // one "Start owner" for the greyed rows: start_owner's own Run page (dry run -> token -> run), like any utility's
-    const start = actions.find((action) => action.name === 'start_owner');
-    const anyDown = actions.some((action) => action.owner_state === 'down' && OWNER_SOURCES.has(action.source));
-    const startOwner = start && anyDown
-      ? `<div class="d6-owner-down">No owner runs for this device: its utilities are greyed and start it when run. <button class="btn" data-util="start_owner" data-d6-start-owner${u.runnable(start) ? '' : ` disabled title="${h.esc(u.reason(start))}"`}>Start owner</button></div>` : '';
+    const startOwner = Source().startOwnerHtml(actions, { runnable: u.runnable, reason: u.reason, cls: 'd6-owner-down' });
     return `<div class="d6-dim d6-ulead">${lead}</div>${startOwner}`
       + '<table class="d6-ut"><colgroup><col class="c-ic"><col class="c-name"><col class="c-effect"><col class="c-status"><col class="c-last"><col class="c-btn"></colgroup>'
       + '<thead><tr><th class="d6-ui"><span class="d6-vh">Icon</span></th><th>Utility</th><th>Effect</th><th>Status</th><th>Last run</th><th class="d6-ub"><span class="d6-vh">Run</span></th></tr></thead>'

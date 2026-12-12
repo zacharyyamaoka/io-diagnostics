@@ -2034,7 +2034,11 @@ function renderUtilities(actions, path) {
     + '<svg class="u-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></svg>'
     + '<span class="u-text"><span class="u-title">All utilities…</span></span></button></div>';
   try {
-    return `${menu.html(utilityContext(actions, path)) || ''}${all}`;
+    const ctx = utilityContext(actions, path);
+    const html = menu.html(ctx) || '';
+    // WHY (PEP 0018 fix lane): the menu says what the Utilities tab says: each row's source chip, the owner-down grey, Start owner
+    const source = window.IOUtilitySource;
+    return `${source ? source.decorateMenu(html, actions, { runnable: ctx.runnable, reason: reasonText }) : html}${all}`;
   } catch (error) {
     console.error(`utility menu ${S.menu}:`, error);
     return `<div class="err">utility menu ${esc(S.menu)} failed: ${esc(error)}</div>`;

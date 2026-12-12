@@ -40,7 +40,7 @@ from io_diagnostics.config_edit import ConfigEditor
 from io_diagnostics import expected as expected_module
 from io_diagnostics import history as history_module
 from io_diagnostics import host_utilities, usb_reset
-from io_diagnostics import device_page, device_utilities, launcher, utility_cache
+from io_diagnostics import device_page, device_utilities, launcher, ownerless_run, utility_cache
 from io_diagnostics import logview as logview_module
 from io_diagnostics import not_run as not_run_module
 from io_diagnostics import probe as probe_module
@@ -796,6 +796,17 @@ class _ActPlan:
     new_id: int | None
     # a utility whose real run RobotDx's own dry-run token gates (an owner's or an owner-free one): its dry run carries that token
     confirm_gate: bool = False
+
+
+def _same_device(seen: str, key: str) -> bool:
+    """Whether a cache's ``device`` is this device: by its owner name (the key without the port when it has a serial)."""
+
+    def name(text: str) -> str:
+        try:
+            return launcher.device_name(text)
+        except ValueError:
+            return text
+    return bool(seen) and name(seen) == name(key)
 
 
 def _node_arg(rel: str, node: int | None) -> str:
@@ -3378,10 +3389,13 @@ class Host:
         driver, contract = claim["driver"], claim["contract"]
         catalog = contract_catalog.load(Path(driver["project"]))
         standard = ((catalog.get("contracts") or {}).get(contract) or {}).get("utilities")
-        cached = None
+        cached, seen = None, None
         if self.utility_cache_dir is not None and driver.get("version"):
             found = utility_cache.load(self.utility_cache_dir, driver["name"], driver["version"]) or {}
             cached = (found.get("by_contract") or {}).get(contract)
+            if cached is not None:
+                seen = utility_cache.seen_on(found)
+                seen["here"] = _same_device(seen["device"], claim["device_key"])
         live = (claim["live"] or {}).get("utilities")
         owner_state = claim["owner_state"]
         launcher_ok = owner_state == "down" and launcher.available() is not None
@@ -3397,6 +3411,8 @@ class Host:
             if item["source"] in OWNER_FAMILY or item["source"] == "ownerless":
                 item["owner"] = item.get("owner") or driver["name"]
                 item["last_run"] = self._last_run(path, item["name"])
+            if item["source"] == "cached" and seen is not None:
+                item["seen_on"] = dict(seen)  # WHY: "last seen on <name>" when the list came from another device (utility_cache)
         return items
 
     def _cache_utilities(self, job: Job, rows: list[dict]) -> None:
@@ -3418,7 +3434,7 @@ class Host:
         if by_contract:
             try:
                 utility_cache.save(self.utility_cache_dir, claim["driver"]["name"], claim["driver"]["version"],
-                                   claim["device_key"], by_contract)
+                                   claim["device_key"], by_contract, name=view.merged.entities[device_path].name)
             except OSError:
                 pass  # WHY: a cache that cannot be written only costs the "last seen" list, never the page
 
@@ -3452,8 +3468,8 @@ class Host:
         - the owner's (live / last seen / standard): over the owning plugin's ``act`` (the subscriber: ``lk call <addr>
           <part>__request``). With the owner down, the dry run is a plan from static data and starts NOTHING
           (``will_start_owner``); the confirmed run calls ``launcher.ensure`` first (NoLauncher / LaunchRefused refuse).
-        - owner-free: ``<driver>/.venv/bin/python -I -m <module> --device <name> --utility <u> [--node] [--new-id] [--dry-run]``,
-          the dry run on pipes, the real run a RUN under the host's utility hold.
+        - owner-free: robot_drivers' runner stack (``ownerless_run``: its interpreter + ``launcher.compose(<driver repo>)``, then
+          ``<module> --device <name> --utility <u> [--node] [--new-id] [--dry-run]``), the dry run on pipes, the real run a RUN under the host's utility hold.
         - ``start_owner``: the dry run says what would start; the confirmed run is ``launcher.ensure``.
         Every real run needs RobotDx's own token from its dry run (``_redeem_confirm``)."""
 
@@ -3505,25 +3521,23 @@ class Host:
             return refuse("Blocked", item.get("reason") or "blocked")
 
         if item["source"] == "ownerless":
+            # WHY robot_drivers' runner stack, not <driver>/.venv/bin/python: see io_diagnostics/ownerless_run.py
             project = Path(driver["project"])
-            python = project / ".venv" / "bin" / "python"
+            python = ownerless_run.runner_python()
             if not python.is_file():
-                return refuse("NotInstalled", f"{driver['name']} has no env: {python} is missing (uv sync in {project})")
+                return refuse("NotInstalled", f"no robot_drivers runner: {python} is missing (set ${ownerless_run.RUNNER_ENV}, "
+                                              "or uv sync in ~/robot_drivers)")
             try:
                 name = launcher.device_name(claim["device_key"])
             except ValueError:
                 name = claim["device_key"]
-            argv = [str(python), "-I", "-m", str(item.get("module") or ""), "--device", name, "--utility", action]
-            if claim["rel"] or node is not None:
-                argv += ["--node", _node_arg(claim["rel"], node)]
-            if new_id is not None:
-                argv += ["--new-id", str(new_id)]  # WHY passed through: set_id's new bus id (the module checks it)
-            if dry_run:
-                argv.append("--dry-run")
+            node_arg = _node_arg(claim["rel"], node) if claim["rel"] or node is not None else None
+            argv = ownerless_run.argv(python, project, str(item.get("module") or ""), device=name, utility=action, node=node_arg,
+                                      new_id=new_id, dry_run=dry_run)
             out["argv"] = argv
             if dry_run:
                 return self._ownerless_dry_run(out, argv, project, path, action, node, new_id)
-            spec = PluginSpec(name=f"{OWNERLESS_PREFIX}{driver['name']}", command=tuple(argv[:4]), cwd=project, file=python,
+            spec = PluginSpec(name=f"{OWNERLESS_PREFIX}{driver['name']}", command=tuple(argv[:6]), cwd=project, file=python,
                               act_timeout_s=OWNERLESS_TIMEOUT_S, enabled=True)
             device_path = claim["device_path"]
             return out, _ActPlan(Job(spec, claim["device"], device_path), argv, device_path, entity, registered, node, new_id)

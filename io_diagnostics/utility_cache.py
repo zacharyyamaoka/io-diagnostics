@@ -100,13 +100,17 @@ def driver_version(project: Path) -> str:
     return f"{version}+{sha[:12]}" if sha else version
 
 
-def save(state_dir: Path, driver: str, version: str, device: str, by_contract: dict, *, now: float | None = None) -> Path:
-    """Write the live list (``{contract: [{name, title, summary, side_effect}]}``) atomically (tmp + rename); returns the path."""
+def save(state_dir: Path, driver: str, version: str, device: str, by_contract: dict, *, name: str = "",
+         now: float | None = None) -> Path:
+    """Write the live list (``{contract: [{name, title, summary, side_effect}]}``) atomically (tmp + rename); returns the path.
+    ``seen_on`` = where it was seen: the device's key, its row's name (``name``) and when. WHY (PEP 0018 fix lane, 2026-12-11): the
+    cache is per driver + version, so a never-owned adapter shows another one's list; its chip says "last seen on <name>"."""
 
     path = cache_path(state_dir, driver, version)
     path.parent.mkdir(parents=True, exist_ok=True)
     seen = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() if now is None else now))
     data = {"schema": SCHEMA, "driver": driver, "version": version, "seen": seen, "device": device,
+            "seen_on": {"device": device, "name": str(name or ""), "time": seen},
             "by_contract": {str(key): [dict(item) for item in items] for key, items in by_contract.items()}}
     handle, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
     try:
@@ -120,6 +124,16 @@ def save(state_dir: Path, driver: str, version: str, device: str, by_contract: d
             pass
         raise
     return path
+
+
+def seen_on(data: dict) -> dict:
+    """``{device, name, time}`` of a loaded file; an older file without ``seen_on`` gives its ``device`` / ``seen`` and a short
+    name from the key (the serial: ``usb:1209:2323:DEADBEEF@1-3`` -> ``DEADBEEF``)."""
+
+    found = data.get("seen_on") if isinstance(data.get("seen_on"), dict) else {}
+    device = str(found.get("device") or data.get("device") or "")
+    name = str(found.get("name") or "") or device.split("@", 1)[0].rsplit(":", 1)[-1]
+    return {"device": device, "name": name, "time": str(found.get("time") or data.get("seen") or "")}
 
 
 def load(state_dir: Path, driver: str, version: str) -> dict | None:
