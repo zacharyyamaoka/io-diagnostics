@@ -32,7 +32,7 @@ OWNER_FAMILY = ("live", "cached", "standard")
 START_OWNER = "start_owner"
 HOST_OWNER = "io_diagnostics"
 NO_LAUNCHER_REASON = "blocked: no owner answers and no launcher yet (robot_drivers PEP 0006)"
-EXCLUSIVE_REASON = "blocked: needs the device without its owner (systemctl --user stop lk-owner@{name})"
+EXCLUSIVE_REASON = "blocked: needs the device free: stop its running deployment first (lk stop {name})"  # WHY: lk owns lifecycle (A79); no "owner" in what a person reads (PEP 0019 amendment)
 OWNER_RUNNING_REASON = "the owner is running"
 UTILITY_FIELDS = ("name", "title", "summary", "side_effect", "description", "danger", "scope", "kind", "confirm",
                   "needs_owner", "exclusive", "contract", "module", "owner")

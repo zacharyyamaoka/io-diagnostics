@@ -132,7 +132,11 @@ def seen_on(data: dict) -> dict:
 
     found = data.get("seen_on") if isinstance(data.get("seen_on"), dict) else {}
     device = str(found.get("device") or data.get("device") or "")
-    name = str(found.get("name") or "") or device.split("@", 1)[0].rsplit(":", 1)[-1]
+    ids = device.split("@", 1)[0].split(":")
+    serial = ids[3] if len(ids) > 3 and ids[0] == "usb" else ""
+    name = str(found.get("name") or "") or serial or device
+    if serial and serial not in name:
+        name = f"{name} {serial}"  # WHY: two fdcanusbs are both rows named "fdcanusb"; the chip must say which (verifier 2026-12-11)
     return {"device": device, "name": name, "time": str(found.get("time") or data.get("seen") or "")}
 
 
