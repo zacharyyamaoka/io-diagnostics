@@ -98,6 +98,7 @@ def runtime(tmp_path, monkeypatch):
     short = Path(tempfile.mkdtemp(prefix="cv.", dir="/tmp"))  # WHY /tmp: AF_UNIX paths stop at 108 bytes
     (short / "like_keras").mkdir()
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(short))
+    component_viewers.clear_cache()  # WHY: the host's sheets are cached 2 s per device key, and every test uses one key
     yield short
     import shutil
 

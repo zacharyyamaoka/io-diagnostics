@@ -197,6 +197,8 @@ data-dashboard[data-arranging] .dd-panel.grid-stack-item:not([gs-h]) { height: v
 .dx-open-dot.on { background: var(--io-ok, #2e9d5b); border-color: transparent; }
 .dx-open-why { color: var(--dv-muted); font-size: 12px; max-width: 70ch; }
 .dx-open-why code { font-size: 11px; padding: 0 3px; border-radius: 3px; background: var(--dv-subtle, transparent); user-select: all; }
+.dx-open-note { color: var(--dv-muted); font-size: 12px; max-width: 70ch; overflow-wrap: anywhere; }
+.dx-open-note code { font-size: 11px; padding: 0 3px; border-radius: 3px; background: var(--dv-subtle, transparent); user-select: all; }
 /* WHY never shrunk: the bar wraps (a long path, a disabled viewer's reason) and, as a shrinkable flex item with min-height 44px, its
    second line was drawn over the tree and the tabs (seen 2026-12-11 on an unlisted webcam) */
 .dx-explore > .dx-bar { flex: 0 0 auto; }

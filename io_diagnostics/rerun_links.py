@@ -253,9 +253,12 @@ def links_now(source: Source | None = None, wall: float | None = None) -> Links:
     return Links(source.read(), time.time() if wall is None else wall)
 
 
-def attach_tree(root: dict, rig_names: dict[str, str], links: Links | None = None) -> dict:
+def attach_tree(root: dict, rig_names: dict[str, str], links: Links | None = None, component=None) -> dict:
     """A copy of the nested ``tree`` with ``rerun`` on every eligible node. Copy-on-write: a subtree with nothing eligible in it is
-    the very same object (the host caches its tree per published view; the cached one is never touched)."""
+    the very same object (the host caches its tree per published view; the cached one is never touched).
+
+    ``component(path)``: a row of a like_keras component's device answers from its own deployment's recorder
+    (component_viewers.py: ``{"rerun": ..., "foxglove": ...}``), else None and the discovery doc answers as before."""
 
     links = links or links_now()
     by_path: dict[str, dict] = {}
@@ -273,6 +276,9 @@ def attach_tree(root: dict, rig_names: dict[str, str], links: Links | None = Non
 
     def walk(node: dict) -> dict:
         children = [walk(child) for child in node["children"]]
+        own = component(node["path"]) if component is not None else None
+        if own is not None:
+            return dict(node, children=children, **own)
         key = node_key(node["path"], node["kind"], node.get("hardware_id") or "", node.get("identity") or {},
                        [child.get("hardware_id") or "" for child in node["children"]], entity_of, rig_names)
         changed = key is not None or any(new is not old for new, old in zip(children, node["children"]))
@@ -288,9 +294,14 @@ def attach_tree(root: dict, rig_names: dict[str, str], links: Links | None = Non
     return walk(root)
 
 
-def attach_node(node: dict, child_paths: list[str], entity_of, rig_names: dict[str, str], links: Links | None = None) -> dict:
+def attach_node(node: dict, child_paths: list[str], entity_of, rig_names: dict[str, str], links: Links | None = None,
+                component=None) -> dict:
     """``node`` (one ``node_json``, children as paths) as a copy with ``rerun`` when it is eligible. ``entity_of(path)`` gives
-    ``(hardware_id, identity)`` for any path."""
+    ``(hardware_id, identity)`` for any path; ``component`` as attach_tree's."""
+
+    own = component(node["path"]) if component is not None else None
+    if own is not None:
+        return dict(node, **own)
 
     key = node_key(node["path"], node["kind"], node.get("hardware_id") or "", node.get("identity") or {},
                    [(entity_of(child) or ("", {}))[0] or "" for child in child_paths], entity_of, rig_names)

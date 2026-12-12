@@ -44,7 +44,7 @@ from io_diagnostics import device_page, device_utilities, launcher, ownerless_ru
 from io_diagnostics import logview as logview_module
 from io_diagnostics import not_run as not_run_module
 from io_diagnostics import probe as probe_module
-from io_diagnostics import rerun_links
+from io_diagnostics import component_viewers, rerun_links
 from io_diagnostics import roster as roster_module
 from io_diagnostics import settings as settings_module
 from io_diagnostics import stock_diagnostics as stock_diagnostics_module
@@ -2677,8 +2677,22 @@ class Host:
         # the view; the cached tree stays the view's (docs/api-v1.md "The rerun field")
         return {"api": API, "schema": SCHEMA, "record_version": RECORD_VERSION, "clock": self.clock_json(self.clock.now() if self._serving else view.now),
                 "fixture": self.fixture, "host": {"name": self.os.hostname, "sources": list(self.sources)}, **made,
-                "tree": rerun_links.attach_tree(made["tree"], self._rig_names()),
+                "tree": rerun_links.attach_tree(made["tree"], self._rig_names(), component=self.component_viewers),
                 "runs": self.runs.json(RUNS_IN_STATE)}
+
+    def component_viewers(self, path: str) -> dict | None:
+        """The row's ``rerun`` / ``foxglove`` from its device's like_keras deployment (its data recorder, like_keras A87;
+        component_viewers.py): when that deployment runs, or when a driver claims the device (then: how to start it with a
+        recorder). None off a USB device and for a device no driver claims with nothing running: the discovery doc answers."""
+
+        found = self.owner_device(path)
+        if found is None:
+            return None
+        address, sheet = component_viewers.sheets().of(found["device"])
+        if address is None and self._device_claim(path, self.read_view()) is None:
+            return None
+        rel = relative(path, found["device_path"]) or ""
+        return component_viewers.answers(found["device"], rel, address, sheet)
 
     def _rig_names(self) -> dict[str, str]:
         return {expected_module.rig_path(rig): rig.name for rig in self.shown_setup.manifest.rigs}
@@ -2722,7 +2736,7 @@ class Host:
         node = rerun_links.attach_node(
             tree.node_json(path, rows, view.layer, view.faults_by_path, nested=False, memory=view.memory, live=view.live,
                            expected_paths=view.expected_paths, rates=view.rates, answering=view.answering, activity=view.activity),
-            merged.children.get(path, []), entity_of, self._rig_names())
+            merged.children.get(path, []), entity_of, self._rig_names(), component=self.component_viewers)
         return {"node": node, "ancestors": ancestors,
                 "checks": [self.check_json(status, view.now) for status in rows.own.get(path, [])],
                 "actions": self.actions_json(path, view), **extra,

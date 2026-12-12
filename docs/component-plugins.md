@@ -82,6 +82,17 @@ listed (the cameras, the computer, the lamps) keeps its subprocess until its com
 - robot_drivers `DriverRulers.test_d4_robotdx` runs this subscriber (`ROBOTDX_ROOT`, default `/home/bam/io-diagnostics`).
 - Screenshot: `reports/media/component-servo-page-2026-12-11.png`.
 
+## Open in Rerun / Open in Foxglove: the deployment's own recorder (PEP 0025)
+
+Start the device's deployment with its data recorder (like_keras A87) and every row under the device links to THAT component's view
+(robot_component_viz: Overview, State, Config, Logs, Dx), in Rerun's web viewer and in Foxglove:
+
+    ~/robot_drivers/.venv/bin/lk start <device key> --record rerun,foxglove
+
+The views come from `~/.config/like_keras/record.toml` (`rerun_views`, `foxglove_layouts`, `pythonpath`). RobotDx reads the
+deployment's datasheet (`recorder`) over its attach socket (`io_diagnostics/component_viewers.py`); without a recorder the buttons
+are disabled with that exact command. Proof: `tools/prove_component_viewers.sh <out dir>` (no hardware).
+
 ## Not yet
 
 - No actions on a component part (an action is a write on its ports: `set_state`, `set_config`, `request`).

@@ -1489,6 +1489,33 @@ same discovery doc as `foxglove: {url, port, open, channels, ...}`. RobotDx read
 - The dx page (`web/dx/app.js`) draws both in the selected entity's header, always: a link when `url` is there, otherwise a disabled
   button with the reason in words beside it.
 
+## A component's row: its own deployment's recorder (2026-12-11, like_keras A87)
+
+A row under a USB device whose like_keras deployment answers at `$XDG_RUNTIME_DIR/like_keras/<device name>.sock` (or that a registry
+driver claims) gets `rerun` and `foxglove` from THAT deployment, not from the discovery doc (`io_diagnostics/component_viewers.py`).
+The host reads the deployment's datasheet over its attach socket (HELLO + DESCRIBE, cached 2 s), whose `recorder` section (like_keras
+A87) says where its data recorder streams; robot_component_viz draws the views (one tab set per component: Overview, State, Config,
+Logs, Dx). Every other row keeps the discovery doc's answer.
+
+```json
+{"rerun":    {"url": "http://127.0.0.1:41233/?url=rerun+http://127.0.0.1:41231/proxy", "label": "can1 on fixture_fdcanusb's recorder",
+              "live": true, "component": "can1", "tab": "can1 (servo)", "deployment": "unix:/run/user/1000/like_keras/usb:0483:5740:272813EF.sock",
+              "note": "opens on self (CAN bus): click the can1 (servo) tab"},
+ "foxglove": {"url": "https://app.foxglove.dev/~/view?ds=foxglove-websocket&ds.url=ws%3A%2F%2F127.0.0.1%3A41235", "ws": "ws://127.0.0.1:41235",
+              "label": "can1 on fixture_fdcanusb's recorder", "live": true, "component": "can1",
+              "layout": "~/.local/state/like_keras/layouts/usb_0483_5740_272813EF/can1.json", "note": "import its layout: ..."}}
+```
+
+- `component`: the row's component in the deployment (the device row is `self`, or the lone component; a board's row `can<id>`); null
+  when the deployment has none of that name (the link then opens the whole device's views).
+- `tab` / `note` (Rerun): no URL picks a blueprint tab (measured on the rerun-sdk 0.45 web viewer: a `#selection=` fragment selects an
+  entity and leaves the active tab), so the viewer opens on the first component's tabs and `note` names the tab to click.
+- `layout` (Foxglove): a layout cannot be passed by URL; the file the recorder wrote for this component, to import (Layouts > Import
+  from file). The dx page shows it beside the buttons.
+- Not running: `{absent: "No like_keras deployment runs for this device", start_cmd: "<lk> start <device key> --record rerun,foxglove"}`;
+  running without a recorder: `{absent: "Its like_keras deployment runs without a data recorder", start_cmd: "<lk> stop <name> && <lk>
+  start <device key> --record rerun,foxglove"}` (`lk start` refuses a running name). `<lk>` is the launcher's (`IO_DIAGNOSTICS_LK_BIN`).
+
 ## What a page must NOT assume
 
 - That `level` is the worst below: it is the row's self-report. Use `hint` / `rollup` for "something below is worse".
