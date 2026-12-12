@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V2 · Folder list, unfold in place</title>
+<style>
+/* V2 thesis: one calm single-column folder list, no second pane. Detail unfolds under the row you clicked.
+   WHY single column: Zach's d6 entity page grown up; "unfold the bigger chart in place" was the chart-enlarge c2 pick (2026-10-24). */
+.v2 { max-width: 1120px; margin: 0 auto; padding: 0 18px 96px; }
+.v2-bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.v2-answer { font-size: 13px; margin-right: 4px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.v2-answer .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; }
+.v2-answer.warn .dot { background: var(--warn); } .v2-answer.error .dot { background: var(--error); }
+.v2-search { flex: 1 1 220px; min-width: 160px; max-width: 340px; border: 1px solid var(--border); background: var(--field); border-radius: 6px; padding: 4px 9px; font-family: var(--mono); font-size: 12px; }
+.v2-search:focus { outline: 2px solid var(--info); outline-offset: -1px; }
+.v2-sp { flex: 1 1 auto; }
+.sc-btn[aria-pressed="true"] { background: var(--selected); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-left: 1px solid var(--border); background: var(--surface); padding: 3px 9px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--selected); font-weight: 600; }
+.seg button .n { color: var(--muted); font-family: var(--mono); font-size: 11px; margin-left: 3px; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+.card-h { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.card-h h2 { font-size: 13.5px; margin: 0; font-weight: 650; }
+.card-h .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.card-h .n { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.card-empty { padding: 10px 12px; color: var(--muted); font-size: 12px; }
+
+/* column header with the draggable name/value boundary */
+.cols { display: grid; align-items: center; height: 24px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); position: relative; }
+.cols > span { padding: 0 8px; white-space: nowrap; overflow: hidden; }
+.grip { position: absolute; top: 0; bottom: 0; width: 9px; margin-left: -4px; cursor: col-resize; z-index: 2; }
+.grip::after { content: ""; position: absolute; left: 4px; top: 4px; bottom: 4px; width: 1px; background: var(--border); }
+.grip:hover::after, .grip.drag::after { background: var(--info); width: 2px; left: 3px; }
+
+/* rows */
+.st-grid { grid-template-columns: 26px var(--nw, 300px) minmax(90px, 150px) 52px var(--spw, 132px) minmax(0, 1fr); }
+.cf-grid { grid-template-columns: var(--cnw, 330px) minmax(110px, 170px) 48px minmax(0, 1fr); }
+.row, .fold { display: grid; align-items: center; min-height: var(--row-h); border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: 0; }
+.row > *, .fold > * { min-width: 0; }
+.row:hover, .fold:hover { background: var(--hover); }
+.name { padding: 0 8px; font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.name .pre { color: var(--muted); }
+.val { padding: 0 8px; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unit { color: var(--muted); font-size: 11.5px; padding: 0 4px; white-space: nowrap; overflow: hidden; }
+.sp { padding: 0 8px; cursor: pointer; display: flex; align-items: center; height: 100%; }
+.sp:hover svg.spark path { stroke: var(--info); }
+.st-row { cursor: pointer; }
+.st-row.static { cursor: default; }
+.st-row.open { background: var(--hover); }
+.st-row.open .name { font-weight: 600; }
+.stat { padding: 0 8px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.lvl { font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; margin-right: 6px; }
+.val.lvl-warn, .val.lvl-error { font-weight: 600; }
+.pin { border: 0; background: none; cursor: pointer; color: var(--off); font-size: 13px; padding: 0; width: 26px; height: 100%; }
+.pin:hover { color: var(--text); }
+.pin.on { color: var(--text); }
+.no-spark .st-grid { --spw: 0px; }
+.no-spark .sp, .no-spark .cols .h-sp { display: none; }
+
+/* folders */
+.fold { cursor: pointer; user-select: none; grid-template-columns: minmax(0, 1fr) auto; }
+.fold .fn { padding: 0 8px; font-family: var(--mono); font-size: 12px; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.caret { display: inline-block; width: 10px; color: var(--muted); font-size: 10px; transition: transform .12s; }
+.fold.open .caret { transform: rotate(90deg); }
+.fold .cnt { color: var(--muted); font-size: 11px; }
+.fold .badges { display: flex; gap: 6px; padding: 0 10px; align-items: center; white-space: nowrap; }
+.b { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.b.exp { color: var(--warn); }
+.b.uns { color: var(--info); }
+.b.pend { color: var(--restart); }
+.arr { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.arr svg.spark path { stroke: var(--off); }
+.arr svg.spark circle { display: none; }
+.more { padding: 5px 8px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center; }
+.more button { border: 0; background: none; color: var(--info); cursor: pointer; padding: 0; font-size: 12px; }
+
+/* unfolded chart (in place, under its row) */
+.unfold { border-bottom: 1px solid var(--border); background: var(--surface-2); padding: 8px 12px 10px 34px; }
+.unfold-h { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+.unfold-h .k { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+.unfold-h .st { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.unfold-h .st b { color: var(--text); font-weight: 500; }
+.unfold canvas { height: 200px; }
+
+/* configuration rows */
+.cf-row .val { cursor: text; text-align: left; }
+.cf-row .val:hover { outline: 1px dashed var(--border); outline-offset: -3px; }
+.cf-row .val .was { color: var(--muted); text-decoration: line-through; margin-right: 6px; }
+.cf-row .val .pend { color: var(--restart); }
+.cf-row.unsaved .name::before { content: "●"; color: var(--info); margin-right: 5px; font-size: 9px; vertical-align: 1px; }
+.notes { padding: 0 8px; display: flex; gap: 10px; align-items: center; white-space: nowrap; overflow: hidden; font-size: 11.5px; }
+.notes .tag { flex: none; }
+.notes .nd { color: var(--muted); }
+.notes .ex { color: var(--warn); overflow: hidden; text-overflow: ellipsis; }
+.notes .us { color: var(--info); }
+.notes .pr { color: var(--restart); }
+.edit { width: 100%; font-family: var(--mono); font-size: 12px; padding: 2px 6px; border: 1px solid var(--info); border-radius: 4px; background: var(--field); outline: none; }
+.confirm { display: flex; gap: 8px; align-items: center; padding: 7px 12px 7px 20px; border-bottom: 1px solid var(--border); background: var(--surface-2); font-size: 12px; flex-wrap: wrap; }
+.confirm .w { color: var(--warn); font-weight: 600; }
+.confirm code { font-family: var(--mono); }
+.pendbar { position: sticky; top: 50px; z-index: 6; display: none; align-items: center; gap: 10px; padding: 8px 12px; margin: 10px 0 0; border: 1px solid var(--border); border-left: 3px solid var(--info); border-radius: var(--radius); background: var(--surface); box-shadow: 0 4px 14px rgba(0,0,0,.08); flex-wrap: wrap; }
+.pendbar.on { display: flex; }
+.pendbar .msg { font-size: 12.5px; }
+.pendbar .msg b { font-family: var(--mono); }
+.pendbar .msg .pr { color: var(--restart); }
+.cf-sec .card-h .ap { flex: none; }
+.legend { color: var(--muted); font-size: 11.5px; display: flex; gap: 14px; flex-wrap: wrap; padding: 0 2px 10px; }
+.legend span b { font-family: var(--mono); font-weight: 500; }
+</style>
+</head>
+<body>
+<link rel="stylesheet" href="shared.css">
+<script src="fixture.js"></script>
+<script src="shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  var fx = SC.fx, panes = SC.shell({ variant: "V2 · Folder list, unfold in place" });
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+
+  /* ---- draggable column boundary (the only side-by-side boundary in a single-column page) ---- */
+  function grip(header, scope, varName, storeKey, min, max, def, leftOffset) {
+    var w = parseInt(store(storeKey), 10); if (!(w >= min && w <= max)) w = def;
+    scope.style.setProperty(varName, w + "px");
+    var g = el("div", "grip"); g.title = "Drag to resize the name column"; header.appendChild(g);
+    function place() { g.style.left = (leftOffset + w) + "px"; }
+    place();
+    g.addEventListener("pointerdown", function (e) {
+      e.preventDefault(); g.setPointerCapture(e.pointerId); g.classList.add("drag");
+      var x0 = e.clientX, w0 = w;
+      function mv(ev) { w = Math.max(min, Math.min(max, w0 + ev.clientX - x0)); scope.style.setProperty(varName, w + "px"); place(); }
+      function up() { g.classList.remove("drag"); g.removeEventListener("pointermove", mv); g.removeEventListener("pointerup", up); store(storeKey, String(w)); }
+      g.addEventListener("pointermove", mv); g.addEventListener("pointerup", up);
+    });
+    return { sync: place };
+  }
+
+  /* ================= STATE ================= */
+  var stTree = SC.tree(fx.state);
+  // WHY: calm default: a top section opens only when it has fields of its own; pure folder-of-folders sections stay folded
+  function defaultOpen() { return new Set(stTree.children.filter(function (c) { return c.rows.length; }).map(function (c) { return c.path; })); }
+  var stOpen = defaultOpen();
+  var stCharts = {};                    // place|key -> window seconds
+  var pins = []; try { pins = JSON.parse(store("v2u.pins") || "[]").filter(function (k) { return fx.state.some(function (r) { return r.key === k; }); }); } catch (e) { pins = []; }
+  var sparkOn = store("v2u.spark") !== "0", stQuery = "", live = [], charts = [];
+
+  var sp = panes.state, sWrap = el("div", "v2"); sp.appendChild(sWrap);
+  var sBar = el("div", "v2-bar");
+  sBar.innerHTML = '<span class="v2-answer" id="st-answer"><span class="dot"></span><span></span></span>' +
+    '<input class="v2-search" id="st-search" type="search" placeholder="Filter fields  (e.g. temp, pid, .q_A)" aria-label="Filter state fields">' +
+    '<span class="v2-sp"></span>' +
+    '<button class="sc-btn" id="st-spark" aria-pressed="true" title="Show or hide the 30 s sparkline column">Sparklines</button>' +
+    '<button class="sc-btn" id="st-fold">Fold all</button><button class="sc-btn" id="st-unfold">Unfold all</button>' +
+    '<button class="sc-btn" id="st-pause" title="Freeze the 10 Hz feed">Pause</button>';
+  sWrap.appendChild(sBar);
+  var sPinCard = el("div", "card"); sPinCard.id = "st-pinned"; sWrap.appendChild(sPinCard);
+  var sList = el("div", "card"); sList.id = "st-list"; sWrap.appendChild(sList);
+  var sCols = el("div", "cols st-grid");
+  sCols.innerHTML = '<span></span><span>Field</span><span style="text-align:right">Now</span><span>Unit</span><span class="h-sp">Last 30 s</span><span>Status</span>';
+  var sGrip = grip(sCols, sWrap, "--nw", "v2u.nw", 160, 560, 300, 26);
+  var sBody = el("div"); sList.appendChild(sCols); sList.appendChild(sBody);
+
+  function matchesQ(row, q) { return !q || row.key.toLowerCase().indexOf(q) >= 0; }
+  function countMatch(node, q) { var n = node.rows.filter(function (r) { return matchesQ(r, q); }).length; node.children.forEach(function (c) { n += countMatch(c, q); }); return n; }
+
+  function stRow(row, display, place, depth) {
+    var open = stCharts[place + "|" + row.key] !== undefined, numeric = SC.isNumeric(row), pinned = pins.indexOf(row.key) >= 0;
+    var r = el("div", "row st-row st-grid" + (open ? " open" : "") + (numeric ? "" : " static"));
+    r.dataset.key = row.key; r.dataset.place = place;
+    r.innerHTML = '<button class="pin' + (pinned ? " on" : "") + '" title="' + (pinned ? "Unpin" : "Pin to the top") + '" aria-label="pin">' + (pinned ? "★" : "☆") + '</button>' +
+      '<span class="name" style="padding-left:' + (8 + depth * 16) + 'px" title="' + esc(row.key) + '">' + display + '</span>' +
+      '<span class="val"></span><span class="unit">' + esc(row.unit || "") + '</span>' +
+      '<span class="sp" title="' + (numeric ? "Unfold a bigger chart" : "") + '"></span><span class="stat"></span>';
+    var item = { row: row, val: r.querySelector(".val"), sp: r.querySelector(".sp"), stat: r.querySelector(".stat"), numeric: numeric, el: r, seen: true };
+    paintRow(item, true); live.push(item); obs.observe(r);
+    r.querySelector(".pin").onclick = function (e) { e.stopPropagation(); togglePin(row.key); };
+    if (numeric) r.onclick = function () { toggleChart(place, row.key); };
+    return r;
+  }
+  function paintRow(it, withSpark) {
+    var v = SC.value(it.row), lvl = SC.level(it.row, v);
+    it.val.textContent = SC.fmt(it.row, v);
+    it.val.className = "val" + (lvl ? " lvl-" + lvl : "");
+    var s = lvl ? '<span class="lvl lvl-' + lvl + '">' + (lvl === "error" ? "ERROR" : "WARN") + '</span>' + limitText(it.row, lvl) : "";
+    if (it.stat.dataset.s !== s) { it.stat.innerHTML = s; it.stat.dataset.s = s; }
+    if (withSpark && sparkOn && it.numeric) it.sp.innerHTML = SC.spark(it.row, 116, 18);
+  }
+  function limitText(row, lvl) {
+    var lo = row[lvl + "_low"], hi = row[lvl + "_high"], u = row.unit || "";
+    return lo != null && SC.value(row) < lo ? "below " + lo + " " + u : hi != null ? "above " + hi + " " + u : "";
+  }
+  function stChart(place, row) {
+    var key = place + "|" + row.key, secs = stCharts[key];
+    var u = el("div", "unfold"); u.dataset.key = row.key;
+    u.innerHTML = '<div class="unfold-h"><span class="k">' + esc(row.key) + '</span><span class="seg">' +
+      [10, 60, 120].map(function (s) { return '<button data-s="' + s + '" aria-pressed="' + (s === secs) + '">' + s + ' s</button>'; }).join("") +
+      '</span><span class="st"></span><span class="v2-sp"></span><button class="sc-btn" data-close>Fold chart</button></div><canvas class="sc-chart"></canvas>';
+    var c = { row: row, key: key, canvas: u.querySelector("canvas"), st: u.querySelector(".st"), el: u };
+    u.querySelectorAll("[data-s]").forEach(function (b) { b.onclick = function () { stCharts[key] = +b.dataset.s; u.querySelectorAll("[data-s]").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); drawChart(c); }; });
+    u.querySelector("[data-close]").onclick = function () { toggleChart(place, row.key); };
+    charts.push(c); obs.observe(u);
+    return u;
+  }
+  function drawChart(c) {
+    var secs = stCharts[c.key] || 60, s = SC.stats(c.row, secs), u = c.row.unit ? " " + c.row.unit : "";
+    SC.chart(c.canvas, [{ row: c.row }], { seconds: secs, height: 200 });
+    c.st.innerHTML = "min <b>" + SC.fmt(c.row, s.min) + "</b> · max <b>" + SC.fmt(c.row, s.max) + "</b> · mean <b>" + SC.fmt(c.row, s.mean) + "</b> · now <b>" + SC.fmt(c.row, s.now) + "</b>" + esc(u);
+  }
+
+  function stFolder(node, depth, container, q) {
+    var n = countMatch(node, q); if (q && !n) return;
+    var open = q ? true : stOpen.has(node.path);
+    var f = el("div", "fold" + (open ? " open" : "")); f.dataset.path = node.path;
+    var top = depth === 0;
+    f.innerHTML = '<span class="fn" style="padding-left:' + (8 + depth * 16 + (top ? 0 : 26)) + 'px"><span class="caret">▶</span>' +
+      (top ? "<b>" + esc(node.name) + "</b>" : esc(node.name)) + '<span class="cnt">' + (q ? n + " of " + node.count : node.count) + '</span></span><span class="badges"></span>';
+    var warn = 0; (function walk(nd) { nd.rows.forEach(function (r) { if (SC.level(r)) warn++; }); nd.children.forEach(walk); })(node);
+    if (warn) f.querySelector(".badges").innerHTML = '<span class="b exp">⚠ ' + plural(warn, "field") + ' out of limits</span>';
+    f.onclick = function () { if (stOpen.has(node.path)) stOpen.delete(node.path); else stOpen.add(node.path); renderState(); };
+    container.appendChild(f);
+    if (!open) return;
+    node.rows.forEach(function (row) {
+      if (!matchesQ(row, q)) return;
+      container.appendChild(stRow(row, esc(SC.leafName(row, node)), "tree", depth + 1));
+      if (stCharts["tree|" + row.key] !== undefined) container.appendChild(stChart("tree", row));
+    });
+    node.children.forEach(function (c) { stFolder(c, depth + 1, container, q); });
+  }
+
+  var obs = new IntersectionObserver(function (es) { es.forEach(function (e) { var t = e.target; t._seen = e.isIntersecting; }); }, { root: sp });
+  function renderState() {
+    obs.disconnect(); live = []; charts = [];
+    sWrap.classList.toggle("no-spark", !sparkOn);
+    sBar.querySelector("#st-spark").setAttribute("aria-pressed", sparkOn);
+    // pinned block
+    sPinCard.innerHTML = ""; sPinCard.style.display = pins.length ? "" : "none";
+    if (pins.length) {
+      sPinCard.appendChild(el("div", "card-h", '<h2>Pinned</h2><span class="n">' + pins.length + '</span><span class="sub">your fields, full path · ★ to unpin</span>'));
+      pins.forEach(function (k) {
+        var row = fx.state.filter(function (r) { return r.key === k; })[0];
+        var parts = k.split("."), disp = '<span class="pre">' + esc(parts.slice(0, -1).join(".")) + '.</span>' + esc(parts[parts.length - 1]);
+        sPinCard.appendChild(stRow(row, disp, "pin", 0));
+        if (stCharts["pin|" + k] !== undefined) sPinCard.appendChild(stChart("pin", row));
+      });
+    }
+    sBody.innerHTML = "";
+    var q = stQuery.trim().toLowerCase(), frag = document.createDocumentFragment();
+    stTree.rows.forEach(function (row) { if (matchesQ(row, q)) frag.appendChild(stRow(row, esc(row.key), "tree", 0)); });
+    stTree.children.forEach(function (c) { stFolder(c, 0, frag, q); });
+    sBody.appendChild(frag);
+    if (q && !countMatch(stTree, q)) sBody.appendChild(el("div", "card-empty", "No field matches “" + esc(stQuery) + "”."));
+    charts.forEach(drawChart);
+    live.forEach(function (it) { it.el._seen = true; }); charts.forEach(function (c) { c.el._seen = true; });
+    paintAnswer();
+  }
+  function paintAnswer() {
+    var bad = fx.state.map(function (r) { return SC.level(r); }).filter(Boolean), errs = bad.filter(function (l) { return l === "error"; }).length;
+    var a = sBar.querySelector("#st-answer"); a.className = "v2-answer" + (errs ? " error" : bad.length ? " warn" : "");
+    a.lastChild.textContent = bad.length ? plural(bad.length, "field") + " out of limits" + (SC.paused ? " · paused" : "") : "All " + fx.state.length + " fields within limits" + (SC.paused ? " · paused" : " · live 10 Hz");
+  }
+  function toggleChart(place, key) {
+    var k = place + "|" + key;
+    if (stCharts[k] !== undefined) delete stCharts[k]; else { stCharts[k] = 60; SC.walkSync(1); }
+    renderState();
+  }
+  function togglePin(key) {
+    var i = pins.indexOf(key); if (i >= 0) pins.splice(i, 1); else pins.push(key);
+    store("v2u.pins", JSON.stringify(pins)); renderState();
+  }
+  sBar.querySelector("#st-search").addEventListener("input", function (e) { stQuery = e.target.value; renderState(); });
+  sBar.querySelector("#st-spark").onclick = function () { sparkOn = !sparkOn; store("v2u.spark", sparkOn ? "1" : "0"); renderState(); };
+  sBar.querySelector("#st-fold").onclick = function () { stOpen.clear(); renderState(); };
+  sBar.querySelector("#st-unfold").onclick = function () { (function walk(n) { n.children.forEach(function (c) { stOpen.add(c.path); walk(c); }); })(stTree); renderState(); };
+  sBar.querySelector("#st-pause").onclick = function () { SC.pause(!SC.paused); this.textContent = SC.paused ? "Resume" : "Pause"; this.setAttribute("aria-pressed", SC.paused); paintAnswer(); };
+
+  var tick = 0;
+  SC.onTick(function () {
+    tick++;
+    if (SC.tab !== "state") return;
+    var withSpark = tick % 3 === 0;   // values at 10 Hz, sparklines at ~3 Hz: cheap and still alive
+    for (var i = 0; i < live.length; i++) if (live[i].el._seen) paintRow(live[i], withSpark);
+    for (var j = 0; j < charts.length; j++) if (charts[j].el._seen) drawChart(charts[j]);
+    if (tick % 10 === 0) paintAnswer();
+  });
+  window.addEventListener("sc-mode", function () { charts.forEach(drawChart); });
+  window.addEventListener("sc-tab", function (e) { if (e.detail === "state") setTimeout(function () { charts.forEach(drawChart); }, 0); });
+  renderState();
+
+  /* ================= CONFIGURATION ================= */
+  var PAGE = 100, SEARCH_CAP = 400;
+  var cfOpen = new Set(), cfShown = {}, cfFilter = "all", cfQuery = "", editing = null, confirmFor = null;
+  var cp = panes.config, cWrap = el("div", "v2"); cp.appendChild(cWrap);
+  var cBar = el("div", "v2-bar");
+  cBar.innerHTML = '<input class="v2-search" id="cf-search" type="search" placeholder="Search keys  (e.g. pid, timeout, sources.0)" aria-label="Search configuration keys">' +
+    '<span class="seg" id="cf-filter"></span><span class="v2-sp"></span>' +
+    '<button class="sc-btn" id="cf-fold">Fold all</button><button class="sc-btn" id="cf-unfold" title="Opens every folder; long lists still show 100 rows at a time">Unfold all</button>';
+  cWrap.appendChild(cBar);
+  var pend = el("div", "pendbar"); pend.id = "cf-pending"; cWrap.appendChild(pend);
+  var legend = el("div", "legend"); cWrap.appendChild(legend);
+  var cSecs = el("div"); cWrap.appendChild(cSecs);
+
+  var FILTERS = [
+    ["all", "All", function () { return true; }],
+    ["nondefault", "≠ default", function (r, s) { return s.changedFromDefault; }],
+    ["expected", "≠ expected", function (r, s) { return s.differsExpected; }],
+    ["changed", "Unsaved / pending", function (r, s) { return s.unsaved || s.pendingRestart; }],
+    ["safety", "Safety", function (r) { return r.safety; }]
+  ];
+  function show(v) { return v === null || v === undefined || (typeof v === "number" && isNaN(v)) ? "nan" : String(v); }
+  function cMatch(r, q) { return !q || r.key.toLowerCase().indexOf(q) >= 0; }
+  function stats(node, memo) {
+    var s = { nd: 0, ex: 0, us: 0, pr: 0, safety: 0 };
+    (function walk(n) { n.rows.forEach(function (r) { var c = SC.cfgStatus(r); if (c.changedFromDefault) s.nd++; if (c.differsExpected) s.ex++; if (c.unsaved && !c.pendingRestart) s.us++; if (c.pendingRestart) s.pr++; if (r.safety) s.safety++; }); n.children.forEach(walk); })(node);
+    return s;
+  }
+  function isArray(node) { return node.children.length === 0 && node.rows.length >= 8 && node.rows.every(function (r) { return /^\d+$/.test(SC.leafName(r, node)) && typeof r.value === "number"; }); }
+  function arraySpark(node) {
+    // generic: a folder whose leaves are 0..N numbers is an array; draw its values as a shape (cal tables, uuid bytes)
+    var vals = node.rows.map(function (r) { return r.value; }), lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals), w = 90, h = 14, d = "";
+    if (hi - lo < 1e-12) return '<span class="arr">all ' + show(lo) + '</span>';
+    vals.forEach(function (v, i) { d += (i ? "L" : "M") + (i / (vals.length - 1) * w).toFixed(1) + " " + (h - 1 - (v - lo) / (hi - lo) * (h - 2)).toFixed(1); });
+    return '<span class="arr"><svg class="spark" width="' + w + '" height="' + h + '"><path d="' + d + '"/></svg>' + show(+lo.toPrecision(3)) + ' … ' + show(+hi.toPrecision(3)) + '</span>';
+  }
+
+  function cfRow(r, node, depth) {
+    var s = SC.cfgStatus(r);
+    var row = el("div", "row cf-row cf-grid" + (s.unsaved || s.pendingRestart ? " unsaved" : "")); row.dataset.key = r.key;
+    var name = '<span class="name" style="padding-left:' + (8 + depth * 16 + 16) + 'px" title="' + esc(r.key) + '">' + esc(SC.leafName(r, node)) + '</span>';
+    var val;
+    if (s.pendingRestart) val = '<span class="was">' + esc(show(r.value)) + '</span><span class="pend">' + esc(show(r.pending_restart)) + '</span>';
+    else val = esc(show(r.value));
+    var notes = [];
+    if (r.safety) notes.push('<span class="tag safety">safety</span>');
+    if (s.pendingRestart) notes.push('<span class="pr">↻ ' + (s.unsaved ? "not saved · " : "saved · ") + 'runs after a restart</span>');
+    else if (s.unsaved) notes.push('<span class="us">running now · not saved (was ' + esc(show(r.stored)) + ')</span>');
+    if (s.differsExpected) notes.push('<span class="ex" title="' + esc(r.expected_source || "") + '">⚠ expected ' + esc(show(r.expected)) + ' · ' + esc(r.expected_source || "") + '</span>');
+    if (s.changedFromDefault) notes.push('<span class="nd">≠ default ' + esc(show(r.default)) + '</span>');
+    row.innerHTML = name + '<span class="val" title="Click to edit">' + val + '</span><span class="unit">' + esc(r.unit || "") + '</span><span class="notes">' + notes.join("") + '</span>';
+    var v = row.querySelector(".val");
+    if (editing === r.key) startEdit(r, v);
+    v.onclick = function (e) { e.stopPropagation(); if (editing !== r.key) { editing = r.key; confirmFor = null; renderConfig(); } };
+    return row;
+  }
+  function startEdit(r, cell) {
+    var cur = r.pending_restart !== undefined ? r.pending_restart : r.value;
+    cell.innerHTML = ""; var inp = el("input", "edit"); inp.value = typeof editing === "string" && confirmFor && confirmFor.key === r.key ? confirmFor.value : show(cur);
+    inp.setAttribute("aria-label", "New value for " + r.key); cell.appendChild(inp);
+    setTimeout(function () { if (document.activeElement !== inp && SC.tab === "config") { inp.focus({ preventScroll: true }); inp.select(); } }, 0);
+    inp.onkeydown = function (e) {
+      if (e.key === "Escape") { editing = null; confirmFor = null; renderConfig(); }
+      if (e.key === "Enter") commit(r, inp.value);
+    };
+    inp.onblur = function () { setTimeout(function () { if (editing === r.key && !confirmFor) { editing = null; renderConfig(); } }, 150); };
+  }
+  function commit(r, text) {
+    var cur = r.pending_restart !== undefined ? r.pending_restart : r.value;
+    if (text.trim() === show(cur)) { editing = null; confirmFor = null; renderConfig(); return; }
+    if (r.safety && !(confirmFor && confirmFor.key === r.key && confirmFor.ok)) { confirmFor = { key: r.key, value: text.trim() }; renderConfig(); return; }
+    SC.setConfig(r.key, text.trim()); editing = null; confirmFor = null; SC.walkSync(4);
+  }
+  function confirmStrip(r) {
+    var c = el("div", "confirm"); c.dataset.key = r.key;
+    var cur = r.pending_restart !== undefined ? r.pending_restart : r.value;
+    c.innerHTML = '<span class="w">⚠ Safety key</span><span><code>' + esc(r.key) + '</code> ' + esc(show(cur)) + ' → <code>' + esc(confirmFor.value) + '</code>' +
+      (r.applies === "live" ? " takes effect on the motor immediately." : " runs after Save & restart.") + '</span><span class="v2-sp"></span>' +
+      '<button class="sc-btn primary" data-ok>Apply change</button><button class="sc-btn" data-no>Cancel</button>';
+    c.querySelector("[data-ok]").onclick = function () { confirmFor.ok = true; commit(r, confirmFor.value); };
+    c.querySelector("[data-no]").onclick = function () { editing = null; confirmFor = null; renderConfig(); };
+    return c;
+  }
+
+  var budget = 0;
+  function cfFolder(node, depth, container, sec, q) {
+    var open = q ? true : cfOpen.has(sec + ":" + node.path), id = sec + ":" + node.path, s = stats(node);
+    var f = el("div", "fold" + (open ? " open" : "")); f.dataset.path = id;
+    var badges = [];
+    if (s.us) badges.push('<span class="b uns">● ' + s.us + ' unsaved</span>');
+    if (s.pr) badges.push('<span class="b pend">↻ ' + s.pr + ' pending</span>');
+    if (s.ex) badges.push('<span class="b exp">⚠ ' + s.ex + ' ≠ expected</span>');
+    if (s.nd) badges.push('<span class="b">' + s.nd + ' ≠ default</span>');
+    if (!open && isArray(node)) badges.unshift(arraySpark(node));
+    f.innerHTML = '<span class="fn" style="padding-left:' + (8 + depth * 16) + 'px"><span class="caret">▶</span>' + (depth === 0 ? "<b>" + esc(node.name) + "</b>" : esc(node.name)) +
+      '<span class="cnt">' + node.count + '</span></span><span class="badges">' + badges.join("") + '</span>';
+    f.onclick = function () { if (cfOpen.has(id)) cfOpen.delete(id); else cfOpen.add(id); renderConfig(); };
+    container.appendChild(f);
+    if (!open) return;
+    var shown = q ? Infinity : (cfShown[id] || PAGE), n = 0;
+    for (var i = 0; i < node.rows.length; i++) {
+      if (n >= shown || budget <= 0) break;
+      var r = node.rows[i]; container.appendChild(cfRow(r, node, depth)); n++; budget--;
+      if (confirmFor && confirmFor.key === r.key) container.appendChild(confirmStrip(r));
+    }
+    if (n < node.rows.length && !q) {
+      var m = el("div", "more"); m.style.paddingLeft = (8 + depth * 16 + 24) + "px";
+      var left = node.rows.length - n;
+      m.innerHTML = '<span>' + n + ' of ' + node.rows.length + ' shown</span><button data-m>Show ' + Math.min(PAGE, left) + ' more</button>' + (left > PAGE ? '<button data-a>Show all ' + node.rows.length + '</button>' : "");
+      m.querySelector("[data-m]").onclick = function () { cfShown[id] = shown + PAGE; renderConfig(); };
+      var a = m.querySelector("[data-a]"); if (a) a.onclick = function () { cfShown[id] = node.rows.length; renderConfig(); };
+      container.appendChild(m);
+    }
+    node.children.forEach(function (c) { cfFolder(c, depth + 1, container, sec, q); });
+  }
+
+  var SECTIONS = [
+    { id: "live", title: "Applies live", glyph: '<span class="ap live">● live</span>', sub: "takes effect the moment you press Enter · Save to board keeps it after a power cycle" },
+    { id: "restart", title: "Applies after a restart", glyph: '<span class="ap restart">↻ restart</span>', sub: "held until you Save & restart · the board reads these at boot" }
+  ];
+  function renderConfig() {
+    var c = SC.counts(), q = cfQuery.trim().toLowerCase(), fdef = FILTERS.filter(function (f) { return f[0] === cfFilter; })[0];
+    // filter chips with counts
+    var seg = cBar.querySelector("#cf-filter");
+    seg.innerHTML = FILTERS.map(function (f) {
+      var n = fx.config.filter(function (r) { return f[2](r, SC.cfgStatus(r)); }).length;
+      return '<button data-f="' + f[0] + '" aria-pressed="' + (f[0] === cfFilter) + '">' + f[1] + '<span class="n">' + n + '</span></button>';
+    }).join("");
+    seg.querySelectorAll("button").forEach(function (b) { b.onclick = function () { cfFilter = b.dataset.f; editing = null; confirmFor = null; renderConfig(); if (cfFilter === "expected") SC.walkSync(3); }; });
+    paintPending(c);
+    legend.innerHTML = '<span><b>' + fx.config.length + '</b> keys</span><span><b>' + c.live + '</b> apply live</span><span><b>' + c.restart + '</b> after a restart</span><span><b>' + c.nonDefault + '</b> ≠ default</span><span class="muted">' + esc(fx.config_source) + '</span>';
+    cSecs.innerHTML = ""; budget = SEARCH_CAP * 3;
+    SECTIONS.forEach(function (sec) {
+      var rows = fx.config.filter(function (r) { return r.applies === sec.id && fdef[2](r, SC.cfgStatus(r)) && cMatch(r, q); });
+      var card = el("div", "card cf-sec"); card.id = "cf-sec-" + sec.id;
+      var filtered = q || cfFilter !== "all";
+      card.appendChild(el("div", "card-h", sec.glyph + '<h2>' + sec.title + '</h2><span class="n">' + (filtered ? rows.length + " of " + c[sec.id] : c[sec.id]) + '</span><span class="sub">' + sec.sub + '</span>'));
+      var cols = el("div", "cols cf-grid"); cols.innerHTML = '<span>Key</span><span>Value</span><span>Unit</span><span>Notes</span>';
+      grip(cols, cWrap, "--cnw", "v2u.cnw", 180, 600, 330, 0);
+      card.appendChild(cols);
+      var body = el("div");
+      if (!rows.length) body.appendChild(el("div", "card-empty", filtered ? "Nothing here matches." : "No keys."));
+      else {
+        var tree = SC.tree(rows), auto = filtered;   // a filter or search shows its hits unfolded
+        if (auto) budget = Math.min(budget, SEARCH_CAP);
+        tree.rows.forEach(function (r) { body.appendChild(cfRow(r, tree, -1)); });
+        tree.children.forEach(function (n) { cfFolder(n, 0, body, sec.id, auto ? "*" : ""); });
+        if (auto && budget <= 0) body.appendChild(el("div", "more", "<span>First " + SEARCH_CAP + " matches shown · narrow the search to see the rest</span>"));
+      }
+      card.appendChild(body); cSecs.appendChild(card);
+    });
+  }
+  function paintPending(c) {
+    var liveUns = 0, restUns = 0, restSaved = 0;
+    fx.config.forEach(function (r) { var s = SC.cfgStatus(r); if (s.pendingRestart) { if (s.unsaved) restUns++; else restSaved++; } else if (s.unsaved) liveUns++; });
+    var any = liveUns + restUns + restSaved;
+    pend.classList.toggle("on", any > 0);
+    if (!any) { pend.innerHTML = ""; return; }
+    var parts = [];
+    if (liveUns) parts.push("<b>" + liveUns + "</b> " + (liveUns === 1 ? "change" : "changes") + " live, not saved");
+    if (restUns + restSaved) parts.push('<span class="pr"><b>' + (restUns + restSaved) + "</b> " + (restUns + restSaved === 1 ? "waits" : "wait") + " for a restart" + (restSaved && !restUns ? " (saved)" : "") + "</span>");
+    pend.innerHTML = '<span class="msg">' + parts.join(" · ") + '</span><span class="v2-sp"></span>' +
+      '<button class="sc-btn" data-show>Show them</button>' +
+      ((liveUns + restUns) ? '<button class="sc-btn" data-revert>Revert all</button><button class="sc-btn' + (restUns + restSaved ? "" : " primary") + '" data-save>Save to board</button>' : "") +
+      ((restUns + restSaved) ? '<button class="sc-btn primary" data-restart>' + ((liveUns + restUns) ? "Save & restart" : "Restart now") + '</button>' : "");
+    pend.querySelector("[data-show]").onclick = function () { cfFilter = "changed"; renderConfig(); };
+    var b;
+    if ((b = pend.querySelector("[data-revert]"))) b.onclick = function () { SC.revert(); };
+    if ((b = pend.querySelector("[data-save]"))) b.onclick = function () { SC.save(); };
+    if ((b = pend.querySelector("[data-restart]"))) b.onclick = function () { SC.save(); SC.restart(); };
+  }
+  cBar.querySelector("#cf-search").addEventListener("input", function (e) { cfQuery = e.target.value; editing = null; confirmFor = null; renderConfig(); });
+  cBar.querySelector("#cf-fold").onclick = function () { cfOpen.clear(); renderConfig(); };
+  cBar.querySelector("#cf-unfold").onclick = function () {
+    SECTIONS.forEach(function (sec) { (function walk(n) { n.children.forEach(function (c) { cfOpen.add(sec.id + ":" + c.path); walk(c); }); })(SC.tree(fx.config.filter(function (r) { return r.applies === sec.id; }))); });
+    renderConfig();
+  };
+  SC.onConfig(function () { if (!editing) renderConfig(); });
+  renderConfig();
+
+  /* ================= walkthrough (manual; each run() is idempotent) ================= */
+  function firstWave() { // generic: the first moving numeric field of the first top section that has fields of its own
+    var top = []; stTree.children.forEach(function (c) { c.rows.forEach(function (r) { top.push(r); }); });
+    var all = []; (function walk(n) { n.rows.forEach(function (r) { all.push(r); }); n.children.forEach(walk); })(stTree);
+    var ok = function (r) { return SC.isNumeric(r) && SC.moving(r); };
+    return top.filter(ok)[0] || all.filter(ok)[0];
+  }
+  function openTo(key) { (function walk(n) { n.children.forEach(function (c) { if (key.indexOf(c.path + ".") === 0) { stOpen.add(c.path); walk(c); } }); })(stTree); }
+  function resetState() { stQuery = ""; sBar.querySelector("#st-search").value = ""; stOpen = defaultOpen(); }
+  function resetConfig() { cfQuery = ""; cBar.querySelector("#cf-search").value = ""; cfFilter = "all"; editing = null; confirmFor = null; cp.scrollTop = 0; }
+  function firstLiveFolder() { return SC.tree(fx.config.filter(function (r) { return r.applies === "live"; })).children[0]; }
+  SC.walk([
+    { label: "Live values", tab: "state", target: "#st-list .fold", caption: "Every field sits in its dot-path folder with value, unit and a 30 s sparkline; one line on top says if anything is out of limits.",
+      run: function () { resetState(); stCharts = {}; sp.scrollTop = 0; renderState(); } },
+    { label: "Unfold a chart", tab: "state", target: "#st-list .unfold", caption: "Click any numeric row and a 200 px chart unfolds under it, with 10 / 60 / 120 s and min · max · mean · now.",
+      run: function () { resetState(); var r = firstWave(); stCharts = {}; stCharts["tree|" + r.key] = 60; openTo(r.key); if (pins.indexOf(r.key) < 0) { pins.push(r.key); store("v2u.pins", JSON.stringify(pins)); } renderState();
+        var u = sBody.querySelector(".unfold"); if (u) sp.scrollTop = Math.max(0, u.offsetTop - 220); } },
+    { label: "Config tree", tab: "config", target: "#cf-sec-live .card-h", caption: "2116 keys split into Applies live and Applies after a restart, each a folded tree with counts, ≠ default and array shapes.",
+      run: function () { resetConfig(); cfOpen.clear(); renderConfig(); } },
+    { label: "≠ expected", tab: "config", target: '#cf-filter [data-f="expected"]', caption: "One click narrows 2116 keys to the ones that disagree with the deployment record, each naming the record it came from.",
+      run: function () { resetConfig(); cfFilter = "expected"; renderConfig(); } },
+    { label: "Edit & save", tab: "config", target: "#cf-pending", caption: "Edit inline, press Enter: the sticky bar counts what runs unsaved and what waits for a restart, with Save, Revert and Save & restart.",
+      run: function () {
+        resetConfig();
+        var f = firstLiveFolder(), all = []; (function walk(n) { n.rows.forEach(function (r) { all.push(r); }); n.children.forEach(walk); })(f);
+        var r = all.filter(function (x) { return !x.safety && typeof x.value === "number"; })[0];
+        cfOpen.clear(); cfOpen.add("live:" + f.path); (function openTo(n) { n.children.forEach(function (c) { if (r.key.indexOf(c.path + ".") === 0) { cfOpen.add("live:" + c.path); openTo(c); } }); })(f);
+        SC.setConfig(r.key, r.stored === 0 ? 1 : r.stored * 2);
+        var p = fx.config.filter(function (x) { return x.applies === "restart" && typeof x.value === "number" && !x.safety; })[0];
+        if (p) SC.setConfig(p.key, p.stored === 0 ? 1 : p.stored * 2);
+      } }
+  ]);
+})();
+</script>
+</body>
+</html>

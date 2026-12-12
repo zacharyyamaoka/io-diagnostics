@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V4 · Changes first</title>
+<style>
+/* V4 · Changes first -- exception-first State and Configuration. Reads only shared.css tokens. */
+.v4 { padding: 12px 18px 96px; min-width: 0; }
+.v4 h2 { font-size: 13px; font-weight: 650; margin: 0; display: flex; align-items: center; gap: 8px; }
+.v4 h2 .n { font-weight: 500; color: var(--muted); }
+.tb { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tb .sp { flex: 1; }
+.q { border: 1px solid var(--border); background: var(--field); border-radius: 6px; padding: 4px 9px; width: 260px; font-size: 12.5px; }
+.q:focus { outline: 2px solid var(--info); outline-offset: -1px; }
+.chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--surface); padding: 3px 9px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--selected); color: var(--text); font-weight: 600; }
+.sc-btn.on { background: var(--selected); }
+.blk { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-top: 12px; min-width: 0; }
+.blk > header { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.blk > header .hint { color: var(--muted); font-size: 12px; }
+.calm { padding: 9px 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.calm .ok { color: var(--ok); font-weight: 700; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.ell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ---- State: alert rows ---- */
+.al { display: grid; grid-template-columns: 70px minmax(200px, 1.4fr) minmax(120px, 1fr) minmax(160px, 1.2fr) 130px 30px; gap: 10px; align-items: center; padding: 4px 12px; border-top: 1px solid var(--border); min-height: var(--row-h); }
+.al:first-child { border-top: 0; }
+.word { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; justify-self: start; }
+.word.warn { color: var(--warn); } .word.error { color: var(--error); }
+
+/* ---- State: moving grid ---- */
+.mgrp > .gh { display: flex; align-items: center; gap: 6px; padding: 7px 12px 2px; font: 11.5px var(--mono); color: var(--muted); cursor: pointer; user-select: none; }
+.mgrp > .gh:hover { color: var(--text); }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 6px; padding: 4px 12px 10px; }
+.mgrid.nospark { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.card { border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px 6px; background: var(--surface-2); cursor: pointer; min-width: 0; text-align: left; }
+.card:hover { border-color: var(--muted); }
+.card .k { font: 11px var(--mono); color: var(--muted); }
+.card .vv { display: flex; align-items: baseline; gap: 4px; margin: 1px 0 2px; }
+.card .v { font: 15px var(--mono); font-variant-numeric: tabular-nums; }
+.card .u, .u { color: var(--muted); font-size: 11px; }
+.card.wide { grid-column: 1 / -1; cursor: default; background: var(--surface); border-color: var(--info); }
+.card.wide .top { display: flex; align-items: baseline; gap: 12px; }
+.card.wide .k { font-size: 12px; color: var(--text); }
+.card.wide .stats { margin-left: auto; display: flex; gap: 14px; font: 11.5px var(--mono); color: var(--muted); }
+.card.wide .stats b { color: var(--text); font-weight: 500; }
+.card .ctl { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.card canvas, .ichart canvas { margin-top: 6px; }
+.nospark .spark { display: none; }
+
+/* ---- trees (state steady + config) ---- */
+.tree { padding: 4px 0 6px; }
+.fold { display: flex; align-items: center; gap: 6px; height: var(--row-h); padding-right: 12px; cursor: pointer; user-select: none; font: 12.5px var(--mono); min-width: 0; }
+.fold:hover, .tr:hover { background: var(--hover); }
+.fold .tw { width: 12px; color: var(--muted); flex: none; text-align: center; font-family: var(--ui); }
+.fold .cnt { color: var(--muted); font-size: 11.5px; }
+.fold .badges { margin-left: auto; display: flex; gap: 8px; font-size: 11px; color: var(--muted); font-family: var(--ui); }
+.fold .badges .chg { color: var(--info); }
+.tr { display: grid; align-items: center; gap: 10px; min-height: var(--row-h); padding-right: 12px; min-width: 0; }
+.tr .nm { font: 12.5px var(--mono); min-width: 0; }
+.tr.st { grid-template-columns: minmax(200px, 1.3fr) minmax(140px, 1fr) 70px 28px; }
+.tr .val { font: 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+.iconbtn { border: 1px solid transparent; background: none; border-radius: 4px; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 13px; line-height: 18px; }
+.iconbtn:hover { border-color: var(--border); color: var(--text); }
+.ichart { padding: 0 12px 8px; }
+.more { margin: 4px 0 6px; }
+.kind { color: var(--muted); font-size: 11px; }
+
+/* ---- Configuration ---- */
+.lanes { display: flex; min-width: 0; }
+.lane { min-width: 240px; display: flex; flex-direction: column; }
+.lane.l { flex: 0 0 var(--lane-w, 52%); }
+.lane.r { flex: 1 1 0; }
+.lane > h3 { margin: 0; padding: 7px 12px; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
+.lane > h3 .why { font-weight: 400; color: var(--muted); }
+.lane .ltree { max-height: 340px; overflow: auto; }
+.split { flex: none; width: 7px; cursor: col-resize; position: relative; }
+.split::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.split:hover::after, .split.drag::after { background: var(--info); width: 2px; left: 2px; }
+.tr.cf { grid-template-columns: minmax(160px, 1.3fr) minmax(90px, .9fr) minmax(70px, .6fr) minmax(110px, 1.2fr); }
+.tr.cfa { grid-template-columns: minmax(200px, 1.4fr) minmax(110px, 1fr) 82px minmax(80px, .7fr) minmax(150px, 1.3fr); }
+.vbtn { border: 1px solid transparent; background: none; text-align: left; padding: 1px 5px; border-radius: 4px; font: 12.5px var(--mono); cursor: text; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vbtn:hover { border-color: var(--border); background: var(--field); }
+.vin { width: 100%; border: 1px solid var(--info); background: var(--field); border-radius: 4px; padding: 1px 5px; font: 12.5px var(--mono); }
+.def { color: var(--muted); font: 11.5px var(--mono); }
+.marks { display: flex; gap: 6px; align-items: center; font-size: 11px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.mk { white-space: nowrap; }
+.mk.nd { color: var(--muted); }
+.mk.exp { color: var(--warn); font-weight: 600; }
+.mk.uns { color: var(--info); font-weight: 600; }
+.mk.pend { color: var(--restart); }
+.confirm { display: flex; align-items: center; gap: 8px; margin: 2px 12px 6px; padding: 6px 10px; border: 1px solid var(--warn); border-radius: 6px; font-size: 12px; background: var(--surface-2); }
+.confirm b { font-family: var(--mono); font-weight: 500; }
+.confirm .sp { flex: 1; }
+.wait { position: sticky; top: 0; z-index: 5; margin-top: 12px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+.wait.busy { border-color: var(--info); }
+.wait .msg { flex: 1; min-width: 0; }
+.wait .msg .sub { color: var(--muted); font-size: 12px; }
+.wait .dot { color: var(--info); }
+.allhead { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.colhead { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); }
+.colhead > div { padding-top: 4px; padding-bottom: 4px; }
+.empty { padding: 10px 12px; color: var(--muted); }
+.sc-walk .sc-btn { white-space: nowrap; }
+</style>
+</head>
+<body>
+<link rel="stylesheet" href="shared.css">
+<script src="fixture.js"></script>
+<script src="shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  var P = SC.shell({ variant: "V4 · Changes first" }), fx = SC.fx;
+  function load(k, d) { try { var v = localStorage.getItem("v4cf." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function store(k, v) { try { localStorage.setItem("v4cf." + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function flat(node) { var out = node.rows.slice(); node.children.forEach(function (c) { out = out.concat(flat(c)); }); return out; }
+  function rel(key, base) { return base && key.indexOf(base + ".") === 0 ? key.slice(base.length + 1) : key; }
+  var PAGE = 100;
+
+  /* ====================================================================================== STATE */
+  // WHY exception-first: of 144 values only a handful matter at a glance -- lead with those (V4 thesis).
+  // Generic fault detection: a flag whose own name reads like a fault, or an enum whose current meaning does.
+  // No key is special-cased; a driver that names its fault bits differently would declare them (see report).
+  var FAULTY = /(^|[_.])(fault|faults|error|err|fail|failed|alarm|trip|tripped|bus_off|overrun)([_.]|$)/i;
+  var FAULT_MEANING = /fault|error|fail|alarm|trip|timeout|over|under/i;
+  function alertOf(row) {
+    var v = SC.value(row), lv = SC.level(row, v);
+    if (lv) return { level: lv, word: lv === "error" ? "ERROR" : "WARN", why: limitText(row, v) };
+    var leaf = row.key.split(".").pop();
+    if (row.kind === "flag" && v === 1 && FAULTY.test(leaf)) return { level: "error", word: "SET", why: "flag is set" };
+    if (row.kind === "enum" && row.meanings && row.meanings[String(v)] && FAULT_MEANING.test(row.meanings[String(v)])) return { level: "error", word: "FAULT", why: row.meanings[String(v)] };
+    return null;
+  }
+  function watched(row) { return row.warn_high != null || row.warn_low != null || row.error_high != null || row.error_low != null || (row.kind === "flag" && FAULTY.test(row.key.split(".").pop())) || (row.kind === "enum" && row.meanings && Object.keys(row.meanings).some(function (k) { return FAULT_MEANING.test(row.meanings[k]); })); }
+  function limitText(row, v) {
+    var u = row.unit ? " " + row.unit : "";
+    if (row.error_low != null && v < row.error_low) return "below error limit " + row.error_low + u;
+    if (row.error_high != null && v > row.error_high) return "above error limit " + row.error_high + u;
+    if (row.warn_low != null && v < row.warn_low) return "below warn limit " + row.warn_low + u;
+    if (row.warn_high != null && v > row.warn_high) return "above warn limit " + row.warn_high + u;
+    return "";
+  }
+  var nWatched = fx.state.filter(watched).length;
+
+  // block membership, debounced so a row does not flicker between blocks (2 s to leave a block, entering Alert is instant)
+  var block = {}, cand = {}, since = {}, DEBOUNCE = 20;
+  function rawBlock(row) { return alertOf(row) ? "alert" : SC.moving(row) ? "moving" : "steady"; }
+  fx.state.forEach(function (r) { block[r.key] = rawBlock(r); });
+  function reclassify() {
+    var changed = false;
+    fx.state.forEach(function (r) {
+      var b = rawBlock(r);
+      if (b === block[r.key]) { cand[r.key] = null; return; }
+      if (b === "alert") { block[r.key] = b; changed = true; return; }
+      if (cand[r.key] !== b) { cand[r.key] = b; since[r.key] = 0; return; }
+      if (++since[r.key] >= DEBOUNCE) { block[r.key] = b; cand[r.key] = null; changed = true; }
+    });
+    return changed;
+  }
+
+  var stQ = "", sparksOn = load("sparks", true), wide = {}, wideSec = load("wideSec", 30), stOpen = {}, stChart = {};
+  P.state.innerHTML =
+    '<div class="v4" id="st">' +
+    ' <div class="tb"><input class="q" id="st-q" placeholder="Filter values… (key contains)" aria-label="Filter state values">' +
+    '  <label class="chk"><input type="checkbox" id="st-spark"> Sparklines</label>' +
+    '  <button class="sc-btn" id="st-pause" title="Freeze the live feed">Pause</button><span class="sp"></span>' +
+    '  <span class="muted" style="font-size:12px" id="st-meta"></span></div>' +
+    ' <section class="blk" id="st-limits"></section>' +
+    ' <section class="blk" id="st-moving"></section>' +
+    ' <section class="blk" id="st-steady"></section>' +
+    '</div>';
+  var $ = function (s, root) { return (root || document).querySelector(s); };
+  $("#st-spark").checked = sparksOn;
+  function stMatch(r) { return !stQ || r.key.toLowerCase().indexOf(stQ) >= 0; }
+  function rowsIn(b) { return fx.state.filter(function (r) { return block[r.key] === b && stMatch(r); }); }
+
+  function renderLimits() {
+    var rows = rowsIn("alert"), el = $("#st-limits");
+    var h = '<header><h2>Beyond limits / flags set <span class="n">' + rows.length + '</span></h2><span class="hint">' + nWatched + ' values have limits or fault meanings</span></header>';
+    if (!rows.length) h += '<div class="calm"><span class="ok">✓</span> Nothing beyond its limits' + (stQ ? " (in this filter)" : "") + '</div>';
+    else rows.forEach(function (r) {
+      var a = alertOf(r) || { level: "warn", word: "SETTLING", why: "back in range, clearing" };
+      h += '<div class="al" data-key="' + esc(r.key) + '"><span class="word ' + a.level + '">' + a.word + '</span><span class="mono ell" title="' + esc(r.key) + '">' + esc(r.key) + '</span>' +
+        '<span class="mono lvl-' + a.level + '"><span data-v="' + esc(r.key) + '">' + esc(SC.fmt(r)) + '</span> <span class="u">' + esc(r.unit) + '</span></span>' +
+        '<span class="muted ell">' + esc(a.why) + '</span><span data-s="' + esc(r.key) + '">' + (SC.isNumeric(r) ? SC.spark(r, 120, 18) : "") + '</span>' +
+        (SC.isNumeric(r) ? '<button class="iconbtn" data-chart="' + esc(r.key) + '" title="Bigger graph">⤢</button>' : "<span></span>") + '</div>' + chartSlot(r);
+    });
+    el.innerHTML = h;
+  }
+  function chartSlot(r) { return stChart[r.key] ? '<div class="ichart"><canvas class="sc-chart" data-c="' + esc(r.key) + '"></canvas></div>' : ""; }
+
+  var mgClosed = load("mgClosed", {});
+  function renderMoving() {
+    var rows = rowsIn("moving"), el = $("#st-moving"), root = SC.tree(rows);
+    var h = '<header><h2>Moving <span class="n">' + rows.length + '</span></h2><span class="hint">changed in the last 10 s · click a card for a bigger graph</span></header>';
+    if (!rows.length) h += '<div class="calm">Nothing is moving' + (stQ ? " in this filter" : "") + '</div>';
+    var groups = root.children.slice(); if (root.rows.length) groups.unshift({ name: "(top level)", path: "", rows: root.rows, children: [], count: root.rows.length });
+    groups.forEach(function (g) {
+      var closed = mgClosed[g.path] && !stQ;
+      h += '<div class="mgrp"><div class="gh" data-mg="' + esc(g.path) + '"><span class="tw">' + (closed ? "▸" : "▾") + '</span>' + esc(g.name) + ' <span>(' + g.count + ')</span></div>';
+      if (!closed) {
+        h += '<div class="mgrid' + (sparksOn ? "" : " nospark") + '">';
+        flat(g).forEach(function (r) { h += card(r, g.path); });
+        h += '</div>';
+      }
+      h += '</div>';
+    });
+    el.innerHTML = h;
+    Object.keys(wide).forEach(function (k) { drawWide(k); });
+  }
+  function card(r, base) {
+    var k = esc(r.key), isW = wide[r.key];
+    var h = '<div class="card' + (isW ? " wide" : "") + '" data-card="' + k + '" title="' + k + '" role="button" tabindex="0">';
+    if (isW) {
+      h += '<div class="top"><span class="k mono">' + k + '</span><span class="v" data-v="' + k + '">' + esc(SC.fmt(r)) + '</span><span class="u">' + esc(r.unit) + '</span>' +
+        '<span class="stats" data-st="' + k + '"></span></div>' +
+        '<canvas class="sc-chart" data-c="' + k + '"></canvas>' +
+        '<div class="ctl"><span class="seg">' + [10, 30, 120].map(function (s) { return '<button data-sec="' + s + '"' + (s === wideSec ? ' class="on"' : "") + '>' + s + ' s</button>'; }).join("") + '</span>' +
+        '<span class="sp" style="flex:1"></span><button class="sc-btn" data-fold="' + k + '">Fold ▴</button></div>';
+    } else {
+      h += '<div class="k ell">' + esc(rel(r.key, base)) + '</div><div class="vv"><span class="v" data-v="' + k + '">' + esc(SC.fmt(r)) + '</span><span class="u">' + esc(r.unit) + '</span></div>' +
+        '<span data-s="' + k + '">' + (sparksOn ? SC.spark(r, 158, 20) : "") + '</span>';
+    }
+    return h + '</div>';
+  }
+  function drawWide(key) {
+    var r = fx.state.find(function (x) { return x.key === key; }), cv = P.state.querySelector('canvas[data-c="' + cssq(key) + '"]');
+    if (!r || !cv) return;
+    SC.chart(cv, [{ row: r }], { seconds: wideSec, height: 170 });
+    var st = P.state.querySelector('[data-st="' + cssq(key) + '"]');
+    if (st) { var s = SC.stats(r, wideSec); st.innerHTML = "min <b>" + esc(SC.fmt(r, s.min)) + "</b> mean <b>" + esc(SC.fmt(r, s.mean)) + "</b> max <b>" + esc(SC.fmt(r, s.max)) + "</b> · last " + wideSec + " s"; }
+  }
+  function cssq(s) { return String(s).replace(/["\\]/g, "\\$&"); }
+
+  function renderSteady() {
+    var rows = rowsIn("steady"), el = $("#st-steady"), root = SC.tree(rows);
+    var h = '<header><h2>Steady <span class="n">(' + rows.length + ')</span></h2><span class="hint">unchanged for 10 s · constants, modes, flags</span>' +
+      '<span style="margin-left:auto;display:flex;gap:6px"><button class="sc-btn" data-stall="1">Unfold all</button><button class="sc-btn" data-stall="0">Fold all</button></span></header>';
+    h += '<div class="tree">' + (rows.length ? stNode(root, 0) : '<div class="empty">No steady values' + (stQ ? " in this filter" : "") + '</div>') + '</div>';
+    el.innerHTML = h;
+    Object.keys(stChart).forEach(function (k) { drawInline(k); });
+  }
+  function stNode(node, depth) {
+    var h = "";
+    node.children.forEach(function (c) {
+      var open = stQ ? true : !!stOpen[c.path];
+      h += '<div class="fold" data-sf="' + esc(c.path) + '" style="padding-left:' + (12 + depth * 16) + 'px"><span class="tw">' + (open ? "▾" : "▸") + '</span>' + esc(c.name) + ' <span class="cnt">' + c.count + '</span></div>';
+      if (open) h += stNode(c, depth + 1);
+    });
+    node.rows.forEach(function (r) {
+      var k = esc(r.key), num = SC.isNumeric(r);
+      h += '<div class="tr st" style="padding-left:' + (30 + depth * 16) + 'px"><span class="nm ell" title="' + k + '">' + esc(SC.leafName(r, node)) + '</span>' +
+        '<span class="val ell"><span data-v="' + k + '">' + esc(SC.fmt(r)) + '</span> <span class="u">' + esc(r.unit) + '</span></span><span class="kind">' + esc(r.kind) + '</span>' +
+        (num ? '<button class="iconbtn" data-chart="' + k + '" title="Bigger graph">⤢</button>' : "<span></span>") + '</div>' + chartSlot(r);
+    });
+    return h;
+  }
+  function drawInline(key) {
+    var r = fx.state.find(function (x) { return x.key === key; }), cv = P.state.querySelector('.ichart canvas[data-c="' + cssq(key) + '"]');
+    if (r && cv) SC.chart(cv, [{ row: r }], { seconds: wideSec, height: 130 });
+  }
+  function renderState() {
+    renderLimits(); renderMoving(); renderSteady();
+    $("#st-meta").textContent = fx.state.length + " values · 10 Hz" + (SC.paused ? " · paused" : "");
+  }
+  renderState();
+
+  // live: update only text + sparklines that are on screen; charts at 5 Hz, sparks at ~3 Hz
+  var tickN = 0;
+  SC.onTick(function () {
+    tickN++;
+    if (reclassify()) { renderState(); return; }
+    if (SC.tab !== "state") return;
+    P.state.querySelectorAll("[data-v]").forEach(function (el) { var r = byKey[el.getAttribute("data-v")]; el.textContent = SC.fmt(r); });
+    if (sparksOn && tickN % 3 === 0) P.state.querySelectorAll("[data-s]").forEach(function (el) { var r = byKey[el.getAttribute("data-s")]; if (SC.isNumeric(r)) el.innerHTML = SC.spark(r, el.closest(".al") ? 120 : 158, el.closest(".al") ? 18 : 20); });
+    if (tickN % 2 === 0) { Object.keys(wide).forEach(drawWide); Object.keys(stChart).forEach(drawInline); P.state.querySelectorAll(".al canvas[data-c]").forEach(function (c) { var r = byKey[c.getAttribute("data-c")]; SC.chart(c, [{ row: r }], { seconds: wideSec, height: 130 }); }); }
+  });
+  var byKey = {}; fx.state.forEach(function (r) { byKey[r.key] = r; });
+
+  function toggleWide(key, on) { if (on) wide[key] = 1; else delete wide[key]; renderMoving(); }
+  function setFilter(q) { stQ = q.trim().toLowerCase(); renderState(); }
+  P.state.addEventListener("click", function (e) {
+    var t = e.target, x;
+    if ((x = t.closest("[data-sec]"))) { wideSec = +x.getAttribute("data-sec"); store("wideSec", wideSec); renderMoving(); return; }
+    if ((x = t.closest("[data-fold]"))) { toggleWide(x.getAttribute("data-fold"), false); return; }
+    if ((x = t.closest("[data-chart]"))) { var k = x.getAttribute("data-chart"); if (stChart[k]) delete stChart[k]; else stChart[k] = 1; renderLimits(); renderSteady(); return; }
+    if ((x = t.closest("[data-mg]"))) { var p = x.getAttribute("data-mg"); mgClosed[p] = !mgClosed[p]; store("mgClosed", mgClosed); renderMoving(); return; }
+    if ((x = t.closest("[data-stall]"))) { var all = x.getAttribute("data-stall") === "1"; stOpen = {}; if (all) walkPaths(SC.tree(rowsIn("steady")), function (p) { stOpen[p] = 1; }); renderSteady(); return; }
+    if ((x = t.closest("[data-sf]"))) { var sp = x.getAttribute("data-sf"); stOpen[sp] = !stOpen[sp]; renderSteady(); if (stOpen[sp]) SC.walkSync(2); return; }
+    if ((x = t.closest(".card")) && !x.classList.contains("wide")) { toggleWide(x.getAttribute("data-card"), true); SC.walkSync(1); }
+  });
+  P.state.addEventListener("keydown", function (e) { var c = e.target.closest && e.target.closest(".card"); if (c && (e.key === "Enter" || e.key === " ") && !c.classList.contains("wide")) { e.preventDefault(); toggleWide(c.getAttribute("data-card"), true); } });
+  function walkPaths(node, fn) { node.children.forEach(function (c) { fn(c.path); walkPaths(c, fn); }); }
+  $("#st-q").addEventListener("input", function (e) { setFilter(e.target.value); });
+  $("#st-spark").addEventListener("change", function (e) { sparksOn = e.target.checked; store("sparks", sparksOn); renderState(); });
+  $("#st-pause").addEventListener("click", function (e) { SC.pause(!SC.paused); e.target.textContent = SC.paused ? "Resume" : "Pause"; e.target.classList.toggle("on", SC.paused); renderState(); });
+  window.addEventListener("sc-mode", function () { Object.keys(wide).forEach(drawWide); Object.keys(stChart).forEach(drawInline); });
+  window.addEventListener("resize", function () { Object.keys(wide).forEach(drawWide); Object.keys(stChart).forEach(drawInline); });
+  window.addEventListener("sc-tab", function () { setTimeout(function () { Object.keys(wide).forEach(drawWide); Object.keys(stChart).forEach(drawInline); }, 0); });
+
+  /* ====================================================================================== CONFIG */
+  // WHY live vs restart lanes: Zach 2026-12-11 "split between configurations that can be set live versus those
+  // that require like a reset ... the hardware can kind of define" -- the split reads row.applies, set by the driver.
+  var cfgBy = {}; fx.config.forEach(function (r) { cfgBy[r.key] = r; });
+  function interesting(r) { var s = SC.cfgStatus(r); return s.changedFromDefault || s.differsExpected || s.unsaved || s.pendingRestart; }
+  var changedKeys = {};
+  function recomputeChanged() { changedKeys = {}; fx.config.forEach(function (r) { if (interesting(r)) changedKeys[r.key] = 1; }); }
+  recomputeChanged();
+  var laneOpen = {}, allOpen = {}, allShown = {}, allQ = "", allAp = load("allAp", "all"), editing = null, pending = null;
+
+  P.config.innerHTML =
+    '<div class="v4" id="cf">' +
+    ' <section class="blk" id="cf-changed"><header><h2>Not at default <span class="n" id="cf-nd"></span></h2><span class="hint">plus anything ≠ expected, unsaved or waiting for a restart · click a value to edit</span></header>' +
+    '  <div class="lanes" id="cf-lanes"><div class="lane l"><h3><span class="ap live">● Applies live</span><span class="n mono" id="cf-nl"></span><span class="why">takes effect as you type Enter</span></h3><div class="ltree" id="cf-live"></div></div>' +
+    '   <div class="split" id="cf-split" title="Drag to resize" role="separator" aria-orientation="vertical"></div>' +
+    '   <div class="lane r"><h3><span class="ap restart">↻ Needs a restart</span><span class="n mono" id="cf-nr"></span><span class="why">runs after Save + restart</span></h3><div class="ltree" id="cf-rst"></div></div></div>' +
+    ' </section>' +
+    ' <div class="wait" id="cf-wait"></div>' +
+    ' <section class="blk" id="cf-all"><div class="allhead"><h2>All settings <span class="n">(' + fx.config.length + ')</span></h2>' +
+    '  <input class="q" id="cf-q" placeholder="Search 2,116 keys… (e.g. part of a path)" aria-label="Search settings">' +
+    '  <span class="seg" id="cf-ap"><button data-ap="all">All</button><button data-ap="live">Live</button><button data-ap="restart">Restart</button></span>' +
+    '  <span class="muted" id="cf-hits" style="font-size:12px"></span><span style="flex:1"></span><button class="sc-btn" id="cf-foldall">Fold all</button></div>' +
+    '  <div class="tr cfa colhead"><div style="padding-left:30px">key</div><div>value</div><div>applies</div><div>default</div><div>marks</div></div>' +
+    '  <div class="tree" id="cf-tree"></div></section>' +
+    '</div>';
+
+  try { var lw = load("laneW", null); if (lw) $("#cf-lanes").style.setProperty("--lane-w", lw + "%"); } catch (e) { /* ignore */ }
+
+  function show(v) { return v === null || v === undefined || (typeof v === "number" && isNaN(v)) ? "nan" : String(v); }
+  function marks(r, s) {
+    var h = "";
+    if (r.safety) h += '<span class="tag safety" title="Changing it asks for a confirm">safety</span>';
+    if (s.differsExpected) h += '<span class="mk exp" title="expected by ' + esc(r.expected_source || "deployment") + '">≠ expected ' + esc(show(r.expected)) + '</span>';
+    if (s.unsaved && !s.pendingRestart) h += '<span class="mk uns" title="running now, not stored: lost on restart">unsaved · stored ' + esc(show(r.stored)) + '</span>';
+    if (s.pendingRestart) h += '<span class="mk pend" title="' + (s.unsaved ? "not saved yet" : "saved, waits for a restart") + '">→ ' + esc(show(r.pending_restart)) + ' after restart' + (s.unsaved ? " (unsaved)" : "") + '</span>';
+    if (s.changedFromDefault && !s.differsExpected && !s.unsaved && !s.pendingRestart) h += '<span class="mk nd">≠ default</span>';
+    return h;
+  }
+  function valCell(r) {
+    if (editing === r.key) return '<input class="vin" data-in="' + esc(r.key) + '" value="' + esc(show(r.pending_restart !== undefined ? r.pending_restart : r.value)) + '" aria-label="New value for ' + esc(r.key) + '">';
+    return '<button class="vbtn" data-ed="' + esc(r.key) + '" title="Click to edit">' + esc(show(r.value)) + (r.unit ? ' <span class="u">' + esc(r.unit) + '</span>' : "") + '</button>';
+  }
+  function confirmStrip(r) {
+    if (!pending || pending.key !== r.key) return "";
+    return '<div class="confirm" data-cfk="' + esc(r.key) + '"><span class="tag safety">safety</span><span>Change <b>' + esc(r.key) + '</b> from <b>' + esc(show(r.pending_restart !== undefined ? r.pending_restart : r.value)) + '</b> to <b>' + esc(show(pending.value)) + '</b>' + (r.applies === "live" ? " — the board uses it immediately" : " — runs after Save + restart") + '?</span><span class="sp"></span>' +
+      '<button class="sc-btn" data-cf="no">Cancel</button><button class="sc-btn primary" data-cf="yes">Apply</button></div>';
+  }
+  function cfRow(r, node, depth, full) {
+    var s = SC.cfgStatus(r), pad = (full ? 30 : 26) + depth * 16;
+    var h = '<div class="tr ' + (full ? "cfa" : "cf") + '" data-row="' + esc(r.key) + '"><span class="nm ell" style="padding-left:' + pad + 'px" title="' + esc(r.key) + '">' + esc(SC.leafName(r, node)) + '</span><span class="ell">' + valCell(r) + '</span>';
+    if (full) h += '<span><span class="ap ' + r.applies + '">' + (r.applies === "live" ? "● live" : "↻ restart") + '</span></span>';
+    h += '<span class="def ell" title="default">' + (s.changedFromDefault ? "def " : "") + esc(show(r.default)) + '</span><span class="marks">' + marks(r, s) + '</span></div>';
+    return h + confirmStrip(r);
+  }
+  function countChanged(node) { var n = 0; flat(node).forEach(function (r) { if (interesting(r)) n++; }); return n; }
+
+  // lanes: small folders open, big ones (>8) folded until asked
+  function laneNode(node, depth, lane) {
+    var h = "";
+    node.children.forEach(function (c) {
+      var key = lane + ":" + c.path, open = laneOpen[key] !== undefined ? laneOpen[key] : c.count <= 8;
+      h += '<div class="fold" data-lf="' + esc(key) + '" data-def="' + (c.count <= 8 ? 1 : 0) + '" style="padding-left:' + (10 + depth * 16) + 'px"><span class="tw">' + (open ? "▾" : "▸") + '</span>' + esc(c.name) + ' <span class="cnt">' + c.count + '</span></div>';
+      if (open) h += laneNode(c, depth + 1, lane);
+    });
+    node.rows.forEach(function (r) { h += cfRow(r, node, depth, false); });
+    return h;
+  }
+  function renderLanes() {
+    var rows = fx.config.filter(function (r) { return changedKeys[r.key]; });
+    var live = rows.filter(function (r) { return r.applies === "live"; }), rst = rows.filter(function (r) { return r.applies !== "live"; });
+    $("#cf-nd").textContent = "(" + rows.length + ")"; $("#cf-nl").textContent = live.length; $("#cf-nr").textContent = rst.length;
+    $("#cf-live").innerHTML = live.length ? laneNode(SC.tree(live), 0, "live") : '<div class="empty">Every live setting is at its default.</div>';
+    $("#cf-rst").innerHTML = rst.length ? laneNode(SC.tree(rst), 0, "rst") : '<div class="empty">Every restart setting is at its default.</div>';
+  }
+
+  function renderWait() {
+    var c = SC.counts(), el = $("#cf-wait"), unsavedKeys = fx.config.filter(function (r) { return SC.cfgStatus(r).unsaved; }).map(function (r) { return r.key; });
+    var waitOnly = fx.config.filter(function (r) { var s = SC.cfgStatus(r); return s.pendingRestart && !s.unsaved; }).length;
+    el.classList.toggle("busy", c.unsaved > 0 || c.pendingRestart > 0);
+    if (c.unsaved > 0) {
+      el.innerHTML = '<span class="dot">●</span><div class="msg"><div title="' + esc(unsavedKeys.join("\n")) + '"><b>' + c.unsaved + ' unsaved</b>' + (c.pendingRestart ? ' · ' + c.pendingRestart + ' wait for a restart' : "") + '</div>' +
+        '<div class="sub">Live changes are running now but not stored: a restart without Save drops them.</div></div>' +
+        '<button class="sc-btn" data-w="revert">Revert</button><button class="sc-btn" data-w="save">Save</button><button class="sc-btn primary" data-w="saverestart">Save &amp; restart</button>';
+    } else if (c.pendingRestart > 0) {
+      el.innerHTML = '<span class="dot" style="color:var(--restart)">↻</span><div class="msg"><b>' + waitOnly + ' saved, waiting for a restart</b><div class="sub">They run the next time the board boots.</div></div><button class="sc-btn primary" data-w="restart">Restart now</button>';
+    } else {
+      el.innerHTML = '<span class="calm" style="padding:0"><span class="ok">✓</span></span><div class="msg muted">All saved · the board runs what it stored.</div>';
+    }
+  }
+
+  function allRows() {
+    var q = allQ;
+    return fx.config.filter(function (r) { return (allAp === "all" || r.applies === allAp) && (!q || r.key.toLowerCase().indexOf(q) >= 0); });
+  }
+  var HIT_CAP = 400;
+  function allNode(node, depth, forceOpen, budget) {
+    var h = "";
+    node.children.forEach(function (c) {
+      var open = forceOpen || !!allOpen[c.path], nc = countChanged(c);
+      h += '<div class="fold" data-af="' + esc(c.path) + '" style="padding-left:' + (12 + depth * 16) + 'px"><span class="tw">' + (open ? "▾" : "▸") + '</span>' + esc(c.name) + ' <span class="cnt">' + c.count + '</span>' +
+        '<span class="badges">' + (nc ? '<span class="chg">' + nc + ' ≠ default</span>' : "") + apMix(c) + '</span></div>';
+      if (open) h += allNode(c, depth + 1, forceOpen, budget);
+    });
+    var shown = allShown[node.path] || PAGE, rows = node.rows;
+    if (forceOpen) { var left = Math.max(0, budget.n); rows = rows.slice(0, Math.min(left, shown)); budget.n -= rows.length; }
+    else rows = rows.slice(0, shown);
+    rows.forEach(function (r) { h += cfRow(r, node, depth, true); });
+    if (node.rows.length > rows.length && (!forceOpen || budget.n > 0)) h += '<div style="padding-left:' + (30 + depth * 16) + 'px" class="more"><button class="sc-btn" data-more="' + esc(node.path) + '">Show next ' + Math.min(PAGE, node.rows.length - rows.length) + ' of ' + (node.rows.length - rows.length) + ' more</button></div>';
+    return h;
+  }
+  function apMix(node) { var l = 0, r = 0; flat(node).forEach(function (x) { if (x.applies === "live") l++; else r++; }); return (l ? '<span>' + l + ' live</span>' : "") + (r ? '<span style="color:var(--restart)">' + r + ' restart</span>' : ""); }
+  function renderAll() {
+    var rows = allRows(), root = SC.tree(rows), budget = { n: HIT_CAP };
+    $("#cf-hits").textContent = allQ || allAp !== "all" ? rows.length + " match" + (rows.length === 1 ? "" : "es") + (allQ && rows.length > HIT_CAP ? " · first " + HIT_CAP + " shown" : "") : "";
+    $("#cf-tree").innerHTML = rows.length ? allNode(root, 0, !!allQ, budget) : '<div class="empty">No setting matches “' + esc(allQ) + '”.</div>';
+    P.config.querySelectorAll("#cf-ap button").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-ap") === allAp); });
+  }
+  function renderConfig() { renderLanes(); renderWait(); renderAll(); var inp = P.config.querySelector(".vin"); if (inp) { inp.focus(); inp.select(); } }
+  renderConfig();
+  SC.onConfig(function () { fx.config.forEach(function (r) { if (interesting(r)) changedKeys[r.key] = 1; }); renderConfig(); });
+
+  function startEdit(key) { editing = key; pending = null; renderConfig(); }
+  function propose(key, value) {
+    var r = cfgBy[key]; editing = null;
+    if (String(value).trim() === "" ) { renderConfig(); return; }
+    if (r.safety) { pending = { key: key, value: value }; renderConfig(); SC.walkSync(3); return; }
+    pending = null; SC.setConfig(key, value);
+  }
+  P.config.addEventListener("click", function (e) {
+    var t = e.target, x;
+    if ((x = t.closest("[data-ed]"))) { startEdit(x.getAttribute("data-ed")); return; }
+    if ((x = t.closest("[data-cf]"))) { var p = pending; pending = null; if (x.getAttribute("data-cf") === "yes" && p) SC.setConfig(p.key, p.value); else renderConfig(); return; }
+    if ((x = t.closest("[data-w]"))) {
+      var w = x.getAttribute("data-w");
+      if (w === "save") SC.save(); else if (w === "revert") SC.revert(); else if (w === "saverestart") { SC.save(); SC.restart(); } else if (w === "restart") SC.restart();
+      recomputeChanged(); renderConfig(); return;
+    }
+    if ((x = t.closest("[data-lf]"))) { var k = x.getAttribute("data-lf"), cur = laneOpen[k] !== undefined ? laneOpen[k] : x.getAttribute("data-def") === "1"; laneOpen[k] = !cur; renderLanes(); return; }
+    if ((x = t.closest("[data-af]"))) { if (allQ) return; var ap = x.getAttribute("data-af"); allOpen[ap] = !allOpen[ap]; renderAll(); return; }
+    if ((x = t.closest("[data-more]"))) { var mp = x.getAttribute("data-more"); allShown[mp] = (allShown[mp] || PAGE) + PAGE; renderAll(); return; }
+    if ((x = t.closest("[data-ap]"))) { allAp = x.getAttribute("data-ap"); store("allAp", allAp); renderAll(); return; }
+    if (t.id === "cf-foldall") { allOpen = {}; allShown = {}; renderAll(); }
+  });
+  P.config.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (t.classList && t.classList.contains("vin")) {
+      if (e.key === "Enter") { e.preventDefault(); propose(t.getAttribute("data-in"), t.value); }
+      else if (e.key === "Escape") { editing = null; renderConfig(); }
+    }
+  });
+  P.config.addEventListener("focusout", function (e) { var t = e.target; if (t.classList && t.classList.contains("vin") && editing === t.getAttribute("data-in")) setTimeout(function () { if (editing === t.getAttribute("data-in") && !P.config.contains(document.activeElement) || document.activeElement === document.body) { editing = null; renderConfig(); } }, 120); });
+  $("#cf-q").addEventListener("input", function (e) { allQ = e.target.value.trim().toLowerCase(); renderAll(); if (allQ) SC.walkSync(4); });
+
+  // draggable boundary between the two lanes; width remembered
+  (function () {
+    var sp = $("#cf-split"), lanes = $("#cf-lanes"), drag = false;
+    sp.addEventListener("pointerdown", function (e) { drag = true; sp.classList.add("drag"); sp.setPointerCapture(e.pointerId); e.preventDefault(); });
+    sp.addEventListener("pointermove", function (e) {
+      if (!drag) return; var b = lanes.getBoundingClientRect(), pct = Math.max(25, Math.min(80, (e.clientX - b.left) / b.width * 100));
+      lanes.style.setProperty("--lane-w", pct.toFixed(1) + "%");
+    });
+    sp.addEventListener("pointerup", function () { if (!drag) return; drag = false; sp.classList.remove("drag"); store("laneW", parseFloat(lanes.style.getPropertyValue("--lane-w")) || 52); });
+    sp.addEventListener("dblclick", function () { lanes.style.setProperty("--lane-w", "52%"); store("laneW", 52); });
+  })();
+
+  /* ====================================================================================== WALKTHROUGH */
+  // targets derived from the data, never a named key (generic gate)
+  var mvTree = SC.tree(fx.state.filter(function (r) { return block[r.key] === "moving"; }));
+  var firstMoving = (mvTree.rows.length ? mvTree.rows : mvTree.children.length ? flat(mvTree.children[0]) : [])[0];
+  var firstSteadyTop = SC.tree(fx.state.filter(function (r) { return block[r.key] === "steady"; })).children[0];
+  var safetyCands = fx.config.filter(function (r) { return changedKeys[r.key] && r.applies === "live" && r.safety && typeof r.value === "number"; });
+  var safetyLive = safetyCands.filter(function (r) { return Math.abs(r.value) > 1; })[0] || safetyCands[0];
+  var firstUnsaved = fx.config.filter(function (r) { return SC.cfgStatus(r).unsaved; })[0] || fx.config.filter(function (r) { return changedKeys[r.key]; })[0];
+  var searchWord = firstUnsaved ? firstUnsaved.key.split(".").slice(-2, -1)[0] || firstUnsaved.key.split(".")[0] : "";
+  function resetState() { if (stQ) { stQ = ""; $("#st-q").value = ""; } wide = {}; stChart = {}; mgClosed = {}; renderState(); P.state.scrollTop = 0; }
+  function openLaneFor(key, lane) { var parts = key.split("."); for (var i = 1; i < parts.length; i++) laneOpen[lane + ":" + parts.slice(0, i).join(".")] = true; }
+  function setLaneOpenPaths(key, lane) {
+    // compact tree may join folders; open every possible prefix so the row is visible
+    openLaneFor(key, lane);
+  }
+  SC.walk([
+    { label: "Exceptions first", tab: "state", target: "#st-limits",
+      caption: "One answer first: nothing is beyond its limits, so the alert block is one calm line and the moving values follow.",
+      run: function () { resetState(); } },
+    { label: "Enlarge a trend", tab: "state", target: firstMoving ? '.card[data-card="' + cssq(firstMoving.key) + '"]' : "#st-moving",
+      caption: "Click any moving card: it unfolds in place into a wide chart with min / mean / max and a 10 / 30 / 120 s window.",
+      run: function () { if (stQ) { stQ = ""; $("#st-q").value = ""; } wide = {}; if (firstMoving) wide[firstMoving.key] = 1; mgClosed = {}; renderState(); P.state.scrollTop = 0; } },
+    { label: "Steady tree", tab: "state", target: firstSteadyTop ? '.fold[data-sf="' + cssq(firstSteadyTop.path) + '"]' : "#st-steady",
+      caption: "Everything that is not moving stays folded in the dot-path tree below; unfold a folder to read its constants and flags.",
+      run: function () { wide = {}; stOpen = {}; if (firstSteadyTop) stOpen[firstSteadyTop.path] = 1; mgClosed = {}; SC.fx.state.forEach(function () {});
+        // fold the moving groups so the steady block is in view at 1280x800
+        SC.tree(rowsIn("moving")).children.forEach(function (g) { mgClosed[g.path] = true; }); renderState(); } },
+    { label: "Live vs restart", tab: "config", target: safetyLive ? ".confirm" : "#cf-lanes",
+      caption: "Changed settings split by how they apply; editing a safety value asks to confirm before the board uses it.",
+      run: function () { P.config.scrollTop = 0; editing = null; pending = null; if (safetyLive) { setLaneOpenPaths(safetyLive.key, "live"); pending = { key: safetyLive.key, value: safetyLive.value * 2 }; } renderConfig(); } },
+    { label: "Search all", tab: "config", target: "#cf-q",
+      caption: "The full 2,116-key tree stays folded; a search unfolds only the matching paths, and the Waiting bar holds Save / Revert / restart.",
+      run: function () { pending = null; editing = null; allQ = searchWord.toLowerCase(); $("#cf-q").value = searchWord; renderConfig();
+        var el = $("#cf-all"); P.config.scrollTop = el.offsetTop - 70; } }
+  ]);
+})();
+</script>
+</body>
+</html>

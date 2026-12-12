@@ -1,0 +1,77 @@
+/* Shared chrome for the State / Configuration proposals (2026-12-11). Tokens = io-monitor's shadcn/ui skin
+ * (web/skins/shadcn.css), so every variant looks like the real page in both modes. Variants add their own
+ * styles inline and read ONLY these tokens. */
+:root, [data-mode="light"] {
+  --bg: #f4f4f5; --surface: #ffffff; --surface-2: #fafafa; --field: #ffffff; --text: #09090b; --muted: #71717a;
+  --off: #89898c; --border: #e4e4e7; --hover: #f4f4f5; --selected: #e4e4e7; --accent: #18181b;
+  --warn: #b45309; --error: #dc2626; --ok: #16a34a; --info: #2563eb; --unknown: #7c3aed;
+  --live: #2563eb; --restart: #b45309; --chart-grid: #e4e4e7;
+  --s1: #2563eb; --s2: #db2777; --s3: #059669; --s4: #d97706; --s5: #7c3aed; --s6: #0891b2;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --ui: Inter, system-ui, ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius: 8px; --row-h: 28px; --indent: 16px;
+  color-scheme: light;
+}
+[data-mode="dark"] {
+  --bg: #18181b; --surface: #09090b; --surface-2: #18181b; --field: #09090b; --text: #fafafa; --muted: #a1a1aa;
+  --off: #686870; --border: #27272a; --hover: #18181b; --selected: #27272a; --accent: #fafafa;
+  --warn: #f59e0b; --error: #ef4444; --ok: #22c55e; --info: #60a5fa; --unknown: #a78bfa;
+  --live: #60a5fa; --restart: #f59e0b; --chart-grid: #27272a;
+  --s1: #60a5fa; --s2: #f472b6; --s3: #34d399; --s4: #fbbf24; --s5: #a78bfa; --s6: #22d3ee;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 13px/1.4 var(--ui); overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+.mono, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+
+/* page chrome: header + the five fixed tabs (PEP 0017) */
+.sc-page { display: flex; flex-direction: column; height: 100vh; }
+.sc-head { flex: none; background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 18px 0; }
+.sc-title { display: flex; align-items: center; gap: 10px; }
+.sc-title h1 { font-size: 18px; margin: 0; font-weight: 650; }
+.sc-badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--selected); color: var(--muted); }
+.sc-badge.ok { color: var(--ok); }
+.sc-sub { margin-top: 4px; color: var(--muted); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+.sc-sub b { color: var(--text); font-weight: 500; }
+.sc-tabs { display: flex; gap: 2px; margin-top: 10px; align-items: flex-end; }
+.sc-tab { border: 0; background: none; padding: 7px 12px 9px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.sc-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.sc-tab[disabled] { cursor: default; opacity: .55; }
+.sc-tools { margin-left: auto; display: flex; gap: 6px; padding-bottom: 6px; }
+.sc-btn { white-space: nowrap; border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 12px; }
+.sc-btn:hover { background: var(--hover); }
+.sc-btn.primary { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.sc-body { flex: 1 1 auto; min-height: 0; position: relative; }
+.sc-pane { position: absolute; inset: 0; overflow: auto; display: none; }
+.sc-pane.on { display: block; }
+
+/* applies: live / restart glyphs (shared vocabulary for every variant) */
+.ap { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; line-height: 16px; }
+.ap.live { color: var(--live); }
+.ap.restart { color: var(--restart); }
+.tag { font-size: 10.5px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); }
+.tag.safety { color: var(--warn); border-color: currentColor; }
+.lvl-warn { color: var(--warn); } .lvl-error { color: var(--error); }
+
+/* walkthrough bar (manual only: Back / Next / chips; no autoplay) */
+.sc-walk { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 8px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); max-width: calc(100vw - 24px); }
+.sc-walk .chips { display: flex; gap: 4px; }
+.sc-walk .chip { border: 1px solid var(--border); background: none; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.sc-walk .chip.on { background: var(--accent); color: var(--surface); border-color: var(--accent); }
+.sc-walk .cap { font-size: 12px; color: var(--muted); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-walk .hide { border: 0; background: none; color: var(--muted); cursor: pointer; }
+.sc-walk.min .chips, .sc-walk.min .cap { display: none; }
+.sc-target { outline: 2px solid var(--info) !important; outline-offset: 2px; border-radius: 4px; }
+
+#sc-mode { font-size: 14px; line-height: 1; padding: 3px 8px; }
+.sc-walk .sc-btn { flex: none; }
+
+/* sparkline + chart */
+svg.spark { display: block; overflow: visible; }
+svg.spark path { fill: none; stroke: var(--muted); stroke-width: 1.25; }
+svg.spark circle { fill: var(--text); }
+canvas.sc-chart { display: block; width: 100%; }
