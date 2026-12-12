@@ -45,8 +45,10 @@ const { chromium } = require(PLAYWRIGHT);
           if (B.changes[key] === undefined) { B.changes[key] = []; B.last[key] = null; }
           const w = el.naturalWidth || (el.tagName === 'CANVAS' ? el.width : 0);
           if (!w) continue;
+          g.clearRect(0, 0, 32, 18);
           try { g.drawImage(el, 0, 0, 32, 18); } catch (_) { continue; }
           const px = g.getImageData(0, 0, 32, 18).data;
+          if (!px.some((v) => v !== 0)) continue;  // a blank (not yet painted) canvas is no picture
           let hash = 0;
           for (let i = 0; i < px.length; i += 1) hash = (hash * 31 + px[i]) | 0;
           if (hash !== B.last[key]) {

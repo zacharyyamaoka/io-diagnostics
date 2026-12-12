@@ -31,6 +31,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import time
 import typing
@@ -683,7 +684,15 @@ diagnose (2026-12-11, the real D405): a plugged device's deployment is idle (rob
 pixels exist only when a person looks; RobotDx's ``watch`` runs exactly while a page beats (docs/state-config-v1.md §4)."""
 DEVICE_ROW = ""  # a one-component deployment (the launcher's default) IS the device row (owner_rows: a lone component's row)
 SNAPSHOT_VERB = "identify"  # the camera contract's standard "Identify (snapshot)": take one frame and report what it shows
-WATCH_PERIOD_S = 2.0
+WATCH_PERIOD_S = 2.0  # the watch's status beat when no deployment answers (and the host's silence ruler for it)
+STALL_S = 3.0  # a switched-on stream that sends no frame this long is switched on again
+CONFIG_WAIT_S = 1.0  # how long the watch waits for current_config to learn whether the part has a stream switch
+RENEW_S = 1.0
+"""How often the streaming watch asks ``identify`` again while a page looks. WHY (2026-12-11, Zach: "I'm expecting the
+performance here to basically be like looking inside of a Foxglove viewer"): a camera part keeps its stream open for a
+viewer window after each ask (driver_obsbot part.py VIEW_WINDOW_S) and every frameset it takes
+rides its ports; asking once a second keeps that window open, so the page sees the camera at its own rate instead of one
+snapshot per 2 s period. Decision: docs/peps/0022-a-camera-page-streams-through-a-viewer-window.md."""
 
 
 def watch_streams(table: dict) -> list[dict]:
@@ -721,21 +730,34 @@ def color_picture(image: Any) -> Any:
     return None
 
 
+_TURBO_LUT: Any = None
+
+
 def depth_picture(depth: Any) -> Any:
-    """Metres (0 = no data) -> a Turbo picture over the 2-98 percentile of the valid pixels; no data is black."""
+    """Metres (0 = no data) -> a Turbo picture over the 2-98 percentile of the valid pixels; no data is black.
+
+    WHY a 256-entry table and every 4th pixel's percentile (2026-12-11, streaming at the camera's rate): the polynomial on
+    every pixel plus a full percentile cost ~40 ms a 848 x 480 frame; the table and the strided percentile cost a few ms and
+    draw the same picture to within one table step."""
 
     import numpy as np  # noqa: PLC0415
 
+    global _TURBO_LUT  # noqa: PLW0603
+    if _TURBO_LUT is None:
+        _TURBO_LUT = _turbo(np.linspace(0.0, 1.0, 256))
     valid = depth > 0
     if not valid.any():
         return np.zeros((*depth.shape, 3), np.uint8)
-    low, high = np.percentile(depth[valid], [2, 98])
-    picture = _turbo((depth - low) / max(high - low, 1e-6))
+    sample = depth[::4, ::4]
+    sample = sample[sample > 0]
+    low, high = np.percentile(sample if sample.size else depth[valid], [2, 98])
+    index = np.clip((depth - low) * (255.0 / max(float(high - low), 1e-6)), 0, 255).astype(np.uint8)
+    picture = _TURBO_LUT[index]
     picture[~valid] = 0
     return picture
 
 
-PREVIEW_MAX_WIDTH = 1280  # a stdlib PNG preview wider than this is strided down (write_frame)
+PREVIEW_MAX_WIDTH = 1280  # a preview wider than this is scaled (JPEG) or strided (stdlib PNG) down (write_frame)
 
 
 def png_bytes(rgb: Any) -> bytes:
@@ -768,16 +790,23 @@ def write_frame(directory: Path, stream: str, rgb: Any, *, stamp: float, seq: in
     form, suffix = ("jpeg", "jpg") if PilImage is not None else ("png", "png")
     target, temporary = directory / f"{stream}.{suffix}", directory / f".{stream}.{os.getpid()}.{suffix}"
     if PilImage is not None:
-        PilImage.fromarray(rgb).save(temporary, "JPEG", quality=85)
+        picture = PilImage.fromarray(rgb)
+        if picture.width > PREVIEW_MAX_WIDTH:
+            # WHY (2026-12-11, the live 1080p OBSBOT and PIXY): a 1920 x 1080 JPEG cost ~17 ms to encode and more to decode in the
+            # page, at 8-10 painted fps; the page shows a preview at most 1280 wide, so it is scaled once here
+            picture = picture.resize((PREVIEW_MAX_WIDTH, round(picture.height * PREVIEW_MAX_WIDTH / picture.width)), PilImage.BILINEAR)
+        picture.save(temporary, "JPEG", quality=85)
+        width, height = picture.width, picture.height
     else:
         # WHY a stride over 1280 px wide (2026-12-11, the live PIXY): a 1920 x 1080 stdlib PNG is 4.5 MB per frame and its first
         # paint took ~15 s; a page preview, not the camera's data, so every 2nd (or nth) pixel is kept
         step = -(-int(rgb.shape[1]) // PREVIEW_MAX_WIDTH)
         rgb = rgb[::step, ::step] if step > 1 else rgb
         temporary.write_bytes(png_bytes(rgb))
+        width, height = int(rgb.shape[1]), int(rgb.shape[0])
     temporary.replace(target)
     return {"schema": SCHEMA, "record": "frame", "path": path, "stream": stream, "file": target.name, "format": form,
-            "width": int(rgb.shape[1]), "height": int(rgb.shape[0]), "stamp": stamp, "seq": seq}
+            "width": width, "height": height, "stamp": stamp, "seq": seq}
 
 
 def snapshot(address: str, *, who: str, timeout_s: float = 15.0) -> tuple[Any, Any, Any]:
@@ -821,47 +850,237 @@ def snapshot(address: str, *, who: str, timeout_s: float = 15.0) -> tuple[Any, A
         client.close()
 
 
+def frame_key(image: Any) -> str | None:
+    """Which frameset an Image carries (``snapshot_seq``, ``snapshot_stamp``, ``frame_number`` or its stamp), None for the idle
+    0 x 0 frame."""
+
+    data = getattr(image, "data", None)
+    if data is None or not getattr(data, "size", 0):
+        return None
+    header = getattr(image, "header", None)
+    meta = getattr(header, "meta", None) or {}
+    # a viewer window's frameset (snapshot_*), else a streaming part's own frame number, else its stamp
+    return meta.get("snapshot_seq") or meta.get("snapshot_stamp") or meta.get("frame_number") or repr(getattr(header, "stamp", None))
+
+
+def _frame_stamp(image: Any) -> float:
+    header = getattr(image, "header", None)
+    return float((getattr(header, "meta", None) or {}).get("snapshot_stamp") or getattr(header, "stamp", 0.0) or time.time())
+
+
+def emit_frames(directory: Path, contract: str, color: Any, depth: Any, *, seq: int, path: str) -> list[dict]:
+    """Draw ``color`` (+ ``depth``) into the frame directory; their frame records (printed by the caller)."""
+
+    colour_stream = CAMERA_STREAMS.get(contract, CAMERA_STREAMS["camera/rgbd"])[0]["name"]
+    records = []
+    for stream, image in ((colour_stream, color), ("depth", depth)):
+        data = getattr(image, "data", None)
+        if data is None or not data.size:
+            continue
+        rgb = depth_picture(data) if stream == "depth" else color_picture(image)
+        if rgb is not None:
+            records.append(write_frame(directory, stream, rgb, stamp=_frame_stamp(image), seq=seq, path=path))
+    return records
+
+
+def has_switch(config: Any) -> bool:
+    """Whether a part switches its streams on a set_config: its current_config's ``apply`` tiers (header.meta, like_keras A80)
+    name ``color_enabled`` as live or restart. WHY not the field alone: every robot_msgs 0.37 CameraConfig has the field, and a
+    part without a switch (driver_obsbot) refuses it, so the page would wait for frames that never come (seen live 2026-12-11)."""
+
+    if config is None or not hasattr(config, "color_enabled"):
+        return False
+    try:
+        tiers = json.loads((getattr(getattr(config, "header", None), "meta", None) or {}).get("apply") or "{}")
+    except (TypeError, ValueError):
+        return False
+    return tiers.get("color_enabled") in ("live", "restart")
+
+
+def _switched(config: Any, on: bool, depth: bool) -> Any:
+    """A set_config of ``config``'s type naming ONLY the streams (``color_enabled`` / ``depth_enabled``): every other field None,
+    "leave as is" (robot_components robot.py). WHY not the read-back config with two fields changed: its other fields are the
+    fixed tier, and naming them refuses the whole set (atomic), seen live 2026-12-11."""
+
+    return type(config)(color_enabled=on, depth_enabled=on and depth)
+
+
+def view(address: str, *, who: str, emit, status, renew_s: float = RENEW_S, until=lambda: False, on_switch=None) -> None:
+    """Stream a camera part's frames while the page looks: subscribe ONCE to its ports and hand every NEW frameset to
+    ``emit`` (colour as ``emit(color, None)``, depth as ``emit(None, depth)``, the newest only: one that arrived while the last
+    was drawn is skipped, never queued). ``status(level, code, message)`` says a refusal. Returns when ``until()`` (tests) or
+    raises when the deployment goes away.
+
+    How the part is kept streaming, by what it offers:
+    - **a stream switch** (its ``current_config`` has ``color_enabled``, robot_msgs 0.37 CameraConfig; driver_realsense PEP 0005):
+      ``set_config`` with the streams on, sent again whenever ``current_config`` says they are off; ``on_switch(depth)`` is told
+      once, so the caller can switch them off when this watch ends (``unview``);
+    - else **the viewer window**: ``identify`` every ``renew_s`` (driver_obsbot part.py: each ask keeps its stream open)."""
+
+    from robot_msgs.interaction import CommandRequest  # noqa: PLC0415
+    from robot_msgs.std import Header  # noqa: PLC0415
+
+    ports, client = _client(address, who, 2.0)
+    try:
+        outs = {}
+        for name in ("response", "current_state", "depth", "current_config"):
+            try:
+                outs[client.port(name, "out")] = name
+            except ports.Answer:
+                if name in ("response", "current_state"):  # WHY optional: a colour camera's component (camera/rgb) has no depth port
+                    raise
+        has_depth = "depth" in outs.values()
+        request = client.port("request", "in")
+        try:
+            set_config = client.port("set_config", "in")
+        except ports.Answer:
+            set_config = None
+        client.subscribe(sorted(outs))
+        prefix = f"robotdx-watch-{os.getpid()}-"
+        last, config, told, seen = {"current_state": None, "depth": None}, None, False, 0.0
+        # WHY wait up to CONFIG_WAIT_S for current_config first: it says whether the part has a stream switch; asking identify of
+        # a part that streams is refused, and a viewer window is the fallback only
+        opened, asked = time.monotonic(), 0.0
+        while not until():
+            switch = set_config is not None and has_switch(config)
+            decided = config is not None or time.monotonic() - opened >= CONFIG_WAIT_S
+            if switch:
+                # WHY once, and again only when no frame came for STALL_S: a stream switch is the restart tier (like_keras A80), so
+                # a set_config every second restarted the camera's pipeline every second and no frame came; and current_config
+                # is not republished after the switch (seen live 2026-12-11), so the frames, not the config, say it streams
+                if asked == 0.0 or (time.monotonic() - max(asked, seen) >= STALL_S):
+                    asked = time.monotonic()
+                    client.write(set_config, _switched(config, True, has_depth))
+                if not told and on_switch is not None:
+                    told = True
+                    on_switch(has_depth)
+            elif decided and time.monotonic() - asked >= renew_s:
+                asked = time.monotonic()
+                client.write(request, CommandRequest(header=Header(stamp=time.time()), request_id=f"{prefix}{time.monotonic_ns()}",
+                                                     text=SNAPSHOT_VERB, verb=SNAPSHOT_VERB, source=who))
+            client.pump(0.01, early=True)
+            newest = {}
+            while client.news:
+                _, name, value = client.news.popleft()
+                which = outs.get(name)
+                if which == "response" and str(getattr(value, "request_id", "")).startswith(prefix) and value.status != "done":
+                    # WHY unknown for a part that offers no snapshot: it is not broken, it simply has no picture to give on ask
+                    offered = "offers no utility" not in str(value.text)
+                    status("warn" if offered else "unknown", "SnapshotRefused" if offered else "NoSnapshot", f"{SNAPSHOT_VERB}: {value.text}")
+                elif which == "current_config":
+                    config = value
+                elif which in last:
+                    newest[which] = value  # WHY the newest only: one that arrived while the last was drawn is skipped
+            # WHY each port on its own (not paired by frameset): colour and depth ride separate ports and arrive in separate pumps
+            for which, value in newest.items():
+                key = frame_key(value)
+                if key is not None and key != last[which]:
+                    last[which], seen = key, time.monotonic()
+                    emit(value, None) if which == "current_state" else emit(None, value)
+    finally:
+        client.close()
+
+
+def unview(address: str, watch_pid: int, *, who: str) -> int:
+    """The sentinel of a watch that switched a part's streams on: wait until the watch process ``watch_pid`` is gone (the host
+    kills a watch's whole group, SIGKILL, when its page stops beating), then switch the streams off again.
+    WHY a separate process in its own session (2026-12-11): a plug-in deployment is idle unless a viewer asks (robot_drivers
+    PEP 0006), and a killed watch can clean up nothing itself."""
+
+    while Path(f"/proc/{watch_pid}").exists():
+        time.sleep(0.2)
+    ports, client = _client(address, who, 2.0)
+    try:
+        config_port = client.port("current_config", "out")
+        client.subscribe([config_port])
+        config, deadline = None, time.monotonic() + 5.0
+        while config is None and time.monotonic() < deadline:
+            client.pump(0.05, early=True)
+            while client.news:
+                _, name, value = client.news.popleft()
+                if name == config_port:
+                    config = value
+        if not has_switch(config):
+            return 0
+        # WHY whatever current_config says: it is not republished after a switch, so "off" there may be stale
+        client.write(client.port("set_config", "in"), _switched(config, False, False))
+        client.pump(0.5)  # the write goes out before the socket closes
+        return 0
+    finally:
+        client.close()
+
+
 def watch(table: dict, path: str) -> int:
-    """While a page beats: snapshot, write colour (+ depth) frames into ``IO_DIAGNOSTICS_FRAME_DIR``, print their records."""
+    """While a page beats: stream the device part's frames (``view``) into ``IO_DIAGNOSTICS_FRAME_DIR``, print their records."""
 
     source = table["plugin"]
     directory = Path(os.environ.get("IO_DIAGNOSTICS_FRAME_DIR") or ".")
     directory.mkdir(parents=True, exist_ok=True)
     device = json.loads(os.environ.get("IO_DIAGNOSTICS_DEVICE") or "{}")
-    period_s, seq = float(table.get("watch_period_s", WATCH_PERIOD_S)), 0
+    period_s, contract = float(table.get("watch_period_s", WATCH_PERIOD_S)), table.get("contract", "")
+    sentinels: list[int] = []  # one unview sentinel per watch process, started at the first stream switch
     common = {"schema": SCHEMA, "record": "status", "path": path, "name": f"{source}: watch", "source": source}
+    seq = 0
+    import threading  # noqa: PLC0415
+
+    printing = threading.Lock()
+
+    def status(level: str, code: str, message: str) -> None:
+        with printing:
+            print(json.dumps({**common, "level": level, "code": code, "stamp": time.time(), "message": message}), flush=True)
+
+    # WHY one drawing thread per stream, each holding only the newest frame (2026-12-11, the real D405 at 30 fps): drawing colour
+    # then depth in the reading thread took ~18 ms a frameset, so the reader fell behind and frames aged; JPEG encoding releases
+    # the GIL, so the two streams draw side by side, and a frame that arrives while its stream is drawing replaces the waiting one
+    slots: dict[str, list] = {"color": [None], "depth": [None]}
+    ready = {name: threading.Event() for name in slots}
+
+    def draw(name: str) -> None:
+        nonlocal seq
+        while True:
+            ready[name].wait()
+            ready[name].clear()
+            value, slots[name][0] = slots[name][0], None
+            if value is None:
+                continue
+            with printing:
+                seq += 1
+                number = seq
+            records = emit_frames(directory, contract, value if name == "color" else None, value if name == "depth" else None,
+                                  seq=number, path=path)
+            with printing:
+                for record in records:
+                    print(json.dumps(record), flush=True)
+
+    for name in slots:
+        threading.Thread(target=draw, args=(name,), name=f"draw {name}", daemon=True).start()
+
+    def emit(color: Any, depth: Any) -> None:
+        for name, value in (("color", color), ("depth", depth)):
+            if value is not None:
+                slots[name][0] = value
+                ready[name].set()
+
     while True:
-        started = time.monotonic()
         socket_path = next((candidate for key in device_keys(device) if answers(candidate := sockets_dir() / f"{key}.sock")), None)
         if socket_path is None:
-            print(json.dumps({**common, "level": "unknown", "code": "NoOwner", "stamp": time.time(),
-                              "message": "no like_keras deployment answers for this device: no picture to show"}), flush=True)
+            status("unknown", "NoOwner", "no like_keras deployment answers for this device: no picture to show")
         else:
+            address = f"unix:{socket_path}"
+
+            def sentinel(depth: bool, address: str = address) -> None:
+                sentinels.append(1)
+                # WHY start_new_session: it must outlive this watch's process group, which the host kills (unview)
+                subprocess.Popen([sys.executable, os.path.abspath(__file__), "--component", json.dumps(table), "unview",
+                                  "--address", address, "--watch-pid", str(os.getpid())], start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
             try:
-                response, color, depth = snapshot(f"unix:{socket_path}", who=f"robotdx watch pid {os.getpid()}")
-            except Exception as error:  # noqa: BLE001  WHY: one failed ask is a status line, the next period tries again
-                response, color, depth = None, None, None
-                print(json.dumps({**common, "level": "warn", "code": "SnapshotFailed", "stamp": time.time(),
-                                  "message": f"{type(error).__name__}: {error}"}), flush=True)
-            if response is not None and response.status != "done":
-                # WHY unknown for a part that offers no snapshot: it is not broken, it simply has no picture to give on ask
-                offered = "offers no utility" not in str(response.text)
-                print(json.dumps({**common, "level": "warn" if offered else "unknown",
-                                  "code": "SnapshotRefused" if offered else "NoSnapshot", "stamp": time.time(),
-                                  "message": f"{SNAPSHOT_VERB}: {response.text}"}), flush=True)
-            seq += 1
-            colour_stream = CAMERA_STREAMS.get(table.get("contract", ""), CAMERA_STREAMS["camera/rgbd"])[0]["name"]
-            for stream, image in ((colour_stream, color), ("depth", depth)):
-                data = getattr(image, "data", None)
-                if data is None or not data.size:
-                    continue
-                rgb = depth_picture(data) if stream == "depth" else color_picture(image)
-                if rgb is None:
-                    continue
-                header = getattr(image, "header", None)
-                stamp = float((getattr(header, "meta", None) or {}).get("snapshot_stamp") or getattr(header, "stamp", 0.0) or time.time())
-                print(json.dumps(write_frame(directory, stream, rgb, stamp=stamp, seq=seq, path=path)), flush=True)
-        time.sleep(max(0.0, period_s - (time.monotonic() - started)))
+                view(address, who=f"robotdx watch pid {os.getpid()}", emit=emit, status=status,
+                     on_switch=sentinel if not sentinels else None)
+            except Exception as error:  # noqa: BLE001  WHY: a dropped connection is a status line; the next period reconnects
+                status("warn", "SnapshotFailed", f"{type(error).__name__}: {error}")
+        time.sleep(period_s)
 
 
 def diagnose(table: dict) -> list[dict]:
@@ -951,7 +1170,9 @@ def act(table: dict, action: str, path: str, *, dry_run: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--component", required=True, help="the declaration's [component] table as JSON")
-    parser.add_argument("verb", choices=("describe", "diagnose", "probe", "act", "watch"))
+    parser.add_argument("verb", choices=("describe", "diagnose", "probe", "act", "watch", "unview"))
+    parser.add_argument("--address", default="", help="unview: the deployment's attach address")
+    parser.add_argument("--watch-pid", type=int, default=0, help="unview: the watch whose end switches the streams off")
     parser.add_argument("--device", default="")
     parser.add_argument("--action", default="")
     parser.add_argument("--path", default="", help="act / watch: the row (component) under the device; \"\" = the device")
@@ -963,6 +1184,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if arguments.verb == "watch":
         return watch(table, arguments.path)
+    if arguments.verb == "unview":
+        return unview(arguments.address, arguments.watch_pid, who=f"robotdx unview pid {os.getpid()}")
     if arguments.verb == "act":
         return act(table, arguments.action, arguments.path, dry_run=arguments.dry_run)
     for line in diagnose(table):

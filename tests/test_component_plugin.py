@@ -487,3 +487,55 @@ def test_the_twins_settings_reach_the_node_as_config_rows_with_the_tier_the_comp
     assert {"max_effort", "max_velocity", "watchdog_timeout"} <= set(rows)
     assert all(row["applies"] == "live" for row in rows.values())  # ServoComponent declares every field live today
     assert math.isclose(rows["max_velocity"]["value"], 500 * 2 * math.pi)
+
+
+def test_a_watch_streams_every_new_frameset_and_keeps_the_viewer_window_open(monkeypatch):
+    """2026-12-11 (stream latency, Zach: "like looking inside of a Foxglove viewer"): the watch subscribes ONCE, asks identify
+    again every renew_s (each ask keeps the part's viewer window open) and hands on each NEW frameset, colour and depth each on
+    its own, never one it already drew; the idle 0 x 0 frame is no picture."""
+
+    from collections import deque
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    subscriber = _subscriber()
+
+    def image(seq):
+        size = (2, 3) if seq else (0, 0)
+        return SimpleNamespace(data=np.zeros(size, np.float32), header=SimpleNamespace(stamp=1.0, meta={"snapshot_seq": str(seq)} if seq else {}))
+
+    script = [[("current_state", image(0))], [("current_state", image(1)), ("depth", image(1))], [("current_state", image(1))],
+              [("current_state", image(2)), ("current_state", image(3)), ("depth", image(3))], []]
+
+    class Client:
+        def __init__(self):
+            self.news, self.subscribed, self.requests, self.pumps = deque(), [], [], 0
+
+        def port(self, name, direction):
+            return f"self__{name}"
+
+        def subscribe(self, names):
+            self.subscribed = list(names)
+
+        def pump(self, seconds, early=False):
+            if self.pumps < len(script):
+                self.news.extend((0, f"self__{name}", value) for name, value in script[self.pumps])
+            self.pumps += 1
+
+        def write(self, name, value):
+            self.requests.append(value.verb)
+
+        def close(self):
+            pass
+
+    client = Client()
+    monkeypatch.setattr(subscriber, "_client", lambda address, who, timeout_s: (SimpleNamespace(Answer=Exception), client))
+    monkeypatch.setattr(subscriber, "CONFIG_WAIT_S", 0.0)  # this fake part sends no current_config: the viewer window at once
+    drawn = []
+    subscriber.view("unix:x", who="t", emit=lambda color, depth: drawn.append(("c", color.header.meta["snapshot_seq"]) if color is not None
+                                                                          else ("d", depth.header.meta["snapshot_seq"])),
+                    status=lambda *a: drawn.append(("status", a)), renew_s=0.0, until=lambda: client.pumps >= len(script) + 1)
+    assert drawn == [("c", "1"), ("d", "1"), ("c", "3"), ("d", "3")]  # frameset 2 arrived behind 3 and was skipped
+    assert client.requests and set(client.requests) == {"identify"} and len(client.requests) >= len(script)
+    assert sorted(client.subscribed) == ["self__current_config", "self__current_state", "self__depth", "self__response"]

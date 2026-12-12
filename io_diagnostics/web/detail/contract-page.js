@@ -165,8 +165,11 @@
     const value = at(sourceValue(panel, env), panel.field || '');
     const stream = (env.streams || []).find((s) => s.name === (panel.field || 'image') || s.name === panel.show);
     const size = value && typeof value === 'object' && value.width ? `${value.width}×${value.height}${value.encoding ? ` · ${value.encoding}` : ''}` : '';
+    // WHY a canvas fed by the stream reader, not an <img> of the MJPEG URL (2026-12-11, Foxglove-level latency): the reader
+    // decodes each part off the main thread, paints only the newest, and logs its capture stamp beside its paint time
+    // (window.IOLatencyLog), which an <img> can do none of
     const body = stream && env.path
-      ? `<img class="cp-stream-img" alt="${esc(panel.title)}" src="/api/v1/frames/stream?path=${encodeURIComponent(env.path)}&stream=${encodeURIComponent(stream.name)}">`
+      ? `<canvas class="cp-stream-img" role="img" aria-label="${esc(panel.title)}" data-stream="${esc(stream.name)}" data-path="${esc(env.path)}" data-io-stream="/api/v1/frames/stream?path=${encodeURIComponent(env.path)}&stream=${encodeURIComponent(stream.name)}"></canvas>`
       : `<div class="cp-stream-none" data-cp-show="${esc(panel.show)}"><b>${esc(panel.show)}</b><span>${esc(size || 'no frame')}</span><span class="cp-dim">${stream ? '' : 'the driver declares no image stream for this panel yet'}</span></div>`;
     return `<section class="cp-panel cp-stream" data-cp-kind="stream">${head(panel)}${body}</section>`;
   }
@@ -277,7 +280,7 @@
 .cp-chart svg { width: 100%; height: 120px; display: block; }
 .cp-axis { display: flex; flex-direction: column; justify-content: space-between; font: 11px var(--io-font-mono); color: var(--io-faint); text-align: right; }
 .cp-grid { stroke: var(--io-border-soft); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.cp-stream-img { max-width: 100%; border-radius: var(--io-radius-sm); }
+.cp-stream-img { max-width: 100%; border-radius: var(--io-radius-sm); display: block; }
 .cp-stream-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; aspect-ratio: 16 / 9; max-height: 220px; border: 1px dashed var(--io-border); border-radius: var(--io-radius-sm); color: var(--io-muted); font-size: 12px; }
 .cp-links { font-size: 13px; }
 a.cp-link { cursor: pointer; }
@@ -286,6 +289,111 @@ a.cp-link { cursor: pointer; }
 .cp-frow { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; color: var(--io-muted); }
 .cp-frow input { font: 12px var(--io-font-mono); padding: 2px 6px; border: 1px solid var(--io-border-soft); border-radius: var(--io-radius-sm); background: var(--io-field); color: var(--io-text); min-width: 0; }
 `;
+  // ------------------------------------------------------------------------------------ the stream reader ----
+  // Every <canvas data-io-stream=URL> on the page reads its MJPEG stream (server.py _mjpeg: multipart parts with X-Frame-Seq
+  // and X-Frame-Stamp) with fetch, decodes each JPEG with createImageBitmap (off the main thread), and paints the NEWEST one at the
+  // next animation frame (a part that arrived while one was decoding is skipped, never queued). After each paint it appends
+  // {path, stream, seq, stamp_ms, painted_ms} to window.IOLatencyLog (stamp: when the sensor took it, host clock; painted:
+  // performance.timeOrigin + now), the numbers tests/test_acceptance_foxglove_latency.py holds. A canvas taken off the page
+  // stops its reader; a stream that is not there yet (404) is asked again 300 ms later.
+  // WHY this and not an <img> (2026-12-11, Zach: "like looking inside of a Foxglove viewer"): Foxglove's own image panel
+  // decodes compressed frames client-side from a pushed binary stream and draws the latest; an <img> gives no frame event,
+  // so the page could neither paint only the newest nor say how old a picture is.
+  const LOG_MAX = 4000;
+  const HEADER_END = new Uint8Array([13, 10, 13, 10]);
+  function indexOf(buffer, needle, from) {
+    outer: for (let i = from; i <= buffer.length - needle.length; i += 1) {
+      for (let j = 0; j < needle.length; j += 1) if (buffer[i + j] !== needle[j]) continue outer;
+      return i;
+    }
+    return -1;
+  }
+  function logPaint(entry) {
+    const log = root.IOLatencyLog || (root.IOLatencyLog = []);
+    log.push(entry);
+    if (log.length > LOG_MAX) log.splice(0, log.length - LOG_MAX);
+  }
+  async function readStream(canvas) {
+    const url = canvas.dataset.ioStream;
+    const g = canvas.getContext('2d');
+    const abort = new AbortController();
+    canvas._ioReader = abort;
+    let pending = null; let drawing = false; let decoding = false; let next = null;
+    const paint = () => {
+      drawing = false;
+      if (!pending || !canvas.isConnected) return;
+      const { bitmap, meta } = pending;
+      pending = null;
+      if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) { canvas.width = bitmap.width; canvas.height = bitmap.height; }
+      g.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      logPaint({ path: canvas.dataset.path, stream: canvas.dataset.stream, seq: meta.seq, stamp_ms: meta.stamp * 1000,
+        painted_ms: performance.timeOrigin + performance.now() });
+    };
+    const decode = async (part) => {
+      if (decoding) { next = part; return; } // the newest waits; an older one waiting is dropped
+      decoding = true;
+      try {
+        for (let item = part; item; item = next, next = null) {
+          let bitmap;
+          try { bitmap = await createImageBitmap(new Blob([item.bytes], { type: item.type })); } catch (_) { continue; }
+          if (pending) pending.bitmap.close();
+          pending = { bitmap, meta: item.meta };
+          if (!drawing) { drawing = true; requestAnimationFrame(paint); }
+        }
+      } finally { decoding = false; }
+    };
+    while (canvas.isConnected && !abort.signal.aborted) {
+      try {
+        const response = await fetch(url, { cache: 'no-store', signal: abort.signal });
+        if (!response.ok || !response.body) { await new Promise((r) => setTimeout(r, 300)); continue; }
+        const reader = response.body.getReader();
+        let buffer = new Uint8Array(0);
+        for (;;) {
+          if (!canvas.isConnected) { abort.abort(); return; }
+          const { value, done } = await reader.read();
+          if (done) break;
+          const joined = new Uint8Array(buffer.length + value.length);
+          joined.set(buffer); joined.set(value, buffer.length);
+          buffer = joined;
+          for (;;) {
+            const end = indexOf(buffer, HEADER_END, 0);
+            if (end < 0) break;
+            const head = new TextDecoder().decode(buffer.subarray(0, end));
+            const length = Number((/Content-Length:\s*(\d+)/i.exec(head) || [])[1]);
+            if (!Number.isFinite(length)) { buffer = buffer.subarray(end + 4); continue; }
+            if (buffer.length < end + 4 + length) break;
+            const bytes = buffer.slice(end + 4, end + 4 + length);
+            buffer = buffer.subarray(end + 4 + length);
+            decode({ bytes, type: (/Content-Type:\s*([^\r\n]+)/i.exec(head) || [])[1] || 'image/jpeg',
+              meta: { seq: Number((/X-Frame-Seq:\s*(\S+)/i.exec(head) || [])[1]), stamp: Number((/X-Frame-Stamp:\s*(\S+)/i.exec(head) || [])[1]) } });
+          }
+        }
+      } catch (_) {
+        if (abort.signal.aborted) return;
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+  function startStreams(scope) {
+    for (const canvas of (scope || document).querySelectorAll('canvas[data-io-stream]')) {
+      if (!canvas._ioReader) readStream(canvas);
+    }
+  }
+  if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+    const watchAdded = () => {
+      new MutationObserver((records) => {
+        for (const record of records) for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.matches && node.matches('canvas[data-io-stream]')) startStreams(node.parentNode);
+          else if (node.querySelector && node.querySelector('canvas[data-io-stream]')) startStreams(node);
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+      startStreams(document);
+    };
+    if (document.documentElement) watchAdded();
+  }
+
   function injectCss() {
     if (typeof document === 'undefined' || document.querySelector('style[data-layout="contract-page"]')) return;
     const style = document.createElement('style');
@@ -309,5 +417,5 @@ a.cp-link { cursor: pointer; }
     return `<div class="cp-note" data-cp-note>${registryNote(cp)}${esc(title)} page${cp && cp.contract ? ` · contract ${esc(cp.contract)}` : ''}${age ? ` · ${esc(age)}` : ''}${cp && cp.stale ? ' · <b>stale</b>' : ''}</div>`;
   }
 
-  root.IOContractPage = { sections, sectionsIn, placeOf, noteHtml, registryNote, plotFields, render, display, scaleFor, plugins, PANELS, injectCss, at };
+  root.IOContractPage = { startStreams, sections, sectionsIn, placeOf, noteHtml, registryNote, plotFields, render, display, scaleFor, plugins, PANELS, injectCss, at };
 })(typeof window !== 'undefined' ? window : globalThis);

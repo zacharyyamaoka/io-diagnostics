@@ -3,7 +3,7 @@
 # never moves; driver_obsbot PEP 0004) in robot_drivers' default owner; RobotDx only attaches to its socket,
 # $XDG_RUNTIME_DIR/like_keras/<device key>.sock, and reads current_state / current_config / diagnostics (docs/component-plugins.md).
 # Run by hand (what the host runs; the device as io_facts gives it):
-#   IO_DIAGNOSTICS_DEVICE='{"attrs":{"vid":"3564","pid":"fef4","port":"1-2"}}' uv run --project /home/bam/robot_components python \
+#   IO_DIAGNOSTICS_DEVICE='{"attrs":{"vid":"3564","pid":"fef4","port":"1-2"}}' /home/bam/.local/share/robot-drivers/drivers/driver_obsbot/.venv/bin/python \
 #     plugins/component_subscriber.py --component '{"plugin":"obsbot_ptz_camera","contract":"camera/rgb","owner":"driver_obsbot:from_device"}' diagnose
 
 name = "obsbot_ptz_camera"
@@ -15,10 +15,11 @@ kind = "component"
 # The camera on the arm's mini PC is not this route: it is reached through its obsbot-net LAN door (obsbot_door.toml).
 enabled = true
 
-# WHY robot_components' project: an interpreter with like_keras, robot_components and robot_drivers (moteus_servo's); attaching
-# builds nothing, so the driver itself is not imported here.
-command = ["uv", "run", "--quiet", "--project", "/home/bam/robot_components", "python"]
-cwd = "/home/bam/robot_components"
+# WHY the driver's deployed env, as realsense_rgbd.toml (2026-12-11, stream latency): it has like_keras, robot_components,
+# robot_drivers and Pillow at the driver's pinned revs, so a streamed 1080p frame is a ~20 ms JPEG, not a strided stdlib PNG,
+# and a watch starts without `uv run` resolving robot_components (~1 s of every page's first frame)
+command = ["/home/bam/.local/share/robot-drivers/drivers/driver_obsbot/.venv/bin/python"]
+cwd = "/home/bam/.local/share/robot-drivers/drivers/driver_obsbot"
 timeout_s = 30
 period_s = 15
 # WHY registry: one source for which camera is whose, driver_obsbot's robot-driver.toml (its USB ids and strings).

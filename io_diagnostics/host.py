@@ -931,6 +931,10 @@ class Host:
         self._frames_dir = Path(frames_dir) if frames_dir else None
         self._frames_owned = False
         self._frame_times: dict[tuple, collections.deque] = {}
+        # WHY a condition (2026-12-11, stream latency): an MJPEG stream waits on it for the next frame record instead of
+        # polling the frame file every 40 ms; ``frame_generation`` counts every frame record a watch printed
+        self._frame_ready = threading.Condition()
+        self.frame_generation = 0
         # the Configuration tab: edit sessions, each setting's edit state, every write's Activity event (config_edit.py), and the
         # person's pins / order / folded folders (arrangements.py: beside settings.toml; memory only without one)
         self.config_editor = ConfigEditor(self, self.watch_grace_s)
@@ -4172,6 +4176,10 @@ class Host:
             watch.plugin_blocked = None
         for frame in frames:
             self._frame_times.setdefault((job.key, frame.path, frame.stream), collections.deque(maxlen=30)).append(time.monotonic())
+        if frames:
+            with self._frame_ready:
+                self.frame_generation += 1
+                self._frame_ready.notify_all()
         observed = [rebase(status, device_path) for status in fresh_statuses]
         if observed:
             self.faults.observe(observed, now)
@@ -4547,6 +4555,13 @@ class Host:
         except OSError:
             return None
         return data, {"format": frame.format, "seq": frame.seq, "stamp": frame.stamp, "width": frame.width, "height": frame.height}
+
+    def wait_frame(self, generation: int, timeout_s: float) -> int:
+        """Block until a watch prints a frame record after ``generation`` (or ``timeout_s``); the generation now."""
+
+        with self._frame_ready:
+            self._frame_ready.wait_for(lambda: self.frame_generation != generation or self._stop.is_set(), timeout_s)
+            return self.frame_generation
 
     def frame_seq(self, path: str, stream: str) -> int | None:
         """The latest frame's sequence number, for an MJPEG stream deciding whether to send again (None: no frame)."""

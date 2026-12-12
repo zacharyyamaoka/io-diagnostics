@@ -1255,13 +1255,17 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     return root.IOContractPage.render(detail.contract_page, index, live, { ...pageEnv(node, detail, ctx), note: false });
   }
   // WHY child by child: a block's stream panel is an MJPEG <img>; rewriting the whole block every second reconnected it every second
+  const STREAM_SIZE = /(<canvas[^>]*?) width="\d+" height="\d+"/g;
   function patch(el, html) {
     const next = document.createElement('div');
     next.innerHTML = html;
     const a = el.firstElementChild;
     const b = next.firstElementChild;
     if (!a || !b || a.children.length !== b.children.length) { el.innerHTML = html; return; }
-    [...b.children].forEach((child, at) => { if (a.children[at].outerHTML !== child.outerHTML) a.children[at].replaceWith(child); });
+    // WHY sizes dropped from the comparison: a stream canvas (contract-page.js, the stream reader) takes its picture's size as
+    // width/height attributes once it paints; read as a change, every poll would replace it and reconnect its stream
+    const same = (x, y) => x.outerHTML.replace(STREAM_SIZE, '$1') === y.outerHTML.replace(STREAM_SIZE, '$1');
+    [...b.children].forEach((child, at) => { if (!same(a.children[at], child)) a.children[at].replaceWith(child); });
   }
   async function pollPage(path, fields) {
     if (PageLive.inflight) return;

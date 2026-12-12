@@ -73,7 +73,8 @@ UI_HEADER_VALUE = "ui"
 MAX_BODY = 64 * 1024
 FRAME_TYPES = {"jpeg": "image/jpeg", "png": "image/png"}
 MJPEG_BOUNDARY = "ioframe"
-MJPEG_POLL_S = 0.04  # how often an MJPEG stream looks for a newer frame
+MJPEG_STALE_S = 1.5  # an MJPEG stream skips a frame taken longer ago than this (a picture left from an earlier look)
+MJPEG_POLL_S = 0.5  # the longest an MJPEG stream waits for the host's next-frame signal before it looks again
 MJPEG_MAX_FPS = 30.0
 RUN_PATH = re.compile(r"^/api/v1/runs/([0-9A-Za-z_-]+)(?:/(stream|cast|input|signal|resize))?$")
 RUN_WRITES = ("input", "signal", "resize")
@@ -570,11 +571,14 @@ class Handler(BaseHTTPRequestHandler):
                            "X-Frame-Width": str(meta["width"]), "X-Frame-Height": str(meta["height"])})
 
     def _mjpeg(self, path: str, stream: str, fps: str):
-        """``multipart/x-mixed-replace``: each NEW frame once, at most ``fps`` a second, until the client leaves (an <img>
-        whose source is this URL shows it live). WHY polled: a frame is a file the plugin replaced; nothing signals it."""
+        """``multipart/x-mixed-replace``: each NEW frame once, at most ``fps`` a second (default the cap), until the client
+        leaves (an <img> whose source is this URL shows it live). Each part carries ``X-Frame-Seq`` and ``X-Frame-Stamp`` (when
+        the camera took it, host clock), so a client can measure capture-to-screen latency.
+        WHY woken, not polled (2026-12-11, stream latency): the host signals every frame record a watch prints
+        (Host.wait_frame); a 40 ms poll added up to a frame of latency at 30 fps and woke every stream 25 times a second."""
 
         try:
-            gap = 1.0 / max(0.5, min(float(fps), MJPEG_MAX_FPS)) if fps else 1.0 / 15.0
+            gap = 1.0 / max(0.5, min(float(fps), MJPEG_MAX_FPS)) if fps else 1.0 / MJPEG_MAX_FPS
         except ValueError:
             return self._json({"error": f"fps is a number, got {fps!r}"}, 400)
         if self.host.frame_seq(path, stream) is None and not self.host.values_json(path):
@@ -583,19 +587,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", f"multipart/x-mixed-replace; boundary={MJPEG_BOUNDARY}")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        last, sent = None, 0.0
+        last, sent, generation = None, 0.0, self.host.frame_generation
         try:
             while not self.host._stop.is_set():
                 seq = self.host.frame_seq(path, stream)
-                if seq is not None and seq != last and time.monotonic() - sent >= gap:
+                if seq is not None and seq != last:
+                    early = gap - (time.monotonic() - sent)
+                    if early > 0:
+                        time.sleep(early)  # at most fps: the newest frame after the gap
+                        continue
                     found = self.host.frame_file(path, stream)
+                    stamp = float(found[1]["stamp"] or 0.0) if found is not None else 0.0
+                    if found is not None and stamp > 1e9 and self.host.clock.now() - stamp > MJPEG_STALE_S:  # the host's clock: a replay's own
+                        # WHY (2026-12-11): the frame file outlives its watch; shown on a new look it is a picture of the past
+                        # passed off as live, so a stream starts at the first fresh frame
+                        last = seq
+                        found = None
                     if found is not None:
                         data, meta = found
                         self.wfile.write(f"--{MJPEG_BOUNDARY}\r\nContent-Type: {FRAME_TYPES.get(meta['format'], 'image/jpeg')}\r\n"
-                                         f"Content-Length: {len(data)}\r\nX-Frame-Seq: {meta['seq']}\r\n\r\n".encode() + data + b"\r\n")
+                                         f"Content-Length: {len(data)}\r\nX-Frame-Seq: {meta['seq']}\r\n"
+                                         f"X-Frame-Stamp: {meta['stamp']!r}\r\n\r\n".encode() + data + b"\r\n")
                         self.wfile.flush()
                         last, sent = seq, time.monotonic()
-                time.sleep(MJPEG_POLL_S)
+                        continue
+                generation = self.host.wait_frame(generation, MJPEG_POLL_S)
         except (BrokenPipeError, ConnectionResetError, OSError):
             return  # the client left
 
