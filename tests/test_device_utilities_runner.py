@@ -226,3 +226,32 @@ def test_caching_an_owners_list_records_the_device_row_name(tmp_path, runtime, n
     assert data is not None, "the owner's list was cached"
     assert data["seen_on"]["name"] == host.view().merged.entities[path].name
     assert data["seen_on"]["device"].split("@")[0] == HARDWARE_ID, "the claim's key (its port after @)"
+
+
+def test_ownerless_real_run_needs_robotdxs_own_unspent_token(tmp_path, runtime, no_launcher, fake_runner):  # noqa: F811
+    """An owner-free real run skips the driver's own confirm, so RobotDx's dry-run token is the only gate: a forged token and a
+    spent one are both refused NoDryRun, and neither reaches the runner (restores the red commit's dropped coverage)."""
+
+    host = make_host(tmp_path)
+    path = adapter_path(host)
+    log = fake_runner.parent / "runner.log"
+    forged = host.act(path, "bus_snapshot", confirm="robotdx-made-up", human=True)
+    assert forged["refused"] == "NoDryRun", forged
+    assert not log.exists() or not log.read_text().strip(), "a forged token runs nothing"
+    token = host.act(path, "bus_snapshot", dry_run=True, human=False)["action_result"]["confirm_token"]
+    assert host.act(path, "bus_snapshot", confirm=token, human=True)["refused"] is None
+    runs = len(log.read_text().splitlines())
+    spent = host.act(path, "bus_snapshot", confirm=token, human=True)
+    assert spent["refused"] == "NoDryRun", spent
+    assert len(log.read_text().splitlines()) == runs, "a spent token runs nothing"
+
+
+def test_seen_on_name_says_which_device_when_the_row_name_does_not():
+    """Two fdcanusbs are both rows named 'fdcanusb': the chip must say which one the list was seen on (verifier, 2026-12-11)."""
+
+    seen = utility_cache.seen_on({"seen_on": {"device": "usb:1209:2323:272813EF@1-3", "name": "fdcanusb", "time": "t"}})
+    assert seen["name"] == "fdcanusb 272813EF"
+    seen = utility_cache.seen_on({"seen_on": {"device": "usb:1209:2323:272813EF@1-3", "name": "fdcanusb 272813EF", "time": "t"}})
+    assert seen["name"] == "fdcanusb 272813EF", "never twice"
+    seen = utility_cache.seen_on({"seen_on": {"device": "usb:3564:fef4@1-2", "name": "Tiny 4K", "time": "t"}})
+    assert seen["name"] == "Tiny 4K", "no serial: the row name alone"

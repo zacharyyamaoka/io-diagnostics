@@ -104,7 +104,7 @@ def test_exclusive_blocked_while_owner_up():
     up = merged(owner_state="up", live=LIVE)
     assert up["update_firmware"]["state"] == "blocked"
     assert up["update_firmware"]["reason"] == (
-        "blocked: needs the device without its owner (systemctl --user stop lk-owner@usb:1209:2323:272813EF)")
+        "blocked: needs the device free: stop its running deployment first (lk stop usb:1209:2323:272813EF)")
     assert up["check_firmware"]["state"] == "ready", "non-exclusive owner-free work runs beside the owner"
     assert up["start_owner"]["state"] == "nothing_to_do"
     assert up["check_comms"]["state"] == "ready" and up["check_comms"]["starts_owner"] is False
