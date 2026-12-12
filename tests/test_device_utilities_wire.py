@@ -308,32 +308,8 @@ def test_start_owner_dry_run_starts_nothing_and_run_calls_launch(tmp_path, runti
 # ---------------------------------------------------------------------------------------------------- owner-free utilities
 
 
-def test_ownerless_runs_driver_env_module(tmp_path, runtime, no_launcher):
-    host = make_host(tmp_path, shim=True)
-    path = adapter_path(host)
-    python = tmp_path / "drivers" / "driver_moteus" / ".venv" / "bin" / "python"
-    dry = host.act(path, "bus_snapshot", dry_run=True, human=False)
-    assert dry["refused"] is None and dry["outcome"] == "ok", dry
-    assert dry["argv"] == [str(python), "-I", "-m", "driver_moteus.ownerless", "--device", "usb:1209:2323:272813EF",
-                           "--utility", "bus_snapshot", "--dry-run"]
-    assert dry["action_result"]["ok"] is True and dry["action_result"]["dry_run"] is True
-    token = dry["action_result"]["confirm_token"]
-
-    forged = host.act(path, "bus_snapshot", confirm="robotdx-made-up", human=True)
-    assert forged["refused"] == "NoDryRun", "the driver module computes its own token on a real run: RobotDx's is the only gate"
-    ran = host.act(path, "bus_snapshot", confirm=token, human=True)
-    assert ran["refused"] is None and ran["outcome"] == "ok", ran
-    calls = (tmp_path / "drivers" / "driver_moteus" / "calls.log").read_text().splitlines()
-    assert calls[-1].split() == ["-I", "-m", "driver_moteus.ownerless", "--device", "usb:1209:2323:272813EF", "--utility",
-                                 "bus_snapshot"]
-    again = host.act(path, "bus_snapshot", confirm=token, human=True)
-    assert again["refused"] == "NoDryRun", "a token is spent by its run"
-
-
-def test_ownerless_without_its_driver_env_is_not_installed(tmp_path, runtime, no_launcher):
-    host = make_host(tmp_path)
-    dry = host.act(adapter_path(host), "bus_snapshot", dry_run=True, human=False)
-    assert dry["refused"] == "NotInstalled" and ".venv/bin/python" in dry["message"]
+# WHY moved (PEP 0018 fix lane, 2026-12-11): an owner-free utility runs in robot_drivers' runner stack, not <driver>/.venv/bin/python
+# (a deployed driver need not carry an env): its argv, token and NotInstalled tests are tests/test_device_utilities_runner.py.
 
 
 # ---------------------------------------------------------------------------------------------------- a real like_keras owner
