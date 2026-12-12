@@ -14,7 +14,7 @@ One small host process builds ONE tree from two sources and serves it as a dashb
   under the camera. Each runs in its driver's own uv environment as a subprocess.
 
 Records are the v0 contract (`contract/record.py`, `docs/diagnostics-record-v0.md`): ROS `DiagnosticStatus` kept
-whole plus path, code, two clocks and identity. The dashboard is ours; any stock viewer (Lichtblick, Foxglove,
+whole plus path, code, two clocks and identity. The dashboard is ours; any stock viewer (Foxglove,
 `ros2 topic echo /diagnostics`) shows the same records through one adapter that strips the additions.
 
 **Safe by construction:** the host is read-only and GET-only; actions are shown with their gates, never executed
@@ -223,12 +223,11 @@ Options of the verb (a `--passive` flag) go in `diagnose_args`.
 uv run --project /home/bam/io-diagnostics --group interop python /home/bam/io-diagnostics/io_diagnostics/interop/ros2_check/run.py
 ```
 
-- **Lichtblick** (open source, local docker): its stock Diagnostics Summary + Detail panels show every row,
-  levels coloured, stale rows greyed. Evidence: `reports/media/interop/lichtblick/`. This starts the bridge and
-  Lichtblick on http://127.0.0.1:8766/ (Ctrl-C stops both):
+- **Foxglove** (app.foxglove.dev): its stock Diagnostics Summary + Detail panels read the bridge as a Foxglove WebSocket
+  source. The bridge prints the exact open link (same format as the dx page's Open in Foxglove); Ctrl-C stops it:
 
 ```bash
-uv run --project /home/bam/io-diagnostics --group interop python /home/bam/io-diagnostics/io_diagnostics/interop/lichtblick.py
+uv run --project /home/bam/io-diagnostics --group interop python /home/bam/io-diagnostics/io_diagnostics/interop/foxglove_bridge.py
 ```
 
 - **The real host → the bridge**: `tests/test_integration.py` serves the F1 frame from the real host and reads it
@@ -291,7 +290,7 @@ they become `/home/bam/bam_ws/src/core/mdp/agent/...` (also in `plugins.d/*.toml
 | `io_diagnostics/` | The host: plugin registry + runner, tree, faults, activity, server (`docs/api-v1.md`), tray, CLI |
 | `stable-preview.json` | The Stable / Preview channels (data for the stable_preview_switcher runtime; `docs/release-channels.md`) |
 | `io_diagnostics/web/` | The dashboard page; `tree/v1..v5` are the five tree proposals (bottom-right switch, v1 default) |
-| `io_diagnostics/interop/` | Stock adapter, foxglove bridge, Lichtblick + ROS 2 checks |
+| `io_diagnostics/interop/` | Stock adapter, foxglove bridge, ROS 2 checks |
 | `io_facts/` | Passive OS layer: `skeleton.py` (one tree from usb / pci / netdev / tty / v4l), kernel log, holders, locks |
 | `contract/record.py` | The record contract, diagnostics-record/0 (frozen at c9784d0) |
 | `plugins.d/` | Plugin declarations (both shipped disabled) and the plugin rules |

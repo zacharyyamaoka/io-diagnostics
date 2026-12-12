@@ -6,7 +6,7 @@ only decides WHICH records go out and at WHAT level, then puts them on the ROS 2
 - the latest record per check (``path`` + ``name``), judged at publish time with the contract's
   ``effective_level``: a record overdue on its promised period goes out as stock STALE (level 3) with its age,
   never as its last green. WHY: a stock viewer that is handed an old OK has no way to know it is old (rqt and
-  ``ros2 topic echo`` judge nothing; Lichtblick judges only the array stamp), and "can't tell" is never green.
+  ``ros2 topic echo`` judge nothing; Foxglove judges only the array stamp), and "can't tell" is never green.
 - one ``diagnostic_msgs/msg/DiagnosticArray`` per publish, stamped with the observer's clock, like ROS's own
   aggregator: the host republishes its current view, so the array stamp is the time of that view.
 - ROS 2 CDR bytes + the ``ros2msg`` schema text, from rosbags' Humble typestore (a stock serializer, never a
@@ -28,7 +28,7 @@ from contract.record import _stale_message
 
 TOPIC = "/diagnostics"
 SCHEMA_NAME = "diagnostic_msgs/msg/DiagnosticArray"
-SCHEMA_ENCODING = "ros2msg"  # Foxglove/Lichtblick: CDR messages need ros2msg (or ros2idl/omgidl) schemas
+SCHEMA_ENCODING = "ros2msg"  # Foxglove: CDR messages need ros2msg (or ros2idl/omgidl) schemas
 MESSAGE_ENCODING = "cdr"
 
 

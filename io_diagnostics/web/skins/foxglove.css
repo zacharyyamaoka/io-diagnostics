@@ -1,8 +1,8 @@
-/* Skin 5 · Foxglove / medkit — dense robotics tooling (Foxglove Studio, its Lichtblick fork, ros2_medkit's web UI):
+/* Skin 5 · Foxglove / medkit — dense robotics tooling (Foxglove Studio, ros2_medkit's web UI):
  * cool near-black greys, one purple accent, small type, tight rows.
  * Defines every BASE token of web/tokens.css for both modes; derived tokens come from tokens.css unless overridden.
  *
- * Values recalled from Foxglove Studio's open-source theme (packages/theme/src/palette.ts, which Lichtblick keeps);
+ * Values recalled from Foxglove Studio's open-source theme (packages/theme/src/palette.ts);
  * not re-checked against the source offline, so treat them as "published, from memory":
  *   dark  background.default #15151a, background.paper / appBar #121217, menu #18181b, text.primary #e1e1e4,
  *         text.secondary #a7a6af, primary #9480ed, error #f54966, warning #eba800, success #05d27d, info #29bee7.

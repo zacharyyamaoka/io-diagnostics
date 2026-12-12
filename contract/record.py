@@ -6,7 +6,7 @@ Five shapes, stdlib only (no ROS):
 
 - ``DiagnosticStatus``: one check on one entity, sent periodically. ROS's five fields unchanged, plus path, code,
   mode, two clocks, the expected period, uptime, source and typed measurements. ``to_diagnostic_status`` strips
-  the additions for stock viewers (rqt, Lichtblick, Foxglove, medkit); ``from_diagnostic_status`` takes any
+  the additions for stock viewers (rqt, Foxglove, medkit); ``from_diagnostic_status`` takes any
   stock message back in, and the trip stock -> v0 -> stock is the identity.
 - ``Entity``: what and where a thing is: identity, two parent edges (``via`` = connectivity, ``part_of`` =
   composition) and the actions its owner registered. Sent once and on change, never in every report.
@@ -71,7 +71,7 @@ FROM_ROS_LEVEL = {byte: level for level, byte in ROS_LEVEL.items()}
 MODES = ("operational", "initialization", "maintenance", "software_update", "offline")
 
 # A record is STALE when the observer has not received it for max(STALE_FACTOR x expected_period_s,
-# STALE_FLOOR_S). 3x is DroneCAN's 1 s period vs 3 s offline timeout; 5 s is rqt's, Lichtblick's and the ROS
+# STALE_FLOOR_S). 3x is DroneCAN's 1 s period vs 3 s offline timeout; 5 s is rqt's and the ROS
 # aggregator's default, so a fast check does not flicker on a busy machine.
 STALE_FACTOR = 3.0
 STALE_FLOOR_S = 5.0
@@ -463,7 +463,7 @@ def _get(message, key, default=None):
 
 
 def to_diagnostic_status(status: DiagnosticStatus) -> dict:
-    """The stock ``diagnostic_msgs/DiagnosticStatus`` as a plain dict: what rqt, Lichtblick, Foxglove, medkit read.
+    """The stock ``diagnostic_msgs/DiagnosticStatus`` as a plain dict: what rqt, Foxglove, medkit read.
 
     Strips every added field (Zach, 2026-10-22: "it makes it backwards compatible"). Typed measurements are
     rendered after the producer's own strings, so a stock viewer still shows the numbers, and ``caused_by`` (v0.1)
@@ -501,7 +501,7 @@ def from_diagnostic_status(message, **added) -> DiagnosticStatus:
 
 def to_diagnostic_array(statuses, stamp: float, frame_id: str = "") -> dict:
     """A stock ``diagnostic_msgs/DiagnosticArray``. The stamp is required: an unstamped array is instantly stale
-    in Lichtblick and missing in other tools (ros/diagnostics #341)."""
+    in Foxglove and missing in other tools (ros/diagnostics #341)."""
 
     seconds = math.floor(stamp)
     nanoseconds = round((stamp - seconds) * 1e9)
@@ -538,7 +538,7 @@ def _split_stamp(stamp: float) -> tuple[int, int]:
 
 
 def to_ros_log(event: Event) -> dict:
-    """The stock ``rcl_interfaces/msg/Log`` as a plain dict: what rqt_console, Foxglove's Log panel and Lichtblick read.
+    """The stock ``rcl_interfaces/msg/Log`` as a plain dict: what rqt_console, Foxglove's Log panel read.
 
     ``level`` is 10 / 20 / 30 / 40 / 50 (debug .. fatal). A coalesced repeat is one stock line with `` (xN)`` after
     its message: ROS has no count, and a person in rqt_console should still read that it repeated."""
@@ -836,7 +836,7 @@ def effective_level(status: DiagnosticStatus, now: float, *, factor: float = STA
 
     Judged on ``received`` (the observer's clock), falling back to ``stamp``: a producer's clock can drift or
     be unset. An event-driven record (no expected period) never goes stale; a periodic one with no time at all
-    is stale, as Lichtblick treats an unstamped array.
+    is stale, as Foxglove treats an unstamped array.
     """
 
     if status.level not in RANK:

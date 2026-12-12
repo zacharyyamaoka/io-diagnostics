@@ -3,7 +3,7 @@
 The oracles are outside our code: the golden files in io_diagnostics/interop/ros2_check/golden/ were written by
 real ROS 2 Humble (the installed .msg files, and rclpy's serialize_message of the fixture array), captured by
 ``ros2_check/run.py --write-golden``. The live bridge test speaks the Foxglove WebSocket protocol with a stock
-client, as Lichtblick does.
+client, as Foxglove does.
 """
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ def test_cdr_round_trip_returns_the_same_stock_array_and_records():
     assert {record.stamp for record in records} == {NOW}
 
 
-# ----- the live bridge: a stock Foxglove WebSocket client, like Lichtblick -----------------------------------------
+# ----- the live bridge: a stock Foxglove WebSocket client, like Foxglove -----------------------------------------
 def test_bridge_publishes_ros2_diagnostics_over_the_foxglove_websocket_protocol():
     pytest.importorskip("foxglove")
     pytest.importorskip("rosbags")
@@ -136,7 +136,7 @@ def test_bridge_publishes_ros2_diagnostics_over_the_foxglove_websocket_protocol(
         assert port_in_use("127.0.0.1", bridge.port)
         with pytest.raises(PortBusy):  # never fights a port someone holds
             DiagnosticsBridge(source, port=bridge.port).start()
-        # Lichtblick offers both subprotocols; foxglove-sdk 0.30 answers the newer one
+        # Foxglove offers both subprotocols; foxglove-sdk 0.30 answers the newer one
         with websockets_client.connect(bridge.url, subprotocols=["foxglove.websocket.v1", "foxglove.sdk.v1"],
                                        open_timeout=5) as client:
             assert client.subprotocol == "foxglove.sdk.v1"
@@ -163,7 +163,7 @@ def test_bridge_publishes_ros2_diagnostics_over_the_foxglove_websocket_protocol(
             assert (opcode, subscription) == (1, 7)  # MessageData on our subscription
             received = stock.from_cdr(frame[13:])
             assert received == expected[received["header"]["stamp"]["sec"]]
-            assert log_time == received["header"]["stamp"]["sec"] * 1_000_000_000  # one clock for Lichtblick
+            assert log_time == received["header"]["stamp"]["sec"] * 1_000_000_000  # one clock for the viewer
             stale = next(status for status in received["status"] if status["name"] == "CAN 14: comms")
             assert stale["level"] == 3 and stale["message"].startswith("no update for")
         port = bridge.port
@@ -222,15 +222,10 @@ def test_host_api_source_reads_records_and_keeps_the_last_ones_when_the_host_goe
     assert later["CAN 1: comms"] == 3 and later["D405 ·4411: USB"] == 0  # periodic goes stale, event-driven does not
 
 
-def test_lichtblick_layout_is_the_committed_file_and_names_stock_panels():
-    from io_diagnostics.interop import lichtblick
+def test_the_bridge_opens_in_real_foxglove_with_the_dx_pages_link_format():
+    from io_diagnostics import rerun_links
+    from io_diagnostics.interop import foxglove_bridge
 
-    committed = json.loads(lichtblick.LAYOUT_FILE.read_text(encoding="utf-8"))
-    assert committed == lichtblick.layout()
-    panels = committed["configById"]
-    summary, detail = panels[lichtblick.SUMMARY_PANEL], panels[lichtblick.DETAIL_PANEL]
-    assert lichtblick.SUMMARY_PANEL.startswith("DiagnosticSummary!")
-    assert lichtblick.DETAIL_PANEL.startswith("DiagnosticStatusPanel!")
-    assert summary["topicToRender"] == detail["topicToRender"] == stock.TOPIC
-    fixture = {(status.hardware_id, status.name) for status in rack_fixture.statuses(NOW)}
-    assert (detail["selectedHardwareId"], detail["selectedName"]) in fixture
+    url = foxglove_bridge.open_in_foxglove_url("ws://127.0.0.1:8765")
+    assert url == rerun_links.foxglove_link("ws://127.0.0.1:8765")
+    assert url.startswith("https://app.foxglove.dev/") and "ws%3A%2F%2F127.0.0.1%3A8765" in url

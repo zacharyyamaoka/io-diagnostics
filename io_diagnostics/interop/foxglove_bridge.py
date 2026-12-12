@@ -1,6 +1,6 @@
 """Our v0 records in a stock viewer: a Foxglove WebSocket server publishing ROS 2 ``/diagnostics``.
 
-Lichtblick and Foxglove connect to it as a "Foxglove WebSocket" data source and show the records in their stock
+Foxglove connects to it as a "Foxglove WebSocket" data source (open_in_foxglove_url) and shows the records in its stock
 Diagnostics Summary / Detail panels: channel ``/diagnostics``, schema ``diagnostic_msgs/msg/DiagnosticArray``
 (``ros2msg``), CDR messages, one array per tick. Everything v0 added (path, code, mode, clocks, period, source,
 typed measurements) is stripped by the contract's ``to_diagnostic_status``; measurements arrive as value strings.
@@ -12,8 +12,11 @@ Event and Fault records have no stock form and are skipped.
 
     uv run --project /home/bam/io-diagnostics --group interop python /home/bam/io-diagnostics/io_diagnostics/interop/foxglove_bridge.py
 
-WHY foxglove-sdk: it is Foxglove's own server for its WebSocket protocol, the one Lichtblick's
+WHY foxglove-sdk: it is Foxglove's own server for its WebSocket protocol, the one Foxglove's
 "Foxglove WebSocket" source speaks; nothing protocol-level is hand-rolled here.
+
+WHY no Lichtblick: Zach bought Foxglove (2026-12-11): "we should stop using Lichtblick." The open-source fork, its docker
+demo and its layout were deleted; the only viewer link is app.foxglove.dev, built by rerun_links.foxglove_link.
 """
 
 from __future__ import annotations
@@ -154,7 +157,7 @@ class DiagnosticsBridge:
 
         now = time.time() if now is None else now
         array = stock.stock_array(self.source(now), now, frame_id=self.frame_id)
-        # WHY log_time = the array stamp: Lichtblick's live clock follows log times, and it marks an entry stale
+        # WHY log_time = the array stamp: a stock viewer's live clock follows log times, and it marks an entry stale
         # when its array stamp falls 5 s behind that clock; the two must be the same clock.
         self.channel.log(stock.to_cdr(array), log_time=round(now * 1e9))
         self.published += 1
@@ -187,10 +190,12 @@ class DiagnosticsBridge:
         self.stop()
 
 
-def lichtblick_url(viewer: str, bridge_url: str) -> str:
-    """A Lichtblick (or app.foxglove.dev) URL that opens the bridge as a Foxglove WebSocket source."""
+def open_in_foxglove_url(bridge_url: str) -> str:
+    """The app.foxglove.dev link that opens the bridge as a Foxglove WebSocket source (the one RobotDx's dx page uses)."""
 
-    return f"{viewer.rstrip('/')}/?ds=foxglove-websocket&ds.url={bridge_url}"
+    from io_diagnostics.rerun_links import foxglove_link
+
+    return foxglove_link(bridge_url)
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -228,7 +233,7 @@ def main(argv=None) -> int:
         print(f"foxglove_bridge: {error}", file=sys.stderr)
         return 2
     print(f"foxglove_bridge: {args.topic} ({stock.SCHEMA_NAME}, {stock.MESSAGE_ENCODING}) on {bridge.url}; "
-          f"open it in Lichtblick or Foxglove as a Foxglove WebSocket source", flush=True)
+          f"open in Foxglove: {open_in_foxglove_url(bridge.url)}", flush=True)
     try:
         bridge.run(args.period, stop, args.duration)
     except KeyboardInterrupt:
