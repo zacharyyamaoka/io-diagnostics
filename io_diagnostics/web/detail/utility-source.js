@@ -35,7 +35,7 @@
     return `<div class="${esc(cls)}" data-start-owner-hint>No owner runs for this device: its utilities are greyed and start it when run. `
       + `<button class="btn" data-util="start_owner" data-d6-start-owner${ok ? '' : ` disabled title="${esc(reason(start))}"`}>Start owner</button></div>`;
   }
-  // a utility menu's html (utilities/*.js draw rows by [data-util-row]): each row gains its chip (at the end of its title) and the owner-down
+  // a utility menu's html (utilities/*.js draw rows by [data-util-row]): each row gains its chip (beside its title) and the owner-down
   // grey, and the menu gains the Start owner line on top. WHY over the drawn html, not in each menu: every menu variant gets it.
   function decorateMenu(html, actions, { runnable, reason }) {
     if (typeof document === 'undefined' || !html) return html;
@@ -48,7 +48,14 @@
       if (ownerDown(action)) row.classList.add('is-owner-down');
       const chip = chipHtml(action, 'u-src-chip');
       const title = row.querySelector('.u-title');
-      if (chip && !row.querySelector('[data-src]')) (title || row).insertAdjacentHTML('beforeend', chip);
+      if (!chip || row.querySelector('[data-src]')) continue;
+      if (!title) { row.insertAdjacentHTML('beforeend', chip); continue; }
+      // WHY beside the title, not inside it: the title's own text stays the utility's name (the menus' tests read it)
+      const line = document.createElement('span');
+      line.className = 'u-titleline';
+      title.replaceWith(line);
+      line.appendChild(title);
+      line.insertAdjacentHTML('beforeend', chip);
     }
     return startOwnerHtml(actions, { runnable, reason, cls: 'u-owner-down' }) + box.innerHTML;
   }

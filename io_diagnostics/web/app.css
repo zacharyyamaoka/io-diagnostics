@@ -557,3 +557,4 @@ table.grid td.mono.xcol { font-size: 11.5px; }
 .is-owner-down .u-title, .is-owner-down .u-ic, .is-owner-down .danger { opacity: .55; }
 .u-owner-down { margin: 4px 6px 8px; font-size: 12px; color: var(--io-muted); }
 .u-owner-down .btn { margin-left: 6px; }
+.u-titleline { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; }
