@@ -191,14 +191,8 @@ data-dashboard[data-arranging] .dd-panel.grid-stack-item:not([gs-h]) { height: v
 /* Open in Rerun / Open in Foxglove (app.js openHtml): two controls on every entity; disabled ones keep their place and say why */
 .dx-open { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .dx-open[hidden] { display: none; }
-.dx-open-btn[disabled] { cursor: not-allowed; color: var(--dv-muted); background: var(--dv-subtle, var(--dv-bg)); border-style: dashed; }
-.dx-open-btn[disabled]:hover { background: var(--dv-subtle, var(--dv-bg)); }
-.dx-open-dot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--dv-muted); box-sizing: border-box; }
-.dx-open-dot.on { background: var(--io-ok, #2e9d5b); border-color: transparent; }
 .dx-open-why { color: var(--dv-muted); font-size: 12px; max-width: 70ch; }
 .dx-open-why code { font-size: 11px; padding: 0 3px; border-radius: 3px; background: var(--dv-subtle, transparent); user-select: all; }
-.dx-open-note { color: var(--dv-muted); font-size: 12px; max-width: 70ch; overflow-wrap: anywhere; }
-.dx-open-note code { font-size: 11px; padding: 0 3px; border-radius: 3px; background: var(--dv-subtle, transparent); user-select: all; }
 /* WHY never shrunk: the bar wraps (a long path, a disabled viewer's reason) and, as a shrinkable flex item with min-height 44px, its
    second line was drawn over the tree and the tabs (seen 2026-12-11 on an unlisted webcam) */
 .dx-explore > .dx-bar { flex: 0 0 auto; }

@@ -610,47 +610,10 @@ function withoutPlayback(text) {
   return stringifyBase(base);
 }
 
-// ---- Open in Rerun / Open in Foxglove: on every entity, always (docs/api-v1.md "The rerun field", "The foxglove field") ---------
-// WHY always two controls, never hidden (Zach, 2026-12-11: "every device ALWAYS has a button 'Open in Rerun' and 'Open in
-// Foxglove'"): a device no recorder streams keeps both, disabled, with the reason in words beside them, so the feature never
-// "disappears" (it did: only the classic header drew the Rerun link). Read-only: links only; the person's click opens them.
-const VIEWERS = [['rerun', 'Rerun'], ['foxglove', 'Foxglove']];
-const REASONS = {
-  'Recorder not running': "No recorder is streaming this device — start its deployment's data recorder",
-  "Not in the recorder's device list": "No recorder is streaming this device — add it to its deployment's data recorder",
-};
-const NOT_ELIGIBLE = 'The data recorder keeps no stream for this kind of part';
-const webUrl = (u) => /^https?:\/\//i.test(String(u || '').trim());
-/** One viewer's answer for a node: {href, live, label} to link, or {reason, cmd} to say why not. */
-function viewerOf(node, field) {
-  const r = node && node[field];
-  if (!r) return { reason: NOT_ELIGIBLE };
-  // a component's row (io_diagnostics/component_viewers.py): `tab` / `layout` name its own view in the deployment's recorder, and
-  // `note` says the one step no URL can do (pick the tab, import the layout)
-  if (r.url && webUrl(r.url)) return { href: String(r.url).trim(), live: Boolean(r.live), label: r.label || '', assumed: Boolean(r.assumed),
-    note: r.note || '', tab: r.tab || '', layout: r.layout || '' };
-  if (r.url) return { reason: `Not a web address: ${r.url}` };
-  return { reason: REASONS[r.absent] || r.absent || NOT_ELIGIBLE, cmd: r.start_cmd || '' };
-}
-/** The two controls and the reasons line, as HTML; the same text is the same drawing (no redraw while nothing changed). */
-function openHtml(node) {
-  const parts = [], why = [], notes = [];
-  for (const [field, name] of VIEWERS) {
-    const v = viewerOf(node, field);
-    if (v.href) {
-      const title = `${v.label ? `${v.label} · ` : ''}${v.tab ? `tab ${v.tab} · ` : ''}${v.live ? 'streaming now' : 'listed by the recorder, not streaming now'}${v.assumed ? ' · the recorder\'s default port, not confirmed by it' : ''}`;
-      parts.push(`<a class="dx-btn dx-open-btn" data-dx-open="${field}" data-state="${v.live ? 'live' : 'idle'}" href="${esc(v.href)}" target="_blank" rel="noopener" title="${esc(title)}"${v.tab ? ` data-tab="${esc(v.tab)}"` : ''}${v.layout ? ` data-layout="${esc(v.layout)}"` : ''}><span class="dx-open-dot${v.live ? ' on' : ''}" aria-hidden="true"></span>Open in ${name} ↗</a>`);
-      if (v.layout) notes.push(`${esc(name)}: import layout <code>${esc(v.layout)}</code>`);
-      else if (v.note) notes.push(`${esc(name)}: ${esc(v.note)}`);
-    } else {
-      parts.push(`<button type="button" class="dx-btn dx-open-btn" data-dx-open="${field}" data-state="off" disabled aria-describedby="dx-open-why" title="${esc(v.reason)}">Open in ${name}</button>`);
-      const said = why.find((w) => w.reason === v.reason && w.cmd === v.cmd);
-      if (said) said.names.push(name); else why.push({ reason: v.reason, cmd: v.cmd, names: [name] });
-    }
-  }
-  const words = why.map((w) => `${why.length > 1 ? `${w.names.join(', ')}: ` : ''}${esc(w.reason)}${w.cmd ? ` <code>${esc(w.cmd)}</code>` : ''}`).join(' · ');
-  return `${parts.join('')}${words ? `<span class="dx-open-why" id="dx-open-why">${words}</span>` : ''}${notes.length ? `<span class="dx-open-note">${notes.join(' · ')}</span>` : ''}`;
-}
+// ---- "Open in ▾": one split button on every entity, on every tab (web/open-in.js, window.IOOpenIn) -------------------------------
+// WHY one menu, Foxglove (local) first, disabled targets drawn with their reason (never hidden): docs/peps/0026 (Zach, 2026-12-12);
+// the earlier two links' "always, never hidden" rule (Zach, 2026-12-11) carries over. Read-only: opening never starts a deployment.
+const openIn = (node) => (window.IOOpenIn ? window.IOOpenIn.slot(node) : '');
 
 async function mountExplore(root, params) {
   root.innerHTML = `<div class="dx-explore">
@@ -679,14 +642,17 @@ async function mountExplore(root, params) {
   const openBar = root.querySelector('#dx-open');
   // the node as the live tree has it now (the doc's answer changes with the recorder, not with the selection), else /node's
   let openPath = null;
+  let openDrawn = '';
   const drawOpen = () => {
     const path = openPath;
     openBar.hidden = !path;
-    if (!path) { if (openBar.innerHTML) openBar.innerHTML = ''; return; }
+    if (!path) { if (openDrawn) { openBar.innerHTML = ''; openDrawn = ''; } return; }
     const row = feed.dataset('entities') && feed.dataset('entities').latestAt(Infinity, path);
     const ent = feed.entity(path);
-    const html = openHtml((row && row._node) || (ent && ent.node && ent.node.node) || (ent && ent.node) || null);
-    if (html !== openBar.innerHTML) openBar.innerHTML = html;
+    const node = (row && row._node) || (ent && ent.node && ent.node.node) || (ent && ent.node) || null;
+    // WHY the path kept: a node not loaded yet still draws the control (disabled, with its reason), never nothing
+    const html = openIn(node && node.path ? node : { ...(node || {}), path });
+    if (html !== openDrawn) { openBar.innerHTML = html; openDrawn = html; }
   };
   const entities = feed.dataset('entities');
   if (entities) entities.addEventListener('change', drawOpen);

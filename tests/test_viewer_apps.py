@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import stat
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -32,7 +33,7 @@ FOX_URI = "foxglove://open?ds=foxglove-websocket&ds.url=ws%3A%2F%2F127.0.0.1%3A8
 def stub(path, log):
     """An executable that appends its argv (one JSON line) to ``log`` and exits: the recorder in place of an app."""
 
-    path.write_text(f"#!/usr/bin/env python3\nimport json, sys\nopen({str(log)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n")
+    path.write_text(f"#!{sys.executable}\nimport json, sys\nopen({str(log)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n")
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
 

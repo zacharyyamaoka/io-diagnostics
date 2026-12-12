@@ -320,6 +320,8 @@
   }
   // Start / Stop / Attach / Detach for a USB device's owner (detail/owner-buttons.js); a row that is no USB device draws nothing
   const ownerButtons = (node) => (root.IOOwnerButtons && node && node.path ? root.IOOwnerButtons.html(node.path) : '');
+  // "Open in ▾" (web/open-in.js): the same viewer menu as the dx page's top bar, on every header (docs/peps/0026)
+  const openIn = (node) => (root.IOOpenIn && node && node.path ? root.IOOpenIn.slot(node) : '');
   function headerHtml(node, detail, ctx, row) {
     const h = ctx.h;
     const title = row ? row.label : usbText(node.name);
@@ -344,8 +346,8 @@
       [node.edge === 'part_of' ? 'part of' : 'via', parent ? `<a class="link" data-go="${h.esc(parent.path)}" title="${h.esc(parent.name)}">${h.esc(usbText(parent.name))}</a>` : '']]
       .filter(([, v]) => v).map(([k, v]) => [k, /^<(span|a)/.test(String(v)) ? v : h.esc(v)]);
     return `<div class="d-head d6-head"><div class="d-title">${h.icon(node.icon)}<span class="d6-name">${h.esc(title)}</span>${showModel ? `<span class="d6-model">${h.esc(model)}</span>` : ''}${h.pill(node.level)}</div>`
-      + (declaredBy ? declaredLine(declaredBy, h)
-        : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${ownerButtons(node)}</div>`)
+      + (declaredBy ? declaredLine(declaredBy, h) + `<div class="d6-line">${openIn(node)}</div>`
+        : `<div class="d6-line">${badge}<span class="d6-heard" data-d6-heard title="when the host last received anything from this entity">${h.esc(heardText(h))}</span>${ownerButtons(node)}${openIn(node)}</div>`)
       + signLine(detail && detail.joint_sign, h)
       + headMessage(node, h)
       + `<div class="d6-hw">${hw.map(([k, v]) => `<span><span class="d6-k">${h.esc(k)}</span> <span class="mono">${h.esc(v)}</span></span>`).join('')}`

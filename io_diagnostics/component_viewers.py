@@ -24,6 +24,7 @@ RobotDx's buttons per device land on THAT component's view, not the whole cell. 
 from __future__ import annotations
 
 import json
+import os
 import re
 import socket
 import struct
@@ -44,6 +45,36 @@ ABSENT_NO_RECORDER = "Its like_keras deployment runs without a data recorder"
 ABSENT_NO_BACKEND = "Its data recorder has no {name} backend"
 ABSENT_NO_WEB = "Its Rerun backend serves no web viewer (open it natively)"
 BOARD = re.compile(r"^can/?(\d+)$")
+OUT_GRPC, OUT_LAYOUT_ID = "grpc", "layout_id"
+# robot_component_viz's publisher uploads each generated layout as an org layout and writes {<realpath of the layout file>: <uuid>};
+# a Foxglove link with ``layoutId=<uuid>`` opens on it. WHY optional: no map or no entry = no param, the import hint stays
+LAYOUT_IDS_ENV = "IO_DIAGNOSTICS_FOXGLOVE_LAYOUT_IDS"
+LAYOUT_IDS_FILE = "~/.config/robot_component_viz/foxglove_layout_ids.json"
+
+
+_LAYOUT_IDS: dict = {"key": None, "ids": {}}
+
+
+def layout_id(layout_file: str | None) -> str | None:
+    """The org layout's uuid for a layout file (by its realpath), from the publisher's map; None when either is missing."""
+
+    if not layout_file:
+        return None
+    path = os.path.expanduser(os.environ.get(LAYOUT_IDS_ENV) or LAYOUT_IDS_FILE)
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    key = (path, stat.st_mtime_ns, stat.st_size)
+    if _LAYOUT_IDS["key"] != key:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                found = json.load(handle)
+        except (OSError, ValueError):
+            found = {}
+        _LAYOUT_IDS.update(key=key, ids=found if isinstance(found, dict) else {})
+    value = _LAYOUT_IDS["ids"].get(os.path.realpath(os.path.expanduser(str(layout_file))))
+    return str(value) if isinstance(value, str) and value else None
 
 
 class DescribeFailed(OSError):
@@ -172,6 +203,8 @@ def answers(device_key: str, rel: str, address: str | None, sheet: dict | None) 
         tabs = [str(tab) for tab in rerun.get("tabs") or []]
         tab = next((t for t in tabs if component and (t == component or t.startswith(component + " ("))), None)
         found = {**common, OUT_URL: str(rerun["web"]), OUT_LABEL: f"{where} on {system}'s recorder", OUT_TAB: tab}
+        if rerun.get("grpc"):
+            found[OUT_GRPC] = str(rerun["grpc"])  # the native viewer's address: the Open-in menu's Rerun (local)
         if tab and tabs and tabs[0] != tab:
             # WHY a note, not a deep link: the web viewer opens on the first tab and no URL picks another (measured, see above)
             found[OUT_NOTE] = f"opens on {tabs[0]}: click the {tab} tab"
@@ -184,9 +217,13 @@ def answers(device_key: str, rel: str, address: str | None, sheet: dict | None) 
     else:
         layouts = fox.get("layouts") or {}
         layout = layouts.get(component) if component else None
-        found = {**common, OUT_URL: foxglove_link(str(fox["ws"])), OUT_WS: str(fox["ws"]),
+        saved = layout_id(layout)
+        found = {**common, OUT_URL: foxglove_link(str(fox["ws"])) + (f"&layoutId={saved}" if saved else ""), OUT_WS: str(fox["ws"]),
                  OUT_LABEL: f"{where} on {system}'s recorder", OUT_LAYOUT: layout}
-        if layout:
+        if saved:
+            found[OUT_LAYOUT_ID] = saved
+            found[OUT_NOTE] = f"opens on its saved layout ({os.path.basename(str(layout))})"
+        elif layout:
             found[OUT_NOTE] = f"import its layout: {layout}"
         out[FOXGLOVE_FIELD] = found
     return out

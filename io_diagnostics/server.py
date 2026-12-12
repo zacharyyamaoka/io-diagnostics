@@ -33,7 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 from io_diagnostics import owner_control
-from io_diagnostics import rerun_open
+from io_diagnostics import rerun_open, viewer_apps
 from io_diagnostics import WEB
 from io_diagnostics import host_utilities, release_channels, robot_description, robot_library
 from io_diagnostics.arrangements import ArrangementError
@@ -62,6 +62,8 @@ DESCRIPTION_WRITES = {f"{robot_description.API}/{op}": op for op in ("upload", "
 OWNERS = "/api/v1/deployments"  # GET: each device's running like_keras deployment (lk status); POST /start | /stop | /attach | /detach (owner_control.py)
 # /rerun {"path"}: Open in Rerun, the device's deployment ensured and its view opened (rerun_open.py)
 OWNER_WRITES = {f"{OWNERS}/{verb}": verb for verb in ("start", "stop", "attach", "detach", "rerun")}
+VIEWERS = "/api/v1/viewers"  # GET: the local viewer apps here; POST /open {path, target}: open one (viewer_apps.py, docs/peps/0026)
+VIEWERS_OPEN = f"{VIEWERS}/open"
 COMMAND = "/api/v1/command"  # the Command tab: open | line | stream | stop | poll | close (command.py, docs/command-v1.md)
 COMMAND_FRAME = "/api/v1/command/frame"  # GET: a camera console's latest picture (?path=&token=&name=), docs/command-v1.md
 DEVELOPER = "/api/v1/developer/"  # GET <table>: drivers | devices | ports, each a data-ui dataset (developer.py)
@@ -230,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.host.settings_json())
             if parsed.path == OWNERS:
                 return self._owners_get(query)
+            if parsed.path == VIEWERS:
+                return self._json(viewer_apps.installed())
             if parsed.path.startswith(DEVELOPER):  # the Developer view's tables (developer.py): drivers | devices | ports
                 try:
                     return self._json(self.host.developer_json(parsed.path[len(DEVELOPER):]))
@@ -270,6 +274,11 @@ class Handler(BaseHTTPRequestHandler):
         if found and found[2] in RUN_WRITES:
             try:
                 return self._run_write(found[1], found[2])
+            except Exception as error:  # noqa: BLE001 - show the failure, keep serving
+                return self._json({"error": f"{type(error).__name__}: {error}"}, 500)
+        if endpoint == VIEWERS_OPEN:
+            try:
+                return self._viewers_open()
             except Exception as error:  # noqa: BLE001 - show the failure, keep serving
                 return self._json({"error": f"{type(error).__name__}: {error}"}, 500)
         if endpoint in OWNER_WRITES:
@@ -664,6 +673,16 @@ class Handler(BaseHTTPRequestHandler):
         body = owner_control.answer(*owner_control.status(device or None))
         return self._json({**body, **({"path": path, "device_path": found["device_path"], "attached": found["attached"],
                                         "device": device} if found else {})})
+
+    def _viewers_open(self):
+        # WHY page-only like /act: it starts a process on this computer's screen
+        body, answer = self._body()
+        if body is None:
+            return self._json(*answer)
+        path, target = body.get("path"), body.get("target")
+        if not (isinstance(path, str) and path and isinstance(target, str) and target):
+            return self._json({"refused": "BadRequest", "error": "open takes path (the row) and target (foxglove_local | rerun_local)"}, 400)
+        return self._json(*viewer_apps.open_local(self.host, path, target))
 
     def _owners_post(self, verb: str):
         # WHY the same page-only rule as /act: a start or stop changes which process holds a device

@@ -20,23 +20,26 @@ const FOX = (ws) => `https://app.foxglove.dev/~/view?ds=foxglove-websocket&ds.ur
 
 const bar = (page) => page.evaluate(() => {
   const group = document.querySelector('#dx-open');
+  // the "Open in ▾" menu (docs/peps/0026): Rerun / Foxglove are its web rows, read with the menu open
+  const caret = group && group.querySelector('[data-open-in-caret]');
+  if (caret && caret.getAttribute('aria-expanded') !== 'true') caret.click();
   const one = (which) => {
-    const el = group && group.querySelector(`[data-dx-open="${which}"]`);
+    const el = group && group.querySelector(`[data-open-in-item="${which}_web"]`);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return { tag: el.tagName, href: el.getAttribute('href'), tab: el.dataset.tab || '', layout: el.dataset.layout || '', title: el.title,
       visible: r.width > 0 && r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth };
   };
-  const note = group && group.querySelector('.dx-open-note');
+  const note = group && [...group.querySelectorAll('[data-open-in-item$="_web"] .io-open-row-hint')].find((n) => /layout/.test(n.textContent));
   const nr = note ? note.getBoundingClientRect() : null;
   return { rerun: one('rerun'), foxglove: one('foxglove'), note: note ? note.textContent.trim() : '',
-    noteVisible: Boolean(nr && nr.width > 0 && nr.height > 0), why: ((group && group.querySelector('.dx-open-why')) || {}).textContent || '' };
+    noteVisible: Boolean(nr && nr.width > 0 && nr.height > 0), why: ((group && group.querySelector('.io-open-why')) || {}).textContent || '' };
 });
 
 async function openDx(page, base, sel) {
   await page.goto(`${base}/dx/?go=explore&sel=${encodeURIComponent(sel)}`);
   await page.waitForFunction(() => window.robotdx && document.querySelector('#dx-main'), null, { timeout: 30000 });
-  await page.waitForFunction(() => { const a = document.querySelector('#dx-open [data-dx-open="rerun"]'); return a && a.tagName === 'A'; }, null, { timeout: 20000 });
+  await page.waitForFunction(() => { const a = document.querySelector('#dx-open [data-open-in-item="rerun_web"]'); return a && a.tagName === 'A'; }, null, { timeout: 20000 });
   await page.waitForTimeout(400);
   return bar(page);
 }

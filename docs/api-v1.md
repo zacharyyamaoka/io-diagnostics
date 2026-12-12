@@ -1516,6 +1516,25 @@ Logs, Dx). Every other row keeps the discovery doc's answer.
   running without a recorder: `{absent: "Its like_keras deployment runs without a data recorder", start_cmd: "<lk> stop <name> && <lk>
   start <device key> --record rerun,foxglove"}` (`lk start` refuses a running name). `<lk>` is the launcher's (`IO_DIAGNOSTICS_LK_BIN`).
 
+## "Open in ▾": the local viewer apps (2026-12-12, docs/peps/0026)
+
+One split button per entity (dx top bar on every tab, the classic header): Foxglove (local), Foxglove (web), Rerun (local), Rerun
+(web); the main button runs the remembered pick, else the first that can work in that order. The page draws it from the node's
+`rerun` / `foxglove` fields (a component row's `rerun` also carries `grpc`, and its `foxglove` a `layout_id` plus `&layoutId=` on its
+`url` when robot_component_viz's publisher saved that layout file in the org: `~/.config/robot_component_viz/foxglove_layout_ids.json`,
+`{<realpath of the layout file>: <uuid>}`, override `IO_DIAGNOSTICS_FOXGLOVE_LAYOUT_IDS`) and two host routes:
+
+- `GET /api/v1/viewers` → `{"foxglove_local": {"available", "why", "bin"?}, "rerun_local": {...}}`: Foxglove's desktop app
+  (`IO_DIAGNOSTICS_FOXGLOVE_BIN`, else `/usr/bin/foxglove-studio`, PATH, `/snap/bin/foxglove-studio`, `/opt/Foxglove*/`), and the
+  native Rerun viewer of `POST /api/v1/deployments/rerun` (`IO_DIAGNOSTICS_RERUN_BIN`, `IO_DIAGNOSTICS_RERUN_OPEN`).
+- `POST /api/v1/viewers/open {"path", "target": "foxglove_local" | "rerun_local"}` (page-only, like `/act`): the host reads the row's
+  address from its own node and starts `foxglove-studio "foxglove://open?ds=foxglove-websocket&ds.url=<ws>[&layoutId=<uuid>]"` or
+  `rerun --connect <gRPC>`, detached. Answers `{"opened", "argv", "pid"}` or a 200 `{"refused": NoStream | NotInstalled, "why"}`;
+  400 for a web target (the page opens those as links), 404 for an unknown row. It never starts or stops a deployment.
+
+When the host has no Foxglove binary the Foxglove (local) row stays usable as Foxglove's own `…&openIn=desktop` link (the browser
+may run on a computer that has the app), but is never the default.
+
 ## What a page must NOT assume
 
 - That `level` is the worst below: it is the row's self-report. Use `hint` / `rollup` for "something below is worse".

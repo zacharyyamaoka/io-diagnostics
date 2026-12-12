@@ -43,8 +43,11 @@ function recorder(file, boardKey) {
 const openBar = (page) => page.evaluate(() => {
   const group = document.querySelector('#dx-open');
   if (!group) return null;
+  // the "Open in ▾" menu (docs/peps/0026): Rerun / Foxglove are its web rows, read with the menu open
+  const caret = group.querySelector('[data-open-in-caret]');
+  if (caret && caret.getAttribute('aria-expanded') !== 'true') caret.click();
   const one = (which) => {
-    const el = group.querySelector(`[data-dx-open="${which}"]`);
+    const el = group.querySelector(`[data-open-in-item="${which}_web"]`);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     const style = getComputedStyle(el);
@@ -53,7 +56,7 @@ const openBar = (page) => page.evaluate(() => {
       state: el.dataset.state || '', box: { x: r.x, y: r.y, w: r.width, h: r.height },
       visible: r.width > 0 && r.height > 0 && r.bottom <= innerHeight && r.right <= innerWidth && style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.3 };
   };
-  const why = group.querySelector('.dx-open-why');
+  const why = group.querySelector('.io-open-why');
   const wr = why ? why.getBoundingClientRect() : null;
   return { hidden: group.hidden, rerun: one('rerun'), foxglove: one('foxglove'), why: why ? why.textContent.trim() : '',
     whyVisible: Boolean(wr && wr.width > 0 && wr.height > 0), code: why ? [...why.querySelectorAll('code')].map((c) => c.textContent) : [] };
@@ -62,7 +65,7 @@ const openBar = (page) => page.evaluate(() => {
 async function openDx(page, base, sel) {
   await page.goto(`${base}/dx/?go=explore&sel=${encodeURIComponent(sel)}`);
   await page.waitForFunction(() => window.robotdx && window.robotdx.clock && document.querySelector('#dx-main'), null, { timeout: 30000 });
-  await page.waitForFunction(() => { const g = document.querySelector('#dx-open'); return g && !g.hidden && g.querySelector('[data-dx-open="rerun"]') && g.querySelector('[data-dx-open="foxglove"]'); }, null, { timeout: 15000 });
+  await page.waitForFunction(() => { const g = document.querySelector('#dx-open'); return g && !g.hidden && g.querySelector('[data-open-in-item="rerun_web"]') && g.querySelector('[data-open-in-item="foxglove_web"]'); }, null, { timeout: 15000 });
   return openBar(page);
 }
 
@@ -95,12 +98,12 @@ function flatten(node, out = []) { out.push(node); for (const child of node.chil
 
     // ---- a listed camera: two links, new tab, measured on screen ----------------------------------------------------------------
     const cam = await openDx(page, base, CAMERA);
-    check('camera: "Open in Rerun" links the recorder\'s Rerun view', cam.rerun.tag === 'A' && cam.rerun.href === CAMERA_URL && /Open in Rerun/.test(cam.rerun.text) && !cam.rerun.disabled, cam.rerun);
-    check('camera: "Open in Foxglove" links the recorder\'s Foxglove server', cam.foxglove.tag === 'A' && cam.foxglove.href === FOX_OPEN && /Open in Foxglove/.test(cam.foxglove.text) && !cam.foxglove.disabled, cam.foxglove);
+    check('camera: "Open in Rerun" links the recorder\'s Rerun view', cam.rerun.tag === 'A' && cam.rerun.href === CAMERA_URL && /Rerun \(web\)/.test(cam.rerun.text) && !cam.rerun.disabled, cam.rerun);
+    check('camera: "Open in Foxglove" links the recorder\'s Foxglove server', cam.foxglove.tag === 'A' && cam.foxglove.href === FOX_OPEN && /Foxglove \(web\)/.test(cam.foxglove.text) && !cam.foxglove.disabled, cam.foxglove);
     check('camera: both open a new tab without the opener', [cam.rerun, cam.foxglove].every((b) => b.target === '_blank' && /\bnoopener\b/.test(b.rel || '')), [cam.rerun.rel, cam.foxglove.rel]);
     check('camera: both are visible in the viewport (getBoundingClientRect)', cam.rerun.visible && cam.foxglove.visible && cam.rerun.box.w >= 60 && cam.foxglove.box.w >= 60, [cam.rerun.box, cam.foxglove.box]);
     await page.screenshot({ path: path.join(SHOTS, 'fixture-camera.png'), clip: { x: 0, y: 0, width: 1400, height: 240 } });
-    const [tab] = await Promise.all([context.waitForEvent('page', { timeout: 8000 }).catch(() => null), page.click('[data-dx-open="foxglove"]')]);
+    const [tab] = await Promise.all([context.waitForEvent('page', { timeout: 8000 }).catch(() => null), page.click('#dx-open [data-open-in-item="foxglove_web"]')]);
     check('a click on Open in Foxglove opens that link in a new tab', tab && tab.url() === FOX_OPEN, tab && tab.url());
     if (tab) await tab.close();
 
