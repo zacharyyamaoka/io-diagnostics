@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V1 · tview workbench</title>
+</head>
+<body>
+<link rel="stylesheet" href="shared.css">
+<style>
+/* V1 · tview workbench — a left channel/setting TREE and a right PLOT / INSPECTOR pane, like moteus tview.
+   WHY tree: Zach 2026-12-11 "very important that we're kind of using like a nested model here". */
+.wb { display: flex; flex-direction: column; height: 100%; padding-bottom: 64px; }
+.wb-tool { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--border); min-width: 0; }
+.wb-main { flex: 1 1 auto; min-height: 0; display: flex; }
+.wb-left { flex: 1 1 auto; min-width: 300px; display: flex; flex-direction: column; background: var(--surface); }
+.wb-split { flex: none; width: 5px; cursor: col-resize; background: var(--border); position: relative; }
+.wb-split:hover, .wb-split.drag { background: var(--muted); }
+.wb-split::after { content: ""; position: absolute; inset: 0 -4px; }
+.wb-right { flex: none; min-width: 300px; display: flex; flex-direction: column; background: var(--surface); }
+.wb-strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-top: 1px solid var(--border); background: var(--surface-2); font-size: 12px; min-height: 36px; }
+.wb-strip .msg { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-strip .sc-btn[disabled] { opacity: .45; cursor: default; }
+.srch { border: 1px solid var(--border); background: var(--field); border-radius: 6px; padding: 3px 8px; width: 220px; font-size: 12px; }
+.srch:focus, .ed:focus, .ins-in:focus { outline: 2px solid var(--info); outline-offset: -1px; }
+.tg { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+.tg input { margin: 0; }
+.grow { flex: 1 1 auto; }
+.sum { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+.sum.ok { color: var(--muted); cursor: default; }
+.chips { display: flex; gap: 4px; }
+.chipb { border: 1px solid var(--border); background: none; border-radius: 999px; padding: 1px 9px; font-size: 12px; cursor: pointer; color: var(--muted); white-space: nowrap; }
+.chipb .n { font-family: var(--mono); font-size: 11px; opacity: .8; margin-left: 3px; }
+.chipb.on { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+
+/* tree (virtualised: only the rows in view exist in the DOM) */
+.th { flex: none; display: grid; align-items: center; height: 24px; padding-right: 8px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--border); background: var(--surface-2); text-transform: uppercase; letter-spacing: .04em; }
+.th > span:first-child { padding-left: 26px; }
+.vl { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; }
+.vl-in { position: relative; }
+.vl-win { position: absolute; left: 0; right: 0; top: 0; }
+.tr { display: grid; align-items: center; height: 26px; padding-right: 8px; white-space: nowrap; cursor: default; }
+.tr:hover { background: var(--hover); }
+.tr.sel { background: var(--selected); }
+.tr.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--info) 30%, transparent); } }
+.tr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nm { display: flex; align-items: center; gap: 5px; }
+.cr { flex: none; width: 14px; text-align: center; color: var(--muted); font-size: 10px; }
+.fold { cursor: pointer; }
+.fold .fn { font-weight: 600; }
+.cnt { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.ln { overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; }
+.v { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; padding-right: 8px; }
+.u { color: var(--muted); font-size: 11.5px; }
+.mk { flex: none; font-size: 11px; font-weight: 600; }
+.pc { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.add { border: 1px solid transparent; background: none; color: var(--muted); border-radius: 4px; width: 20px; height: 20px; padding: 0; cursor: pointer; line-height: 1; }
+.add:hover { border-color: var(--border); color: var(--text); background: var(--surface); }
+.leaf.num { cursor: pointer; }
+
+/* state columns: name | value | unit | [trend] | plot */
+.st .tr, .st .th { grid-template-columns: minmax(0, 1fr) 160px 46px 24px; }
+.st.sparks .tr, .st.sparks .th { grid-template-columns: minmax(0, 1fr) 160px 46px 104px 24px; }
+.st .spc { display: none; }
+.st.sparks .spc { display: block; }
+.spc svg.spark { margin: 0 4px; }
+
+/* config columns: name | value | applies | marks */
+.cf .tr, .cf .th { grid-template-columns: minmax(0, 1fr) 150px 82px 76px; }
+.cf .leaf .v { cursor: text; }
+.ed { width: 100%; font-family: var(--mono); font-size: 12px; text-align: right; border: 1px solid var(--info); border-radius: 4px; background: var(--field); padding: 1px 5px; height: 22px; }
+.marks { display: flex; gap: 6px; white-space: nowrap; font-size: 11.5px; justify-content: flex-end; }
+.dd { color: var(--info); }
+.uns { color: var(--live); }
+.pend { color: var(--restart); }
+.fsum { color: var(--muted); font-size: 11px; text-align: right; padding-right: 8px; font-family: var(--ui); }
+.ap.mix { color: var(--muted); }
+
+/* plot pane */
+.ph { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.ph h2 { font-size: 13px; margin: 0 auto 0 0; font-weight: 600; }
+.ph select { border: 1px solid var(--border); background: var(--field); border-radius: 6px; padding: 2px 4px; font-size: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: none; padding: 2px 8px; font-size: 12px; cursor: pointer; color: var(--muted); }
+.seg button.on { background: var(--selected); color: var(--text); }
+.plots { flex: 1 1 auto; min-height: 0; position: relative; padding: 8px 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.plots canvas { flex: 1 1 0; min-height: 0; }
+.empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 24px; font-size: 12.5px; }
+.legend { flex: none; border-top: 1px solid var(--border); max-height: 40%; overflow: auto; }
+.lg { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto 22px; gap: 8px; align-items: center; padding: 4px 10px; font-size: 12px; }
+.lg:hover { background: var(--hover); }
+.lg .sw { width: 10px; height: 10px; border-radius: 2px; }
+.lg .lk { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.lg .lv { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; min-width: 90px; }
+.lg .lmm { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.lg .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+.lg .x:hover { color: var(--text); }
+
+/* inspector */
+.ins { flex: 1 1 auto; overflow: auto; padding: 14px 16px; }
+.crumbs { font-size: 11.5px; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
+.ins-k { font-family: var(--mono); font-size: 15px; font-weight: 600; margin: 2px 0 8px; overflow-wrap: anywhere; }
+.ins-tags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.ins-now { font-family: var(--mono); font-size: 22px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.ins-now .arrow { color: var(--restart); }
+.ins dl { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 5px 10px; margin: 0 0 14px; font-size: 12px; }
+.ins dt { color: var(--muted); }
+.ins dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+.ins dd.ui { font-family: var(--ui); }
+.ins-edit { display: flex; gap: 6px; margin-bottom: 8px; }
+.ins-in { flex: 1 1 auto; min-width: 0; font-family: var(--mono); border: 1px solid var(--border); background: var(--field); border-radius: 6px; padding: 3px 8px; font-size: 12px; }
+.ins-in.bad { border-color: var(--error); }
+.note { font-size: 12px; color: var(--muted); margin: 6px 0 0; line-height: 1.5; }
+.ins h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; font-weight: 600; }
+.klist { display: flex; flex-direction: column; }
+.klist button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; text-align: left; border: 0; background: none; padding: 3px 4px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.klist button:hover { background: var(--hover); }
+.klist .kk { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.klist .kv { font-family: var(--mono); color: var(--muted); }
+.stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 4px; }
+.stat div { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
+.stat b { display: block; font-family: var(--mono); font-size: 18px; font-weight: 600; }
+.stat span { font-size: 11.5px; color: var(--muted); }
+
+/* confirm dialog */
+.dlg-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 80; display: flex; align-items: center; justify-content: center; }
+.dlg { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; width: 420px; max-width: calc(100vw - 32px); box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.dlg h3 { margin: 0 0 6px; font-size: 14px; }
+.dlg p { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.dlg .row { display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+<script src="fixture.js"></script>
+<script src="shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  var panes = SC.shell({ variant: "V1 · tview workbench" }), fx = SC.fx, ROW_H = 26;
+
+  /* ---------- small helpers ---------- */
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function load(k) { try { return localStorage.getItem("v1tview." + k); } catch (e) { return null; } }
+  function save(k, v) { try { localStorage.setItem("v1tview." + k, v); } catch (e) { /* private window: per-viewer convenience only */ } }
+  function plural(n, one, many) { return n + " " + (n === 1 ? one : (many || one + "s")); }
+  function cfgText(v) { return v === null || v === undefined ? "nan" : String(v); }
+  function lvlMark(l) { return l === "error" ? "✖ error" : l === "warn" ? "▲ warn" : ""; }
+
+  // A virtualised list: only the rows in view (plus a margin) are DOM nodes, so a 1024-row folder stays fast.
+  function VList(host, render) {
+    var sc = document.createElement("div"), inner = document.createElement("div"), win = document.createElement("div");
+    sc.className = "vl"; inner.className = "vl-in"; win.className = "vl-win";
+    inner.appendChild(win); sc.appendChild(inner); host.appendChild(sc);
+    var items = [], from = -1, to = -1, raf = 0, api;
+    function draw(force) {
+      var h = sc.clientHeight || 700, a = Math.max(0, Math.floor(sc.scrollTop / ROW_H) - 8), b = Math.min(items.length, a + Math.ceil(h / ROW_H) + 16);
+      if (!force && a === from && b === to) return;
+      from = a; to = b; win.style.top = (a * ROW_H) + "px";
+      var frag = document.createDocumentFragment();
+      api.onDraw && api.onDraw();
+      for (var i = a; i < b; i++) frag.appendChild(render(items[i], i));
+      win.replaceChildren(frag);
+    }
+    sc.addEventListener("scroll", function () { if (!raf) raf = requestAnimationFrame(function () { raf = 0; draw(false); }); });
+    api = {
+      el: sc,
+      set: function (list) { items = list; inner.style.height = (list.length * ROW_H) + "px"; draw(true); },
+      redraw: function () { draw(true); },
+      items: function () { return items; },
+      reveal: function (i) { var top = i * ROW_H, h = sc.clientHeight || 400; if (top < sc.scrollTop || top + ROW_H > sc.scrollTop + h) sc.scrollTop = Math.max(0, top - h / 3); draw(true); }
+    };
+    return api;
+  }
+  function flatten(node, isOpen, out, depth) {
+    node.children.forEach(function (c) { out.push({ f: c, depth: depth }); if (isOpen(c)) flatten(c, isOpen, out, depth + 1); });
+    node.rows.forEach(function (r) { out.push({ r: r, node: node, depth: depth }); });
+    return out;
+  }
+  function chainTo(node, key) { // folder nodes from the root down to the one holding `key`
+    if (node.rows.some(function (r) { return r.key === key; })) return [node];
+    for (var i = 0; i < node.children.length; i++) { var c = chainTo(node.children[i], key); if (c) return [node].concat(c); }
+    return null;
+  }
+  function findNode(node, path) {
+    if (node.path === path) return node;
+    for (var i = 0; i < node.children.length; i++) { var n = findNode(node.children[i], path); if (n) return n; }
+    return null;
+  }
+  // Draggable boundary; the right pane's width is remembered per viewer.
+  function splitter(split, right, key, def) {
+    var w = parseInt(load(key) || "", 10); right.style.width = (isNaN(w) ? def : w) + "px";
+    split.addEventListener("mousedown", function (e) {
+      e.preventDefault(); split.classList.add("drag");
+      var box = split.parentNode.getBoundingClientRect();
+      function mv(ev) { var nw = Math.max(300, Math.min(box.width - 300 - 5, box.right - ev.clientX)); right.style.width = nw + "px"; window.dispatchEvent(new Event("v1-resize")); }
+      function up() { split.classList.remove("drag"); document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", up); save(key, parseInt(right.style.width, 10)); }
+      document.addEventListener("mousemove", mv); document.addEventListener("mouseup", up);
+    });
+    split.addEventListener("dblclick", function () { right.style.width = def + "px"; save(key, def); window.dispatchEvent(new Event("v1-resize")); });
+  }
+  function confirmDlg(title, body, okText, go) {
+    var bg = document.createElement("div"); bg.className = "dlg-bg";
+    bg.innerHTML = '<div class="dlg" role="dialog" aria-modal="true"><h3>' + esc(title) + '</h3><p>' + body + '</p><div class="row">' +
+      '<button class="sc-btn" data-a="no">Cancel</button><button class="sc-btn primary" data-a="ok">' + esc(okText) + '</button></div></div>';
+    function close() { bg.remove(); document.removeEventListener("keydown", key); }
+    function key(e) { if (e.key === "Escape") close(); if (e.key === "Enter") { close(); go(); } }
+    bg.addEventListener("click", function (e) { var a = e.target.getAttribute("data-a"); if (a === "ok") { close(); go(); } else if (a === "no" || e.target === bg) close(); });
+    document.addEventListener("keydown", key);
+    document.body.appendChild(bg); bg.querySelector('[data-a="ok"]').focus();
+  }
+
+  /* =================================== STATE =================================== */
+  var S = { open: new Set(), q: "", sparks: load("sparks") !== "0", series: [], seconds: parseInt(load("seconds") || "60", 10), layout: load("layout") || "overlay", vis: new Map() };
+  panes.state.innerHTML =
+    '<div class="wb st" id="st">' +
+      '<div class="wb-tool">' +
+        '<button class="sum ok" id="st-sum"></button><span class="grow"></span>' +
+        '<input class="srch" id="st-q" type="search" placeholder="Filter channels  (e.g. temp, pid)" aria-label="Filter channels">' +
+        '<label class="tg" id="st-sp-l" title="Show a 30 s trend beside every numeric channel"><input type="checkbox" id="st-sp"> Sparklines</label>' +
+        '<button class="sc-btn" id="st-exp">Expand all</button><button class="sc-btn" id="st-col">Collapse all</button>' +
+      '</div>' +
+      '<div class="wb-main">' +
+        '<div class="wb-left"><div class="th"><span>Channel</span><span style="text-align:right;padding-right:8px">Value</span><span>Unit</span><span class="spc">Last 30 s</span><span></span></div><div class="vh" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></div>' +
+        '<div class="wb-split" title="Drag to resize · double-click to reset"></div>' +
+        '<div class="wb-right" id="st-plot">' +
+          '<div class="ph"><h2>Plot <span class="cnt" id="st-pn"></span></h2>' +
+            '<span class="seg" id="st-lay"><button data-l="overlay">Overlay</button><button data-l="stack">Stack</button></span>' +
+            '<select id="st-win" aria-label="Window"><option value="10">10 s</option><option value="60">60 s</option><option value="120">120 s</option></select>' +
+            '<button class="sc-btn" id="st-pause">Pause</button><button class="sc-btn" id="st-clear">Clear</button></div>' +
+          '<div class="plots" id="st-plots"></div>' +
+          '<div class="legend" id="st-legend"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="wb-strip"><span class="msg muted" id="st-msg"></span><span class="muted mono" id="st-hz"></span></div>' +
+    '</div>';
+  var st = panes.state.querySelector("#st"), stRight = st.querySelector("#st-plot");
+  splitter(st.querySelector(".wb-split"), stRight, "st.w", 460);
+  var stList = VList(st.querySelector(".vh"), stRow);
+  stList.onDraw = function () { S.vis.clear(); };
+  var stRoot = SC.tree(fx.state);
+  // calm start: only the biggest folder open (the main channel group, for any driver), the rest folded
+  var biggest = stRoot.children.slice().sort(function (a, b) { return b.count - a.count; })[0];
+  if (biggest) S.open.add(biggest.path);
+
+  function stTree() {
+    var q = S.q.toLowerCase();
+    return q ? SC.tree(fx.state.filter(function (r) { return r.key.toLowerCase().indexOf(q) >= 0; })) : stRoot;
+  }
+  function stRebuild() {
+    var root = stTree(), forced = !!S.q;
+    stList.set(flatten(root, function (n) { return forced || S.open.has(n.path); }, [], 0));
+  }
+  function seriesOf(key) { for (var i = 0; i < S.series.length; i++) if (S.series[i].row.key === key) return S.series[i]; return null; }
+  function stRow(it) {
+    var d = document.createElement("div"), pad = 6 + it.depth * 16;
+    if (it.f) {
+      var open = S.q || S.open.has(it.f.path);
+      d.className = "tr fold";
+      d.innerHTML = '<span class="nm" style="padding-left:' + pad + 'px"><span class="cr">' + (open ? "▼" : "▶") + '</span><span class="fn">' + esc(it.f.name) + '</span><span class="cnt">' + it.f.count + '</span></span>';
+      d.onclick = function () { if (S.q) return; S.open.has(it.f.path) ? S.open.delete(it.f.path) : S.open.add(it.f.path); stRebuild(); };
+      return d;
+    }
+    var r = it.r, num = SC.isNumeric(r), s = seriesOf(r.key), lvl = SC.level(r);
+    d.className = "tr leaf" + (num ? " num" : "");
+    d.title = r.key + (num ? "  ·  click or right-click to plot" : "");
+    d.innerHTML = '<span class="nm" style="padding-left:' + pad + 'px"><span class="cr"></span>' +
+      (s ? '<span class="pc" style="background:' + colorOf(s) + '"></span>' : "") +
+      '<span class="ln">' + esc(SC.leafName(r, it.node)) + '</span><span class="mk ' + (lvl ? "lvl-" + lvl : "") + '">' + lvlMark(lvl) + '</span></span>' +
+      '<span class="v' + (lvl ? " lvl-" + lvl : "") + '">' + esc(SC.fmt(r)) + '</span><span class="u">' + esc(r.unit || "") + '</span>' +
+      '<span class="spc">' + (num && S.sparks ? SC.spark(r, 96, 16) : "") + '</span>' +
+      (num ? '<button class="add" title="' + (s ? "Remove from plot" : "Add to plot") + '">' + (s ? "×" : "+") + '</button>' : "<span></span>");
+    if (num) {
+      d.onclick = function () { togglePlot(r); };
+      d.oncontextmenu = function (e) { e.preventDefault(); if (!seriesOf(r.key)) togglePlot(r); };
+    }
+    S.vis.set(r.key, { r: r, v: d.querySelector(".v"), mk: d.querySelector(".mk"), sp: d.querySelector(".spc"), num: num });
+    return d;
+  }
+  function colorOf(s) { var pal = SC.colors(); return pal[s.slot % pal.length]; }
+  function togglePlot(r) {
+    var s = seriesOf(r.key);
+    if (s) S.series.splice(S.series.indexOf(s), 1);
+    else {
+      var used = S.series.map(function (x) { return x.slot; }), slot = 0; while (used.indexOf(slot) >= 0) slot++;
+      S.series.push({ row: r, slot: slot });
+      if (S.series.length >= 2) SC.walkSync(1);
+    }
+    stList.redraw(); plotRebuild();
+  }
+
+  // plot pane
+  var plotsEl = st.querySelector("#st-plots"), legendEl = st.querySelector("#st-legend"), canvases = [];
+  function plotRebuild() {
+    st.querySelector("#st-pn").textContent = S.series.length ? "· " + S.series.length : "";
+    st.querySelectorAll("#st-lay button").forEach(function (b) { b.classList.toggle("on", b.dataset.l === S.layout); });
+    st.querySelector("#st-win").value = String(S.seconds);
+    plotsEl.innerHTML = ""; canvases = [];
+    if (!S.series.length) {
+      plotsEl.innerHTML = '<div class="empty">Click a channel (or its +, or right-click it) to plot it here.<br>Add several to overlay and compare them.</div>';
+    } else {
+      var n = S.layout === "stack" ? S.series.length : 1;
+      for (var i = 0; i < n; i++) { var c = document.createElement("canvas"); c.className = "sc-chart"; plotsEl.appendChild(c); canvases.push(c); }
+    }
+    legendEl.innerHTML = S.series.map(function (s, i) {
+      return '<div class="lg" data-i="' + i + '"><span class="sw" style="background:' + colorOf(s) + '"></span><span class="lk" title="Show in the tree">' + esc(s.row.key) + '</span>' +
+        '<span class="lv"></span><span class="lmm"></span><button class="x" title="Remove">×</button></div>';
+    }).join("");
+    legendEl.style.display = S.series.length ? "" : "none";
+    plotDraw(true);
+  }
+  function plotDraw(legendToo) {
+    if (SC.tab !== "state" || !S.series.length) return;
+    var avail = plotsEl.clientHeight - 8, gap = 6, n = canvases.length;
+    canvases.forEach(function (c, i) {
+      var h = Math.max(60, Math.floor((avail - gap * (n - 1)) / n));
+      var ser = S.layout === "stack" ? [S.series[i]] : S.series;
+      SC.chart(c, ser.map(function (s) { return { row: s.row, color: colorOf(s) }; }), { seconds: S.seconds, height: h });
+    });
+    if (legendToo) legendEl.querySelectorAll(".lg").forEach(function (el, i) {
+      var s = S.series[i], stt = SC.stats(s.row, S.seconds), u = s.row.unit ? " " + s.row.unit : "";
+      el.querySelector(".lv").textContent = SC.fmt(s.row) + u;
+      el.querySelector(".lmm").textContent = stt.min === null ? "" : SC.fmt(s.row, stt.min) + " … " + SC.fmt(s.row, stt.max);
+    });
+  }
+  legendEl.addEventListener("click", function (e) {
+    var lg = e.target.closest(".lg"); if (!lg) return; var s = S.series[+lg.dataset.i];
+    if (e.target.classList.contains("x")) togglePlot(s.row); else stReveal(s.row.key);
+  });
+  st.querySelector("#st-lay").addEventListener("click", function (e) { var l = e.target.dataset.l; if (!l) return; S.layout = l; save("layout", l); plotRebuild(); });
+  st.querySelector("#st-win").onchange = function () { S.seconds = parseInt(this.value, 10); save("seconds", S.seconds); plotDraw(true); };
+  var pauseBtn = st.querySelector("#st-pause");
+  pauseBtn.onclick = function () { SC.pause(!SC.paused); pauseBtn.textContent = SC.paused ? "Resume" : "Pause"; pauseBtn.classList.toggle("primary", SC.paused); stStatus(); };
+  st.querySelector("#st-clear").onclick = function () { S.series = []; stList.redraw(); plotRebuild(); };
+
+  function stReveal(key) {
+    S.q = ""; st.querySelector("#st-q").value = "";
+    (chainTo(stRoot, key) || []).forEach(function (n) { if (n.path) S.open.add(n.path); });
+    stRebuild();
+    var items = stList.items();
+    for (var i = 0; i < items.length; i++) if (items[i].r && items[i].r.key === key) {
+      stList.reveal(i);
+      var row = S.vis.get(key); if (row) { var tr = row.v.parentNode; tr.classList.remove("flash"); void tr.offsetWidth; tr.classList.add("flash"); }
+      break;
+    }
+  }
+  // the one-line answer first: are all channels in range?
+  var sumEl = st.querySelector("#st-sum"), sumKey = null;
+  function stSummary() {
+    var bad = [];
+    fx.state.forEach(function (r) { var l = SC.level(r); if (l) bad.push({ r: r, l: l }); });
+    bad.sort(function (a, b) { return (a.l === "error" ? 0 : 1) - (b.l === "error" ? 0 : 1); });
+    if (!bad.length) { sumEl.className = "sum ok"; sumEl.textContent = "✓ All " + fx.state.length + " channels within their limits"; sumKey = null; sumEl.title = ""; return; }
+    var nE = bad.filter(function (b) { return b.l === "error"; }).length, nW = bad.length - nE;
+    sumEl.className = "sum lvl-" + bad[0].l; sumKey = bad[0].r.key; sumEl.title = "Show it in the tree";
+    sumEl.textContent = (nE ? "✖ " + plural(nE, "error") : "") + (nE && nW ? " · " : "") + (nW ? "▲ " + plural(nW, "warning") : "") + " — " + bad[0].r.key + " = " + SC.fmt(bad[0].r) + " " + (bad[0].r.unit || "");
+  }
+  sumEl.onclick = function () { if (sumKey) stReveal(sumKey); };
+  function stStatus() {
+    var n = fx.state.length, numeric = fx.state.filter(SC.isNumeric).length;
+    st.querySelector("#st-msg").textContent = plural(n, "channel") + " · " + numeric + " numeric · " + plural(S.series.length, "plotted series", "plotted series") + " · click a numeric row to plot, right-click to add";
+    st.querySelector("#st-hz").textContent = SC.paused ? "⏸ paused" : "● live 10 Hz";
+  }
+  var spCb = st.querySelector("#st-sp");
+  function setSparks(on) { S.sparks = on; spCb.checked = on; st.classList.toggle("sparks", on); save("sparks", on ? "1" : "0"); stList.redraw(); }
+  spCb.onchange = function () { setSparks(spCb.checked); if (spCb.checked) SC.walkSync(0); };
+  var qT = 0;
+  st.querySelector("#st-q").addEventListener("input", function (e) { clearTimeout(qT); var v = e.target.value; qT = setTimeout(function () { S.q = v.trim(); stRebuild(); }, 60); });
+  st.querySelector("#st-exp").onclick = function () { (function walk(n) { n.children.forEach(function (c) { S.open.add(c.path); walk(c); }); })(stRoot); stRebuild(); };
+  st.querySelector("#st-col").onclick = function () { S.open.clear(); stRebuild(); };
+
+  var tickN = 0;
+  SC.onTick(function () {
+    tickN++;
+    if (SC.tab !== "state") return;
+    S.vis.forEach(function (o) {
+      var v = SC.value(o.r), l = SC.level(o.r, v);
+      o.v.textContent = SC.fmt(o.r, v);
+      o.v.className = "v" + (l ? " lvl-" + l : ""); o.mk.className = "mk" + (l ? " lvl-" + l : ""); o.mk.textContent = lvlMark(l);
+      if (o.num && S.sparks && tickN % 2 === 0) o.sp.innerHTML = SC.spark(o.r, 96, 16);
+    });
+    plotDraw(tickN % 3 === 0);
+    if (tickN % 5 === 0) stSummary();
+  });
+
+  /* ================================ CONFIGURATION ================================ */
+  var C = { open: new Set(), q: "", chip: "all", sel: "", editing: null, agg: {} };
+  panes.config.innerHTML =
+    '<div class="wb cf" id="cf">' +
+      '<div class="wb-tool">' +
+        '<input class="srch" id="cf-q" type="search" placeholder="Search 2116 settings  (e.g. pid kp)" aria-label="Search settings">' +
+        '<div class="chips" id="cf-chips"></div><span class="grow"></span>' +
+        '<button class="sc-btn" id="cf-exp">Expand all</button><button class="sc-btn" id="cf-col">Collapse all</button>' +
+      '</div>' +
+      '<div class="wb-main">' +
+        '<div class="wb-left"><div class="th"><span>Setting</span><span style="text-align:right;padding-right:8px">Value</span><span>Applies</span><span style="text-align:right">Marks</span></div><div class="vh" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></div>' +
+        '<div class="wb-split" title="Drag to resize · double-click to reset"></div>' +
+        '<div class="wb-right" id="cf-ins"><div class="ins"></div></div>' +
+      '</div>' +
+      '<div class="wb-strip" id="cf-strip"><span class="msg" id="cf-msg"></span>' +
+        '<button class="sc-btn" id="cf-revert">Revert</button><button class="sc-btn" id="cf-save">Save</button><button class="sc-btn" id="cf-restart">Restart</button></div>' +
+    '</div>';
+  var cf = panes.config.querySelector("#cf"), insEl = cf.querySelector(".ins");
+  splitter(cf.querySelector(".wb-split"), cf.querySelector("#cf-ins"), "cf.w", 420);
+  var cfList = VList(cf.querySelector(".vh"), cfRow), cfRoot = SC.tree(fx.config), cfView = cfRoot;
+
+  var CHIPS = [["all", "All"], ["live", "⚡ Live"], ["restart", "↻ Restart"], ["nondefault", "● Not default"]];
+  function chipMatch(r) {
+    if (C.chip === "live" || C.chip === "restart") return r.applies === C.chip;
+    if (C.chip === "nondefault") return SC.cfgStatus(r).changedFromDefault;
+    return true;
+  }
+  function cfRows() { var q = C.q.toLowerCase().split(/\s+/).filter(Boolean); return fx.config.filter(function (r) { var k = r.key.toLowerCase(); return chipMatch(r) && q.every(function (w) { return k.indexOf(w) >= 0; }); }); }
+  function computeAgg() {
+    var agg = {};
+    fx.config.forEach(function (r) {
+      var s = SC.cfgStatus(r), p = r.key.split("."), k = "";
+      for (var i = 0; i < p.length; i++) {
+        var a = agg[k] || (agg[k] = { live: 0, restart: 0, nd: 0, un: 0, pr: 0, ex: 0, n: 0 });
+        a.n++; a[r.applies]++; if (s.changedFromDefault) a.nd++; if (s.unsaved) a.un++; if (s.pendingRestart) a.pr++; if (s.differsExpected) a.ex++;
+        if (i < p.length - 1) k = k ? k + "." + p[i] : p[i]; else break;
+      }
+    });
+    C.agg = agg;
+  }
+  function cfRebuild() {
+    var rows = cfRows(), filtered = !!C.q || C.chip !== "all";
+    cfView = filtered ? SC.tree(rows) : cfRoot;
+    // WHY auto-open only small results: "Live" matches 2040 keys; forcing all open would be the flat dump Zach called annoying.
+    var forced = filtered && rows.length <= 300;
+    C.forced = forced;
+    cfList.set(flatten(cfView, function (n) { return forced || C.open.has(n.path); }, [], 0));
+    var counts = SC.counts(), nAll = fx.config.length;
+    var cnt = { all: nAll, live: counts.live, restart: counts.restart, nondefault: counts.nonDefault };
+    cf.querySelector("#cf-chips").innerHTML = CHIPS.map(function (c) {
+      return '<button class="chipb' + (C.chip === c[0] ? " on" : "") + '" data-chip="' + c[0] + '">' + c[1] + '<span class="n">' + cnt[c[0]] + '</span></button>';
+    }).join("");
+  }
+  function marksHtml(r, s) {
+    var m = "";
+    if (s.pendingRestart) m += '<span class="pend" title="Held until Save + Restart">↻</span>';
+    if (s.unsaved) m += '<span class="uns" title="Not saved to flash yet">✎</span>';
+    if (s.differsExpected) m += '<span class="lvl-warn" title="Expected ' + esc(cfgText(r.expected)) + ' (' + esc(r.expected_source || "") + ')">≠ exp</span>';
+    if (s.changedFromDefault) m += '<span class="dd" title="Differs from default ' + esc(cfgText(r.default)) + '">●</span>';
+    return m;
+  }
+  function valueHtml(r, s) {
+    return s.pendingRestart ? esc(cfgText(r.value)) + ' <span class="pend">→ ' + esc(cfgText(r.pending_restart)) + '</span>' : esc(cfgText(r.value));
+  }
+  function cfRow(it) {
+    var d = document.createElement("div"), pad = 6 + it.depth * 16;
+    if (it.f) {
+      var f = it.f, a = C.agg[f.path] || {}, open = C.forced || C.open.has(f.path);
+      d.className = "tr fold" + (C.sel === "f:" + f.path ? " sel" : "");
+      var ap = a.restart && a.live ? '<span class="ap mix" title="' + a.live + ' live · ' + a.restart + ' restart">⚡ ↻ mixed</span>' : a.restart ? '<span class="ap restart">↻ restart</span>' : '<span class="ap live">⚡ live</span>';
+      var bits = [];
+      if (a.nd) bits.push(a.nd + " changed");
+      d.innerHTML = '<span class="nm" style="padding-left:' + pad + 'px"><span class="cr">' + (open ? "▼" : "▶") + '</span><span class="fn">' + esc(f.name) + '</span><span class="cnt">' + f.count + '</span></span>' +
+        '<span class="fsum">' + bits.join(" · ") + '</span><span>' + ap + '</span><span class="marks">' +
+        (a.pr ? '<span class="pend" title="' + a.pr + ' held until restart">↻' + a.pr + '</span>' : "") +
+        (a.un ? '<span class="uns" title="' + a.un + ' not saved">✎' + a.un + '</span>' : "") +
+        (a.ex ? '<span class="lvl-warn" title="' + a.ex + ' differ from expected">≠' + a.ex + '</span>' : "") +
+        (a.nd ? '<span class="dd" title="' + a.nd + ' differ from default">●</span>' : "") + '</span>';
+      d.onclick = function () {
+        if (!C.forced) { C.open.has(f.path) ? C.open.delete(f.path) : C.open.add(f.path); }
+        C.sel = "f:" + f.path; cfRebuild(); inspect();
+      };
+      return d;
+    }
+    var r = it.r, s = SC.cfgStatus(r);
+    d.className = "tr leaf" + (C.sel === r.key ? " sel" : "");
+    d.dataset.key = r.key;
+    d.title = r.key;
+    d.innerHTML = '<span class="nm" style="padding-left:' + pad + 'px"><span class="cr"></span><span class="ln">' + esc(SC.leafName(r, it.node)) + '</span>' +
+      (r.safety ? '<span class="tag safety" title="Safety setting: asks before changing">safety</span>' : "") + '</span>' +
+      '<span class="v" title="Double-click to edit">' + valueHtml(r, s) + (r.unit ? ' <span class="u">' + esc(r.unit) + '</span>' : "") + '</span>' +
+      '<span>' + (r.applies === "live" ? '<span class="ap live" title="Takes effect immediately">⚡ live</span>' : '<span class="ap restart" title="Takes effect after Save + Restart">↻ restart</span>') + '</span>' +
+      '<span class="marks">' + marksHtml(r, s) + '</span>';
+    d.onclick = function () { if (C.editing) return; select(r.key); };
+    d.querySelector(".v").ondblclick = function (e) { e.stopPropagation(); select(r.key); inlineEdit(d.querySelector(".v"), r); };
+    return d;
+  }
+  function select(key) { C.sel = key; cfList.redraw(); inspect(); SC.walkSync(3); }
+  function inlineEdit(cell, r) {
+    C.editing = r.key;
+    var cur = r.pending_restart !== undefined ? r.pending_restart : r.value;
+    cell.innerHTML = '<input class="ed" value="' + esc(cfgText(cur)) + '" aria-label="New value for ' + esc(r.key) + '">';
+    var inp = cell.firstChild, done = false; inp.focus(); inp.select();
+    function finish(apply) {
+      if (done) return; done = true; C.editing = null;
+      if (apply && !commit(r, inp.value)) { done = false; C.editing = r.key; inp.classList.add("bad"); inp.style.borderColor = "var(--error)"; inp.focus(); return; }
+      cfList.redraw();
+    }
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); e.stopPropagation(); });
+    inp.addEventListener("blur", function () { if (!done) finish(false); });
+    inp.addEventListener("click", function (e) { e.stopPropagation(); });
+  }
+  // validate + (for safety keys) confirm, then SC.setConfig. Returns false when the text is not a valid value.
+  function commit(r, text) {
+    var v = String(text).trim();
+    if (r.type !== "string" && v !== "nan" && (v === "" || isNaN(Number(v)))) return false;
+    if (r.type === "int" && v !== "nan" && !Number.isInteger(Number(v))) return false;
+    var cur = r.pending_restart !== undefined ? r.pending_restart : r.value;
+    if (String(cur) === v) return true;
+    function go() { SC.setConfig(r.key, v); SC.walkSync(4); }
+    if (r.safety) confirmDlg("Change a safety setting?", '<b class="mono">' + esc(r.key) + '</b>: <span class="mono">' + esc(cfgText(cur)) + " → " + esc(v) + "</span>.<br>" +
+      (r.applies === "live" ? "This takes effect on the board immediately." : "It takes effect after Save + Restart."), "Change it", go);
+    else go();
+    return true;
+  }
+  function crumbs(path) { return path ? path.split(".").map(esc).join(" › ") : "configuration"; }
+  function inspect() {
+    if (C.sel.indexOf("f:") === 0 || !C.sel) return inspectFolder(C.sel.slice(2));
+    var r = SC.cfg(C.sel); if (!r) return inspectFolder("");
+    var s = SC.cfgStatus(r), dot = r.key.lastIndexOf(".");
+    var ram = r.pending_restart !== undefined ? r.pending_restart : r.value, u = r.unit ? " " + esc(r.unit) : "";
+    insEl.innerHTML =
+      '<div class="crumbs">' + crumbs(dot > 0 ? r.key.slice(0, dot) : "") + '</div><div class="ins-k">' + esc(r.key.slice(dot + 1)) + '</div>' +
+      '<div class="ins-tags">' + (r.applies === "live" ? '<span class="ap live">⚡ live</span>' : '<span class="ap restart">↻ needs restart</span>') +
+        (r.safety ? '<span class="tag safety">safety · asks first</span>' : "") + '<span class="tag">' + esc(r.type) + '</span>' +
+        (s.differsExpected ? '<span class="tag lvl-warn" style="border-color:currentColor">≠ expected</span>' : "") + '</div>' +
+      '<div class="ins-now">' + esc(cfgText(r.value)) + u + (s.pendingRestart ? ' <span class="arrow">→ ' + esc(cfgText(r.pending_restart)) + u + '</span>' : "") + '</div>' +
+      '<dl>' +
+        '<dt>Running</dt><dd>' + esc(cfgText(r.value)) + u + '</dd>' +
+        (s.pendingRestart ? '<dt>After restart</dt><dd class="pend">' + esc(cfgText(r.pending_restart)) + u + '</dd>' : "") +
+        '<dt>Stored (flash)</dt><dd>' + esc(cfgText(r.stored)) + u + (s.unsaved ? ' <span class="uns">✎ not saved</span>' : "") + '</dd>' +
+        '<dt>Default</dt><dd>' + esc(cfgText(r.default)) + u + (s.changedFromDefault ? ' <span class="dd">● changed</span>' : ' <span class="muted">(= default)</span>') + '</dd>' +
+        (r.expected !== undefined ? '<dt>Expected</dt><dd>' + esc(cfgText(r.expected)) + u + (s.differsExpected ? ' <span class="lvl-warn">≠ differs</span>' : ' <span class="muted">✓ matches</span>') +
+          '<br><span class="muted" style="font-family:var(--ui)">from ' + esc(r.expected_source || "—") + '</span></dd>' : "") +
+        '<dt>Applies</dt><dd class="ui">' + (r.applies === "live" ? "Immediately — Save keeps it across a restart" : "After Save + Restart — the board keeps running the old value until then") + '</dd>' +
+        '<dt>Key</dt><dd>' + esc(r.key) + '</dd>' +
+      '</dl>' +
+      '<div class="ins-edit"><input class="ins-in" id="ins-in" value="' + esc(cfgText(ram)) + '" aria-label="New value"><button class="sc-btn primary" id="ins-set">Set</button></div>' +
+      '<div class="ins-edit"><button class="sc-btn" id="ins-def"' + (s.changedFromDefault ? "" : " disabled") + '>Reset to default (' + esc(cfgText(r.default)) + ')</button>' +
+        (r.expected !== undefined && s.differsExpected ? '<button class="sc-btn" id="ins-exp">Set to expected (' + esc(cfgText(r.expected)) + ')</button>' : "") + '</div>' +
+      '<p class="note">Double-click a value in the tree to edit it in place · Enter applies · Esc cancels.</p>';
+    var inp = insEl.querySelector("#ins-in");
+    function set(v) { if (!commit(r, v)) { inp.classList.add("bad"); inp.focus(); } }
+    insEl.querySelector("#ins-set").onclick = function () { set(inp.value); };
+    inp.onkeydown = function (e) { if (e.key === "Enter") set(inp.value); if (e.key === "Escape") inp.value = cfgText(ram); };
+    insEl.querySelector("#ins-def").onclick = function () { set(cfgText(r.default)); };
+    var ex = insEl.querySelector("#ins-exp"); if (ex) ex.onclick = function () { set(cfgText(r.expected)); };
+  }
+  function inspectFolder(path) {
+    var a = C.agg[path] || { n: 0, live: 0, restart: 0, nd: 0, un: 0, pr: 0, ex: 0 };
+    var inside = fx.config.filter(function (r) { return !path || r.key.indexOf(path + ".") === 0; });
+    function list(title, rows, val) {
+      if (!rows.length) return "";
+      return '<h3>' + title + ' <span class="cnt">' + rows.length + '</span></h3><div class="klist">' + rows.slice(0, 40).map(function (r) {
+        return '<button data-k="' + esc(r.key) + '"><span class="kk">' + esc(path ? r.key.slice(path.length + 1) : r.key) + '</span><span class="kv">' + val(r) + '</span></button>';
+      }).join("") + (rows.length > 40 ? '<span class="note">… and ' + (rows.length - 40) + ' more — use the ● Not default filter</span>' : "") + '</div>';
+    }
+    var exp = inside.filter(function (r) { return SC.cfgStatus(r).differsExpected; });
+    var pend = inside.filter(function (r) { var s = SC.cfgStatus(r); return s.unsaved || s.pendingRestart; });
+    var nd = inside.filter(function (r) { return SC.cfgStatus(r).changedFromDefault; });
+    insEl.innerHTML = '<div class="crumbs">' + (path ? "folder" : "whole device") + '</div><div class="ins-k">' + (path ? crumbs(path) : esc(fx.entity.name)) + '</div>' +
+      '<div class="stat"><div><b>' + a.n + '</b><span>settings</span></div><div><b>' + a.live + '</b><span>⚡ apply live</span></div><div><b>' + a.restart + '</b><span>↻ need restart</span></div></div>' +
+      '<p class="note">' + (exp.length ? '<span class="lvl-warn">▲ ' + plural(exp.length, "setting") + ' differ' + (exp.length === 1 ? "s" : "") + ' from the expected record.</span> ' : "✓ Nothing differs from the expected record. ") +
+        plural(a.nd, "setting") + ' changed from default.</p>' +
+      list("Differs from expected", exp, function (r) { return esc(cfgText(r.value)) + " ≠ " + esc(cfgText(r.expected)); }) +
+      list("Unsaved or waiting", pend, function (r) { return r.pending_restart !== undefined ? esc(cfgText(r.value)) + " → " + esc(cfgText(r.pending_restart)) + " ↻" : esc(cfgText(r.stored)) + " → " + esc(cfgText(r.value)) + " ✎"; }) +
+      list("Changed from default", nd, function (r) { return esc(cfgText(r.default)) + " → " + esc(cfgText(r.pending_restart !== undefined ? r.pending_restart : r.value)); });
+    insEl.querySelectorAll(".klist button").forEach(function (b) { b.onclick = function () { cfReveal(b.dataset.k); }; });
+  }
+  function cfReveal(key) {
+    var r = SC.cfg(key); if (!r) return;
+    if (!chipMatch(r) || (C.q && r.key.toLowerCase().indexOf(C.q.toLowerCase()) < 0)) { C.q = ""; cf.querySelector("#cf-q").value = ""; C.chip = "all"; }
+    (chainTo(cfRoot, key) || []).forEach(function (n) { if (n.path) C.open.add(n.path); });
+    C.sel = key; cfRebuild();
+    var items = cfList.items();
+    for (var i = 0; i < items.length; i++) if (items[i].r && items[i].r.key === key) { cfList.reveal(i); break; }
+    var tr = cf.querySelector('.tr[data-key="' + CSS.escape(key) + '"]'); if (tr) { tr.classList.remove("flash"); void tr.offsetWidth; tr.classList.add("flash"); }
+    inspect();
+  }
+  // bottom strip: the edit session, tview style
+  function cfStrip() {
+    var lu = 0, ru = 0, waits = 0;
+    fx.config.forEach(function (r) { var s = SC.cfgStatus(r); if (s.unsaved && !s.pendingRestart) lu++; else if (s.unsaved) ru++; else if (s.pendingRestart) waits++; });
+    var parts = [];
+    if (lu) parts.push('<span class="uns">✎ ' + plural(lu, "live change") + ' not saved</span> <span class="muted">(running now; lost on restart)</span>');
+    if (ru) parts.push('<span class="pend">↻ ' + plural(ru, "restart change") + ' not saved</span>');
+    if (waits) parts.push('<span class="pend">↻ ' + plural(waits, "saved change") + (waits === 1 ? " waits" : " wait") + ' for a restart</span>');
+    cf.querySelector("#cf-msg").innerHTML = parts.length ? parts.join(' <span class="muted">·</span> ') : '<span class="muted">✓ All settings saved · the board runs what is stored</span>';
+    var sv = cf.querySelector("#cf-save"), rv = cf.querySelector("#cf-revert"), rs = cf.querySelector("#cf-restart");
+    sv.disabled = !(lu || ru); sv.classList.toggle("primary", !!(lu || ru));
+    rv.disabled = !(lu || ru || waits);
+    rs.classList.toggle("primary", !(lu || ru) && !!waits);
+    rs.title = waits || ru ? "Reboot the board so restart-only settings take effect" : "Reboot the board";
+  }
+  cf.querySelector("#cf-save").onclick = function () { SC.save(); };
+  cf.querySelector("#cf-revert").onclick = function () { SC.revert(); };
+  cf.querySelector("#cf-restart").onclick = function () {
+    var c = SC.counts(), lost = fx.config.filter(function (r) { var s = SC.cfgStatus(r); return s.unsaved; }).length;
+    confirmDlg("Restart the board?", "The board reboots and runs what is stored in flash." + (lost ? '<br><b class="lvl-warn">▲ ' + plural(lost, "unsaved change") + " will be lost</b> — Save first to keep " + (lost === 1 ? "it" : "them") + "." : "") +
+      (c.pendingRestart && !lost ? "<br>" + plural(c.pendingRestart, "saved restart change") + " will take effect." : ""), "Restart", function () { SC.restart(); });
+  };
+  cf.querySelector("#cf-chips").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-chip]"); if (!b) return; C.chip = b.dataset.chip; cfRebuild();
+    if (C.chip === "nondefault") SC.walkSync(2);
+  });
+  var cqT = 0;
+  cf.querySelector("#cf-q").addEventListener("input", function (e) { clearTimeout(cqT); var v = e.target.value; cqT = setTimeout(function () { C.q = v.trim(); cfRebuild(); }, 80); });
+  cf.querySelector("#cf-exp").onclick = function () { (function walk(n) { n.children.forEach(function (c) { C.open.add(c.path); walk(c); }); })(cfView); cfRebuild(); };
+  cf.querySelector("#cf-col").onclick = function () { C.open.clear(); cfRebuild(); };
+  SC.onConfig(function () { computeAgg(); cfRebuild(); if (!C.editing) inspect(); cfStrip(); });
+
+  /* ---------- first paint ---------- */
+  computeAgg(); cfRebuild(); inspect(); cfStrip();
+  setSparks(S.sparks); stRebuild(); stStatus(); stSummary();
+  var firstMoving = fx.state.filter(function (r) { return SC.isNumeric(r) && SC.moving(r); })[0];
+  if (firstMoving) S.series.push({ row: firstMoving, slot: 0 });
+  plotRebuild();
+  function refresh() { stList.redraw(); cfList.redraw(); plotRebuild(); stStatus(); }
+  window.addEventListener("sc-tab", function () { setTimeout(refresh, 0); });
+  window.addEventListener("resize", refresh);
+  window.addEventListener("v1-resize", function () { plotDraw(false); });
+  window.addEventListener("sc-mode", function () { stList.redraw(); plotRebuild(); });
+
+  /* ---------- manual walkthrough (both tabs) ---------- */
+  function movingNumeric(n) { return fx.state.filter(function (r) { return SC.isNumeric(r) && SC.moving(r); }).slice(0, n); }
+  SC.walk([
+    { label: "Live channels", tab: "state", target: "#st-sp-l",
+      caption: "Every channel sits in a folder tree from its dot name; the Sparklines toggle adds a 30 s trend beside each numeric value.",
+      run: function () { S.q = ""; st.querySelector("#st-q").value = ""; if (biggest) S.open.add(biggest.path); setSparks(true); stRebuild(); } },
+    { label: "Plot to compare", tab: "state", target: "#st-legend",
+      caption: "Click any numeric channel (or right-click, or +) to add it to the plot; series overlay with a legend of now, min and max.",
+      run: function () {
+        S.series = movingNumeric(3).map(function (r, i) { return { row: r, slot: i }; }); S.layout = "overlay";
+        if (S.series[0]) stReveal(S.series[0].row.key); plotRebuild();
+      } },
+    { label: "Nested config", tab: "config", target: '#cf-chips [data-chip="nondefault"]',
+      caption: "2116 settings fold into a tree; the Not default chip narrows it to the keys someone changed, each marked live ⚡ or restart ↻.",
+      run: function () { C.q = ""; cf.querySelector("#cf-q").value = ""; C.chip = "nondefault"; C.sel = ""; cfRebuild(); inspect(); } },
+    { label: "Inspect a setting", tab: "config", target: "#cf-ins",
+      caption: "Select a setting to see running, stored, default and expected values with where the expectation comes from.",
+      run: function () {
+        var r = fx.config.filter(function (x) { return SC.cfgStatus(x).differsExpected; })[0] || fx.config.filter(function (x) { return SC.cfgStatus(x).changedFromDefault; })[0];
+        if (r) cfReveal(r.key);
+      } },
+    { label: "Edit + restart", tab: "config", target: "#cf-strip",
+      caption: "Double-click a value to edit; a restart-only key is held (→ new value) and the strip says what is unsaved and what waits for a restart.",
+      run: function () {
+        // the restart-only, non-safety numeric setting with the shortest key (a top-level knob, any driver)
+        var r = fx.config.filter(function (x) { return x.applies === "restart" && !x.safety && x.type !== "string" && typeof x.stored === "number"; })
+          .sort(function (a, b) { return a.key.split(".").length - b.key.split(".").length || a.key.length - b.key.length; })[0];
+        if (!r) return;
+        SC.setConfig(r.key, r.stored + 1); cfReveal(r.key);
+      } }
+  ]);
+})();
+</script>
+</body>
+</html>
