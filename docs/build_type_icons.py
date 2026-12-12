@@ -93,9 +93,11 @@ def apply_picks(spec: str) -> None:
         icon = by_key.get(key)
         if icon is None or ref not in icon.candidates:
             raise SystemExit(f"--picks: {item!r} is not one of the five candidates for a known type")
-        entry = re.compile(r'(IconType\("' + re.escape(key) + r'", .*?\), )(\d+)(,\n\s*)"(?:[^"\\]|\\.)*"\)', re.S)
+        # WHY [^\n]: the match must stay inside this one entry; `.*?` with re.S once ran on past an entry whose why is
+        # followed by `was=` and rewrote the NEXT types' picks (2026-12-11: adapter/servo/joint picks landed on bus/camera).
+        entry = re.compile(r'(IconType\("' + re.escape(key) + r'", [^\n]*\), )(\d+)(,\n\s*)"(?:[^"\\\n]|\\.)*"(, was="[^"\n]*")?\)')
         why = f"Zach's pick, from the report ({datetime.date.today()})"
-        text, count = entry.subn(lambda m: f'{m.group(1)}{icon.candidates.index(ref)}{m.group(3)}"{why}")', text, count=1)
+        text, count = entry.subn(lambda m: f'{m.group(1)}{icon.candidates.index(ref)}{m.group(3)}"{why}"{m.group(4) or ""})', text, count=1)
         if count != 1:
             raise SystemExit(f"--picks: could not find {key!r} in {path}")
     path.write_text(text)
@@ -157,7 +159,7 @@ body{{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans
 h1{{font-size:22px;margin:0 0 4px}}h2{{font-size:17px;margin:32px 0 8px}}h3{{font-size:15px;margin:0}}code{{font:12px ui-monospace,monospace;color:var(--mut)}}
 .lede{{font-size:15px}}section{{border-top:1px solid var(--line);padding:16px 0}}.ex{{margin:2px 0 10px;color:var(--mut)}}
 .grid{{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}}@media(max-width:700px){{.grid{{grid-template-columns:repeat(2,1fr)}}}}
-.c{{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}}.c.pick{{border:2px solid var(--acc)}}.c.was{{cursor:default;opacity:.6;border-style:dashed}}.c.was .tag{{display:block;color:var(--mut)}}.grid.six{{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.c{{position:relative;box-sizing:border-box;margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}}.c.pick{{border:2px solid var(--acc)}}.c.was{{cursor:default;opacity:.6;border-style:dashed}}.c.was .tag{{display:block;color:var(--mut)}}.grid.six{{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .c{{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;position:relative}}
 .c:hover{{border-color:var(--mut)}}.c:focus-visible{{outline:2px solid var(--you);outline-offset:2px}}
 .c .tag{{display:none;position:absolute;top:6px;right:6px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--acc)}}.c.pick .tag{{display:block}}

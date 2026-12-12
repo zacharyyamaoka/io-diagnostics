@@ -52,3 +52,27 @@ def test_a_component_row_draws_its_contracts_icon():
     icon = lambda contract: subscriber.records_for("can/11", "CAN 11", contract, {}, {}, source="t", period_s=1.0,
                                                    address="unix:x")[0].get("icon")
     assert [icon("servo"), icon("camera/rgbd"), icon("")] == ["servo", "camera", None]
+
+
+def test_applying_a_pick_changes_only_that_type(tmp_path):
+    """--picks once ran past an entry carrying `was=` and rewrote the NEXT types' picks (2026-12-11: adapter/servo/joint
+    picks landed on CAN bus and camera). Applying one type's pick must leave every other entry byte for byte."""
+
+    import importlib.util
+    import shutil
+    spec = importlib.util.spec_from_file_location("build_type_icons", ROOT / "docs" / "build_type_icons.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    (tmp_path / "docs").mkdir()
+    shutil.copy(ROOT / "docs" / "type_icons.py", tmp_path / "docs" / "type_icons.py")
+    build.ROOT = tmp_path
+    before = (tmp_path / "docs" / "type_icons.py").read_text().splitlines()
+    by_key = {icon.key: icon for icon in build.TYPES}
+    for key in ("adapter", "joint", "camera"):  # two with was=, one without
+        icon = by_key[key]
+        other = next(ref for ref in icon.candidates if ref != icon.candidates[icon.pick])
+        build.apply_picks(f"{key}={other}")
+    after = (tmp_path / "docs" / "type_icons.py").read_text().splitlines()
+    changed = {line.split('"')[1] for old, line in zip(before, after) if old != line and line.lstrip().startswith("IconType(")}
+    assert changed == {"adapter", "joint", "camera"} and len(before) == len(after)
+    assert "\n".join(after).count('was="') == "\n".join(before).count('was="')

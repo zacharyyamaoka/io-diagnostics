@@ -20,6 +20,11 @@ CUSTOM: dict[str, str] = {
     "chip-sine": '<rect x="4" y="4" width="16" height="16" rx="2" /><path d="M2 9h2" /><path d="M2 15h2" /><path d="M20 9h2" /><path d="M20 15h2" /><path d="M9 2v2" /><path d="M15 2v2" /><path d="M9 20v2" /><path d="M15 20v2" /><path d="M7.5 12c1.5-4 3-4 4.5 0s3 4 4.5 0" />',
     "round-board": '<circle cx="12" cy="12" r="10" /><rect x="9" y="9" width="6" height="6" rx="1" /><path d="M6.5 6.5h.01" /><path d="M17.5 6.5h.01" /><path d="M6.5 17.5h.01" /><path d="M17.5 17.5h.01" />',
     "board-on-motor": '<rect x="2" y="3" width="12" height="4" rx="1" /><path d="M5 5h.01" /><path d="M8 7v2" /><rect x="2" y="9" width="12" height="12" rx="2" /><path d="M14 13h2v4h-2" /><path d="M16 15h6" />',
+    # three phase holes on one edge (Zach, 2026-12-11: "a board with 3 holes in it on the top edge for the 3 phases (or
+    # mabye the bottom edge) try both"), the chip that drives them below/above
+    "board-holes-top": '<rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="7.5" cy="7" r="1" /><circle cx="12" cy="7" r="1" /><circle cx="16.5" cy="7" r="1" /><rect x="9" y="12" width="6" height="5" rx="1" />',
+    "board-holes-bottom": '<rect x="3" y="3" width="18" height="18" rx="2" /><rect x="9" y="7" width="6" height="5" rx="1" /><circle cx="7.5" cy="17" r="1" /><circle cx="12" cy="17" r="1" /><circle cx="16.5" cy="17" r="1" />',
+    "round-board-holes": '<circle cx="12" cy="12" r="10" /><circle cx="7.5" cy="9" r="1" /><circle cx="12" cy="6.5" r="1" /><circle cx="16.5" cy="9" r="1" /><rect x="9.5" y="12.5" width="5" height="4.5" rx="1" />',
     # ----- motor (a BLDC: a can with a shaft, as on the rack)
     "motor-side": '<rect x="2" y="6" width="12" height="12" rx="2" /><path d="M14 8h2v8h-2" /><path d="M16 12h6" /><path d="M6 6v12" />',
     "motor-face": '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="3" /><path d="M7.8 7.8h.01" /><path d="M16.2 7.8h.01" /><path d="M7.8 16.2h.01" /><path d="M16.2 16.2h.01" />',
