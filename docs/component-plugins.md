@@ -46,8 +46,9 @@ args = { can_id = 11, backend = "firmware_twin" }
    `attach` parts: use the given address.
 2. Subscribe with `like_keras.ports.PortClient` (the client `lk echo` uses), wait for a value on each port (`wait_s`, default 5 s),
    then one more beat for fresh ones.
-3. Print the entity, the status, and one `reading` on the contract's page. A port that stays silent is an error status
-   `NoPortValue` naming it. A part whose type has no robot_components component is an error `NoComponent`: RobotDx opens no other
+3. Print the entity, the status, and one `reading` on the contract's page. A silent health port (`current_state`, `diagnostics`, `depth`) makes the row's one
+   `<row>: ports` status an error `NoPortValue` naming it; a silent `current_config` (published on change) is only said there, never an
+   error (PEP 0028). Status names never depend on what arrived, so a port that speaks again clears its own error. A part whose type has no robot_components component is an error `NoComponent`: RobotDx opens no other
    way to it.
 
 ## A device whose driver knows what is under it: `owner` (PEP 0016)

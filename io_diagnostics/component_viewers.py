@@ -1,7 +1,7 @@
 """Open in Rerun / Open in Foxglove for a component's row: THAT component's view, streamed by its own deployment's data recorder.
 
 A plugged device runs as one like_keras deployment (``lk start <device key>``, served at ``$XDG_RUNTIME_DIR/like_keras/<name>.sock``);
-started with ``--record rerun,foxglove`` it carries a DataRecorder whose backends draw robot_component_viz's standard view of every
+started with ``--stream --rerun`` (like_keras A94; A87's ``--record rerun,foxglove`` is its deprecated alias) it carries a DataRecorder whose backends draw robot_component_viz's standard view of every
 component (tabs Overview, State, Config, Logs, Dx). The running deployment says where they stream in its datasheet (like_keras A87):
 
     sheet["recorder"] = {"backends": [{"kind": "rerun", "web": ..., "grpc": ..., "tabs": ["self (CAN bus)", "can1 (servo)"]},
@@ -38,12 +38,17 @@ from io_diagnostics.rerun_links import (FIELD, FOXGLOVE_FIELD, OUT_ABSENT, OUT_L
 HELLO, DESCRIBE = 1, 2  # like_keras attach frames (CONTRACT §9.3): u32 length (kind + payload) | u8 kind | payload
 TIMEOUT_S = 0.5
 CACHE_S = 2.0
-RECORD = "rerun,foxglove"
+# WHY A94's flags (like_keras origin/main, 2026-12-12): --stream = the live viewers (a lazy Foxglove), --rerun adds Rerun; --record now
+# means a lossless MCAP file, and A87's value form "--record rerun,foxglove" survives only as a deprecated alias
+STREAM_FLAGS = "--stream --rerun"
+HELD_CACHE_S = 15.0  # how long one ``lk status <device>`` answer stands (it takes ~1 s: never on a page's request)
 OUT_TAB, OUT_COMPONENT, OUT_LAYOUT, OUT_DEPLOYMENT, OUT_NOTE = "tab", "component", "layout", "deployment", "note"
 ABSENT_NO_DEPLOYMENT = "No like_keras deployment runs for this device"
 ABSENT_NO_RECORDER = "Its like_keras deployment runs without a data recorder"
 ABSENT_NO_BACKEND = "Its data recorder has no {name} backend"
 ABSENT_NO_WEB = "Its Rerun backend serves no web viewer (open it natively)"
+ABSENT_HELD = "Another process holds this device (not a like_keras deployment)"
+PENDING = {"state": "pending", "why": "asking lk status whether another process holds this device"}
 BOARD = re.compile(r"^can/?(\d+)$")
 OUT_GRPC, OUT_LAYOUT_ID = "grpc", "layout_id"
 # robot_component_viz's publisher uploads each generated layout as an org layout and writes {<realpath of the layout file>: <uuid>};
@@ -170,16 +175,64 @@ def start_command(device_key: str, *, running_name: str | None = None) -> str:
     """The one line that starts the device's deployment with its recorder; a running one without it is stopped first
     (``lk start`` refuses a running name: no replace, like_keras A79)."""
 
-    start = f"{_lk()} start {device_key} --record {RECORD}"
+    start = f"{_lk()} start {device_key} {STREAM_FLAGS}"
     return f"{_lk()} stop {running_name} && {start}" if running_name else start
 
 
-def answers(device_key: str, rel: str, address: str | None, sheet: dict | None) -> dict[str, dict]:
+class Holders:
+    """Whether another process holds a device: ``lk status <device> --json`` (like_keras A79: a Target's holders give state
+    ``held-by-other``), asked off the request thread and cached ``HELD_CACHE_S``. ``of`` answers at once: the cached object, or
+    ``PENDING`` while the first answer is on its way."""
+
+    def __init__(self, *, status=None, spawn=None, clock=time.monotonic):
+        from io_diagnostics import owner_control  # noqa: PLC0415
+
+        self.status = status or (lambda device: owner_control.status(device))
+        self.spawn = spawn or (lambda work: threading.Thread(target=work, name="io-lk-status", daemon=True).start())
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.cache: dict[str, tuple[float, dict]] = {}
+        self.asking: set[str] = set()
+
+    def of(self, device_key: str) -> dict:
+        now = self.clock()
+        with self.lock:
+            hit = self.cache.get(device_key)
+            fresh = hit is not None and now - hit[0] < HELD_CACHE_S
+            if fresh or device_key in self.asking:
+                return hit[1] if hit is not None else PENDING
+            self.asking.add(device_key)
+        self.spawn(lambda: self._ask(device_key))
+        with self.lock:
+            hit = self.cache.get(device_key)
+        return hit[1] if hit is not None else PENDING
+
+    def _ask(self, device_key: str) -> None:
+        try:
+            found, _code = self.status(device_key)
+        except Exception as error:  # noqa: BLE001  WHY: a broken lk says so on the row, it never takes the page down
+            found = {"state": "refused", "why": f"{type(error).__name__}: {error}"}
+        with self.lock:
+            self.cache[device_key] = (self.clock(), found if isinstance(found, dict) else {"state": "refused", "why": str(found)})
+            self.asking.discard(device_key)
+
+
+def answers(device_key: str, rel: str, address: str | None, sheet: dict | None, *, held: dict | None = None) -> dict[str, dict]:
     """``{"rerun": ..., "foxglove": ...}`` for a row ``rel`` under the device: links to its deployment's recorder, on that
-    component's tab / layout, or why not with the command that fixes it."""
+    component's tab / layout, or why not with the command that fixes it. ``held``: the device's ``lk status`` object (or
+    ``PENDING``) when no deployment answers; None = nothing known against starting it.
+
+    WHY no start command while another process holds the device, or while that is not known yet (2026-12-12: the belt's fdcanusb
+    12038DC8 offered "lk start ..." while the belt's dora node, pid 3212, had its port open): a start would open a port in use."""
 
     if address is None or sheet is None:
-        absent = {OUT_ABSENT: ABSENT_NO_DEPLOYMENT, OUT_START_CMD: start_command(device_key)}
+        state = (held or {}).get("state")
+        if state == "held-by-other":
+            absent = {OUT_ABSENT: ABSENT_HELD, OUT_NOTE: str(held.get("why") or "another process holds it")}
+        elif state == "pending":
+            absent = {OUT_ABSENT: ABSENT_NO_DEPLOYMENT, OUT_NOTE: PENDING["why"]}
+        else:
+            absent = {OUT_ABSENT: ABSENT_NO_DEPLOYMENT, OUT_START_CMD: start_command(device_key)}
         return {FIELD: dict(absent), FOXGLOVE_FIELD: dict(absent)}
     name = str((sheet.get("attach") or {}).get("name") or launcher.device_name(device_key))
     recorder = sheet.get("recorder")
@@ -230,10 +283,15 @@ def answers(device_key: str, rel: str, address: str | None, sheet: dict | None) 
 
 
 _SHEETS = Sheets()
+_HOLDERS = Holders()
 
 
 def sheets() -> Sheets:
     return _SHEETS
+
+
+def holders() -> Holders:
+    return _HOLDERS
 
 
 def clear_cache() -> None:
@@ -241,3 +299,5 @@ def clear_cache() -> None:
 
     with _SHEETS.lock:
         _SHEETS.cache.clear()
+    with _HOLDERS.lock:
+        _HOLDERS.cache.clear()

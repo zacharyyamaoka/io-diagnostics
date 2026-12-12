@@ -2692,7 +2692,8 @@ class Host:
         if address is None and self._device_claim(path, self.read_view()) is None:
             return None
         rel = relative(path, found["device_path"]) or ""
-        return component_viewers.answers(found["device"], rel, address, sheet)
+        held = component_viewers.holders().of(found["device"]) if address is None else None
+        return component_viewers.answers(found["device"], rel, address, sheet, held=held)
 
     def _rig_names(self) -> dict[str, str]:
         return {expected_module.rig_path(rig): rig.name for rig in self.shown_setup.manifest.rigs}

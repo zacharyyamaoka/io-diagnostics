@@ -326,10 +326,26 @@ def _edge(parent: str, via: str | None) -> dict:
 CONTRACT_ICONS = {"servo": "servo", "motor": "motor", "joint": "joint", "camera": "camera", "can_bus": "adapter"}
 
 
+# WHY health is the state and diagnostics ports and never current_config (2026-12-12, the stable RobotDx on the real fdcanusb
+# 272813EF: every servo row read error "canN__current_config sent nothing in 5 s" while its state streamed ~75 Hz): a component
+# publishes its config once and on a change, so a reader that comes later hears nothing until like_keras latches it for late
+# subscribers. When it does, subscribe() takes that latched value like any other (a subscriber first gets each Out's cached latest);
+# until then a silent config is a fact about when it last changed, not about the device's health.
+ON_CHANGE = frozenset({"settings"})
+
+
 def records_for(entity: str, title: str, contract_key: str, got: dict, missing: dict, *, source: str, period_s: float,
-                address: str, hardware_id: str = "", parent: str = "", via: str | None = None, kind: str = "node") -> list[dict]:
-    """The lines for one part: its entity, one status per standard port (the component's own diagnostics verdict, or why a
-    port is silent), and its ``reading`` on the contract's page (state as ``value``, settings as ``sources.settings``)."""
+                address: str, hardware_id: str = "", parent: str = "", via: str | None = None, kind: str = "node",
+                status_title: str | None = None) -> list[dict]:
+    """The lines for one part: its entity, its ``component`` status (the component's own diagnostics verdict), one ``ports``
+    status (which of its health ports, state and diagnostics and any EXTRA_PORTS, stayed silent), and its ``reading`` on the
+    contract's page (state as ``value``, settings as ``sources.settings``).
+
+    ``status_title`` names the statuses (default ``title``). WHY every status, every run, under a name that never depends on what
+    arrived (2026-12-12, the D405 read "stale, no update for 5533 s" while it streamed ~29 Hz): the host keeps each status name's
+    last report (runner.JobCache merges), so a name sent once and never again ages to STALE and outranks the live verdict."""
+
+    named = status_title or title
 
     stamp = time.time()
     common = {"schema": SCHEMA, "path": entity, "source": source, "stamp": stamp, "expected_period_s": period_s}
@@ -339,22 +355,24 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
                           "hardware_id": hardware_id or f"like_keras:{source}/{entity}", "owner": source}]
     if contract_key.split("/")[0] in CONTRACT_ICONS:
         lines[0]["icon"] = CONTRACT_ICONS[contract_key.split("/")[0]]
+    via_value = [{"key": "via", "value": f"like_keras component ports at {address}"}]
     record = got.get("diagnostics")
     if record is not None:
         level = record.level if record.level in LEVELS else "unknown"
-        status = {**common, "record": "status", "name": f"{title}: component", "level": level, "message": record.message,
-                  "values": [{"key": "via", "value": f"like_keras component ports at {address}"}]}
+        status = {**common, "record": "status", "name": f"{named}: component", "level": level, "message": record.message,
+                  "values": via_value}
         if level != "ok":
             status["code"] = record.code or "ComponentDiagnostics"
         if record.mode:
             status["mode"] = record.mode
         if record.uptime_s is not None and math.isfinite(record.uptime_s):
             status["uptime_s"] = record.uptime_s
-        lines.append(status)
-    for port_source, why in sorted(missing.items()):
-        lines.append({**common, "record": "status", "name": f"{title}: {({**PORTS, **EXTRA_PORTS}).get(port_source, port_source)}",
-                      "level": "error",
-                      "code": "NoPortValue", "message": why})
+    else:
+        # WHY still sent: its last verdict must not linger and go stale; the ports status says which port was silent
+        status = {**common, "record": "status", "name": f"{named}: component", "level": "unknown", "code": "NoDiagnostics",
+                  "message": "no diagnostics this run (see ports)", "values": via_value}
+    lines.append(status)
+    lines.append(ports_status(missing, named=named, common=common))
     if "state" in got:
         reading = {**common, "record": "reading", "page": contract_key, "value": joined_state(got)}
         if "settings" in got:
@@ -363,6 +381,20 @@ def records_for(entity: str, title: str, contract_key: str, got: dict, missing: 
     if "settings" in got:
         lines += config_lines(entity, got["settings"], source=source)
     return lines
+
+
+def ports_status(missing: Mapping[str, str], *, named: str, common: dict) -> dict:
+    """The row's one ``ports`` status: error ``NoPortValue`` naming each silent health port, else ok; a silent on-change port
+    (current_config) is said in the message, never a level."""
+
+    names = {**PORTS, **EXTRA_PORTS}
+    silent = {source: why for source, why in sorted(missing.items()) if source not in ON_CHANGE}
+    quiet = [names.get(source, source) for source in sorted(missing) if source in ON_CHANGE]
+    later = f"; {', '.join(quiet)} not heard (published on change)" if quiet else ""
+    if silent:
+        return {**common, "record": "status", "name": f"{named}: ports", "level": "error", "code": "NoPortValue",
+                "message": "; ".join(silent.values()) + later}
+    return {**common, "record": "status", "name": f"{named}: ports", "level": "ok", "message": "health ports answer" + later}
 
 
 # robot_components' tiers (``current_config.header.meta["apply"]``) -> the config record's ``applies`` (docs/state-config-v1.md §8).
@@ -579,12 +611,57 @@ class NoOwner(RuntimeError):
     """The device is claimed by its driver but no owner deployment answers on its socket: RobotDx starts none (it only attaches)."""
 
 
+def device_nodes(device: Mapping, *, sys_root: Path = Path("/sys")) -> list[str]:
+    """The /dev nodes of a USB device's interfaces (``ttyACM1``, ``video4``), read from sysfs by its port (``1-7``); [] without one."""
+
+    port = str((device.get("attrs") or {}).get("port") or "")
+    if not port:
+        return []
+    found = []
+    for interface in sorted((sys_root / "bus" / "usb" / "devices" / port).glob(f"{port}:*")):
+        for kind in ("tty", "video4linux"):
+            found += [f"/dev/{node.name}" for node in sorted((interface / kind).glob("*"))]
+    return found
+
+
+def held_by(device: Mapping, *, sys_root: Path = Path("/sys"), proc: Path = Path("/proc")) -> list[str]:
+    """``"pid N (comm) has /dev/X"`` for every other process with one of the device's nodes open (a /proc pass over those nodes only).
+
+    WHY (2026-12-12): with no deployment answering, the belt's fdcanusb 12038DC8 row said "start it: ..." while the belt's dora node
+    (pid 3212) had its port open; pyserial opens an fdcanusb without a lock, so a second opener silently steals bytes. A device
+    another process holds is never offered a start: RobotDx names the holder and stops there."""
+
+    nodes = set(device_nodes(device, sys_root=sys_root))
+    if not nodes:
+        return []
+    own, found = os.getpid(), []
+    for folder in sorted(proc.glob("[0-9]*"), key=lambda path: int(path.name)):
+        if int(folder.name) == own:
+            continue
+        try:
+            targets = {os.readlink(link) for link in (folder / "fd").iterdir()} & nodes
+        except OSError:  # gone, or not ours to look at
+            continue
+        if targets:
+            try:
+                comm = (folder / "comm").read_text().strip()
+            except OSError:
+                comm = "?"
+            found += [f"pid {folder.name} ({comm}) has {node}" for node in sorted(targets)]
+    return found
+
+
 def owner_address(table: Mapping, device: Mapping) -> str:
     """``unix:<socket>`` of the device's owner, the first of its names that answers. Raises NoOwner (RobotDx starts none here)."""
 
     keys = device_keys(device)
     socket_path = next((path for key in keys if answers(path := sockets_dir() / f"{key}.sock")), None)
     if socket_path is None:
+        holders = held_by(device)
+        if holders:
+            # WHY no hint at all: following it would open a port another process is using (see held_by)
+            raise NoOwner(f"claimed by {table['plugin']}; no like_keras deployment runs for it, and another process holds it: "
+                          f"{'; '.join(holders)} (RobotDx offers no start while it does)")
         hint = f" (start it: {table['owner_hint'].format(serial=device.get('serial') or '', key=keys[0] if keys else '')})" \
             if table.get("owner_hint") else ""
         where = sockets_dir() / f"{keys[0]}.sock" if keys else "no socket (the device has no USB ids)"
@@ -638,8 +715,10 @@ def owner_lines(table: dict, device: Mapping, *, source: str, period_s: float, w
         title = label_of(row["got"].get("state"), row["path"] or source, row["got"].get("settings"))
         if (line := utilities_line(row, source=source)) is not None:
             lines.append(line)
+        # WHY the row's path (or the plugin) names its statuses, not ``title``: the title comes from the state, which a silent
+        # run does not have, so statuses named after it would change name between runs and leave orphans to go stale
         found = records_for(row["path"], title, row["contract"] or "", row["got"], row["missing"], source=source,
-                            period_s=period_s, address=address, via=row["via"] or "")
+                            period_s=period_s, address=address, via=row["via"] or "", status_title=row["path"] or source)
         if not row["path"]:
             # WHY no entity line for the device row: it is the OS's (name, hardware id); the owner adds its status and page only
             found = [line for line in found if line["record"] != "entity"]

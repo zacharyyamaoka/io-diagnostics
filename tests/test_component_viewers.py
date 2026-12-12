@@ -5,7 +5,7 @@
 The device's like_keras deployment (served at ``$XDG_RUNTIME_DIR/like_keras/<device name>.sock``) says where its data recorder
 streams in its datasheet (like_keras A87: ``recorder.backends``). Here a stdlib stand-in serves that datasheet on a real unix
 socket with like_keras' own framing (HELLO, DESCRIBE), so the host's whole path runs: the row -> its USB device -> the socket ->
-the datasheet -> the row's ``rerun`` / ``foxglove`` fields. The real deployment (``lk run ... --record rerun,foxglove``) is proved
+the datasheet -> the row's ``rerun`` / ``foxglove`` fields. The real deployment (``lk run ... --stream --rerun``; A87 wrote it ``--record rerun,foxglove``) is proved
 end to end by tools/prove_component_viewers.sh.
 
 WHY (Zach, 2026-12-11): every like_keras component has a standard view (tabs Overview, State, Config, Logs, Dx), streamed by starting
@@ -157,14 +157,14 @@ def test_a_deployment_without_a_recorder_says_so_with_the_one_line_that_starts_i
     for field in ("rerun", "foxglove"):
         assert "url" not in found[field] and found[field]["absent"] == component_viewers.ABSENT_NO_RECORDER
         lk = str(launcher.launcher_bin())
-        assert found[field]["start_cmd"] == f"{lk} stop {NAME} && {lk} start {KEY} --record rerun,foxglove"
+        assert found[field]["start_cmd"] == f"{lk} stop {NAME} && {lk} start {KEY} --stream --rerun"
 
 
 def test_no_deployment_says_so_with_the_start_command(runtime):
     found = answer(runtime, "")
     for field in ("rerun", "foxglove"):
         assert found[field]["absent"] == component_viewers.ABSENT_NO_DEPLOYMENT
-        assert found[field]["start_cmd"] == f"{launcher.launcher_bin()} start {KEY} --record rerun,foxglove"
+        assert found[field]["start_cmd"] == f"{launcher.launcher_bin()} start {KEY} --stream --rerun"
 
 
 def test_a_recorder_with_foxglove_only_links_foxglove_and_says_why_not_rerun(runtime, tmp_path):
@@ -174,7 +174,7 @@ def test_a_recorder_with_foxglove_only_links_foxglove_and_says_why_not_rerun(run
     finally:
         deployment.close()
     assert found["foxglove"]["url"] == rerun_links.foxglove_link(WS)
-    assert found["rerun"]["absent"] == "Its data recorder has no Rerun backend" and "--record rerun,foxglove" in found["rerun"]["start_cmd"]
+    assert found["rerun"]["absent"] == "Its data recorder has no Rerun backend" and "--stream --rerun" in found["rerun"]["start_cmd"]
 
 
 # ---------------------------------------------------------------------------------------------------- through the host
