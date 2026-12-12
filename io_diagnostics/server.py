@@ -75,7 +75,9 @@ FRAME_TYPES = {"jpeg": "image/jpeg", "png": "image/png"}
 MJPEG_BOUNDARY = "ioframe"
 MJPEG_STALE_S = 1.5  # an MJPEG stream skips a frame taken longer ago than this (a picture left from an earlier look)
 MJPEG_POLL_S = 0.5  # the longest an MJPEG stream waits for the host's next-frame signal before it looks again
-MJPEG_MAX_FPS = 30.0
+# WHY 60, not the cameras' 30 (2026-12-11, the acceptance test's fps line): a 30 fps camera's frames arrive with jitter, and a
+# 30 fps pacer held back each one that came < 33 ms after the last, so the next replaced it: 23-26 painted fps from a 30 fps camera
+MJPEG_MAX_FPS = 60.0
 RUN_PATH = re.compile(r"^/api/v1/runs/([0-9A-Za-z_-]+)(?:/(stream|cast|input|signal|resize))?$")
 RUN_WRITES = ("input", "signal", "resize")
 # WHY the whole tail, not [^/]+: a name with a (decoded or raw) separator in it is answered 400 BadName, not a quiet 404
