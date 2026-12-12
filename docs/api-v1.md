@@ -1011,7 +1011,7 @@ The latest checks (diagnostic statuses) of every entity in one answer (2026-10-2
 
 ```json
 {"history_window_s": 900.0, "visibility": {"usb:046d:c34b:KB1": "show"}, "dashboard": [],
- "depth_colormap": "Jet", "depth_equalize": true, "depth_min_m": 0.0, "depth_max_m": 6.0,
+ "depth_colormap": "Jet", "depth_equalize": true, "depth_min_m": 0.0, "depth_max_m": 6.0, "show_expected": false,
  "source": "default", "file": "/home/bam/.config/io-diagnostics/settings.toml", "note": "",
  "limits": {"history_window_s": {"min": 60.0, "max": 86400.0, "default": 900.0},
             "depth_colormap": {"choices": ["Jet", "Classic", "White to Black", "Black to White", "Bio", "Cold", "Warm", "Quantized", "Pattern", "Hue", "Turbo"], "default": "Jet"},
@@ -1032,6 +1032,11 @@ The latest checks (diagnostic statuses) of every entity in one answer (2026-10-2
   with a `spec` object (at most 60 tiles, 32 KB of JSON). The host stores it whole in the same file (a top-level JSON
   string, `dashboard = '[...]'`) and never reads inside a tile: the page owns the shape. `POST {"dashboard": [...]}`
   replaces it; a body with any refused key applies none of its keys.
+- `show_expected` (2026-12-11, Zach: "We just want to show what is actually plugged in at the moment"; docs/peps/0021): false by
+  default, View options' "Expected setup" switch. Off, `/state`, `/node`, the counts and the chip hold only what answers now: no rig
+  row, composite, "expected, not on USB", "Recently seen" or "stopped answering" line, no driver row whose presence is stale (remembered
+  or silent), and `expected_setup.rigs` / `composition.composites` are empty. An OS row is always drawn. A change applies at the next
+  refresh, without a restart. A hand-built host (tests, fixtures) keeps it on.
 - `depth_colormap`, `depth_equalize`, `depth_min_m`, `depth_max_m` (2026-10-24, Zach: "give the option to set the color map for
   the depth map"): how a camera's live depth picture is coloured, app-wide, shown in View options as "Depth colour map" (a select),
   "Depth equalization" (a switch) and, with equalization off, "Depth range" (metres). The choices are realsense-viewer's colour
