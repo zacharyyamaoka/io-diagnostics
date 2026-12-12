@@ -17,6 +17,7 @@ import json
 import os
 import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -35,6 +36,15 @@ DEVICE_ENTITY_ROOT = "entity_root"
 DEVICE_URL = "url"
 DEVICE_LIVE = "live"
 DEVICE_LAST_T = "last_t"
+# the recorder's Foxglove backend (data_recorder sinks.FoxgloveSink.status(), written into the same doc by its service)
+DOC_FOXGLOVE = "foxglove"
+FOX_URL = "url"
+FOX_CHANNELS = "channels"
+# WHY a default (2026-12-11): a recorder that predates the doc's `foxglove` section still serves Foxglove on the port its config
+# defaults to (data_recorder config.py `foxglove_port = 8765`, the port Foxglove's own "Open connection" dialog prefills); the
+# answer then says `assumed`, because nothing in the doc confirmed it
+DEFAULT_FOXGLOVE_WS = "ws://127.0.0.1:8765"
+FOXGLOVE_APP = "https://app.foxglove.dev/~/view?ds=foxglove-websocket&ds.url="
 
 # --- the field RobotDx attaches to a node ------------------------------------------------------------------------------------
 FIELD = "rerun"
@@ -42,6 +52,10 @@ OUT_URL, OUT_LABEL, OUT_LIVE, OUT_ABSENT, OUT_START_CMD = "url", "label", "live"
 ABSENT_NO_RECORDER = "Recorder not running"
 ABSENT_NOT_LISTED = "Not in the recorder's device list"
 CELL_LABEL = "Rerun cell view"
+FOXGLOVE_FIELD = "foxglove"
+OUT_WS, OUT_TOPICS, OUT_ASSUMED = "ws", "topics", "assumed"
+ABSENT_NO_TOPIC = "The recorder's Foxglove server has no topic for this device"
+FOXGLOVE_CELL_LABEL = "Foxglove cell view"
 
 STALE_AFTER_S = 10.0       # a doc not rewritten for this long means no recorder is running
 CACHE_S = 2.0              # a file is read at most this often; an http doc is refetched at most this often
@@ -101,6 +115,20 @@ def node_key(path: str, kind: str, hardware_id: str, identity: dict, child_ids: 
     if hardware_id and is_usb_camera(hardware_id, identity, child_ids):
         return usb_key(hardware_id, identity)
     return None
+
+
+def foxglove_link(websocket_url: str) -> str:
+    """The app.foxglove.dev link that opens ``websocket_url``: data_recorder sinks.open_in_foxglove's format, byte for byte (no
+    layoutId: the recorder publishes none). RobotDx never imports the recorder, so the format is written out here."""
+
+    return FOXGLOVE_APP + urllib.parse.quote(websocket_url, safe="")
+
+
+def under(channel: str, root: str) -> bool:
+    """Whether topic ``channel`` belongs to a device whose entity root is ``root``, by whole path segments."""
+
+    root = root.rstrip("/")
+    return bool(root) and (channel == root or channel.startswith(root + "/"))
 
 
 # --- the doc: a file read inline (cached), or a URL fetched on a thread ------------------------------------------------------
@@ -194,6 +222,31 @@ class Links:
                     OUT_LIVE: any(device.get(DEVICE_LIVE) for device in self.devices.values())}
         return {OUT_ABSENT: ABSENT_NOT_LISTED}
 
+    def foxglove_of(self, key: str, *, cell: bool = False) -> dict:
+        """The device's Foxglove answer: the recorder's one WebSocket server for the cell, when it carries a topic under the
+        device's entity root (any topic of the server for the host or a rig); otherwise why not, in the rerun field's words."""
+
+        if not self.fresh:
+            return self.of(key)  # the same "Recorder not running" (+ start command) as Rerun's
+        section = self.doc.get(DOC_FOXGLOVE)
+        section = section if isinstance(section, dict) and section.get(FOX_URL) else None
+        ws = str(section[FOX_URL]) if section else DEFAULT_FOXGLOVE_WS
+        found = {OUT_URL: foxglove_link(ws), OUT_WS: ws}
+        if section is None:
+            found[OUT_ASSUMED] = True
+        whole_cell = {**found, OUT_LABEL: FOXGLOVE_CELL_LABEL, OUT_LIVE: any(device.get(DEVICE_LIVE) for device in self.devices.values())}
+        entry = self.devices.get(key)
+        if entry is None:
+            return whole_cell if cell else {OUT_ABSENT: ABSENT_NOT_LISTED}
+        channels = section.get(FOX_CHANNELS) if section else None
+        if isinstance(channels, list):
+            topics = [str(channel) for channel in channels if under(str(channel), str(entry.get(DEVICE_ENTITY_ROOT) or ""))]
+            if not topics:
+                # WHY the host or a rig still opens: the server is the whole cell's, whatever the rig's own root is
+                return whole_cell if cell else {OUT_ABSENT: ABSENT_NO_TOPIC}
+            found[OUT_TOPICS] = topics
+        return {**found, OUT_LABEL: entry.get(DEVICE_LABEL) or key, OUT_LIVE: bool(entry.get(DEVICE_LIVE))}
+
 
 def links_now(source: Source | None = None, wall: float | None = None) -> Links:
     source = source or current_source()
@@ -227,7 +280,9 @@ def attach_tree(root: dict, rig_names: dict[str, str], links: Links | None = Non
             return node
         out = dict(node, children=children)
         if key is not None:
-            out[FIELD] = links.of(key, cell=node["path"] == HOST_PATH or node["kind"] == RIG_KIND)
+            cell = node["path"] == HOST_PATH or node["kind"] == RIG_KIND
+            out[FIELD] = links.of(key, cell=cell)
+            out[FOXGLOVE_FIELD] = links.foxglove_of(key, cell=cell)
         return out
 
     return walk(root)
@@ -241,4 +296,6 @@ def attach_node(node: dict, child_paths: list[str], entity_of, rig_names: dict[s
                    [(entity_of(child) or ("", {}))[0] or "" for child in child_paths], entity_of, rig_names)
     if key is None:
         return node
-    return dict(node, **{FIELD: (links or links_now()).of(key, cell=node["path"] == HOST_PATH or node["kind"] == RIG_KIND)})
+    links = links or links_now()
+    cell = node["path"] == HOST_PATH or node["kind"] == RIG_KIND
+    return dict(node, **{FIELD: links.of(key, cell=cell), FOXGLOVE_FIELD: links.foxglove_of(key, cell=cell)})

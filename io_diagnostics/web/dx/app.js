@@ -610,11 +610,49 @@ function withoutPlayback(text) {
   return stringifyBase(base);
 }
 
+// ---- Open in Rerun / Open in Foxglove: on every entity, always (docs/api-v1.md "The rerun field", "The foxglove field") ---------
+// WHY always two controls, never hidden (Zach, 2026-12-11: "every device ALWAYS has a button 'Open in Rerun' and 'Open in
+// Foxglove'"): a device no recorder streams keeps both, disabled, with the reason in words beside them, so the feature never
+// "disappears" (it did: only the classic header drew the Rerun link). Read-only: links only; the person's click opens them.
+const VIEWERS = [['rerun', 'Rerun'], ['foxglove', 'Foxglove']];
+const REASONS = {
+  'Recorder not running': "No recorder is streaming this device — start its deployment's data recorder",
+  "Not in the recorder's device list": "No recorder is streaming this device — add it to its deployment's data recorder",
+};
+const NOT_ELIGIBLE = 'The data recorder keeps no stream for this kind of part';
+const webUrl = (u) => /^https?:\/\//i.test(String(u || '').trim());
+/** One viewer's answer for a node: {href, live, label} to link, or {reason, cmd} to say why not. */
+function viewerOf(node, field) {
+  const r = node && node[field];
+  if (!r) return { reason: NOT_ELIGIBLE };
+  if (r.url && webUrl(r.url)) return { href: String(r.url).trim(), live: Boolean(r.live), label: r.label || '', assumed: Boolean(r.assumed) };
+  if (r.url) return { reason: `Not a web address: ${r.url}` };
+  return { reason: REASONS[r.absent] || r.absent || NOT_ELIGIBLE, cmd: r.start_cmd || '' };
+}
+/** The two controls and the reasons line, as HTML; the same text is the same drawing (no redraw while nothing changed). */
+function openHtml(node) {
+  const parts = [], why = [];
+  for (const [field, name] of VIEWERS) {
+    const v = viewerOf(node, field);
+    if (v.href) {
+      const title = `${v.label ? `${v.label} · ` : ''}${v.live ? 'streaming now' : 'listed by the recorder, not streaming now'}${v.assumed ? ' · the recorder\'s default port, not confirmed by it' : ''}`;
+      parts.push(`<a class="dx-btn dx-open-btn" data-dx-open="${field}" data-state="${v.live ? 'live' : 'idle'}" href="${esc(v.href)}" target="_blank" rel="noopener" title="${esc(title)}"><span class="dx-open-dot${v.live ? ' on' : ''}" aria-hidden="true"></span>Open in ${name} ↗</a>`);
+    } else {
+      parts.push(`<button type="button" class="dx-btn dx-open-btn" data-dx-open="${field}" data-state="off" disabled aria-describedby="dx-open-why" title="${esc(v.reason)}">Open in ${name}</button>`);
+      const said = why.find((w) => w.reason === v.reason && w.cmd === v.cmd);
+      if (said) said.names.push(name); else why.push({ reason: v.reason, cmd: v.cmd, names: [name] });
+    }
+  }
+  const words = why.map((w) => `${why.length > 1 ? `${w.names.join(', ')}: ` : ''}${esc(w.reason)}${w.cmd ? ` <code>${esc(w.cmd)}</code>` : ''}`).join(' · ');
+  return `${parts.join('')}${words ? `<span class="dx-open-why" id="dx-open-why">${words}</span>` : ''}`;
+}
+
 async function mountExplore(root, params) {
   root.innerHTML = `<div class="dx-explore">
     <div class="dx-bar">
       <button type="button" class="dx-btn" id="dx-tree-fold" aria-controls="dx-tree-pane" aria-pressed="false" title="Fold the tree away (and back)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg><span>Tree</span></button>
       <span class="dx-crumbs" id="dx-crumbs"></span><span class="dx-grow"></span>
+      <span class="dx-open" id="dx-open" role="group" aria-label="Open this entity in a viewer" hidden></span>
       <button type="button" class="dx-btn" id="dx-keep" hidden title="Copy this entity's panels into a dashboard of your own">Keep as a dashboard</button>
       <a class="dx-link" id="dx-classic" href="/" title="Utilities, configuration edits and the expected setup are on the classic page">Open on the classic page ↗</a>
     </div>
@@ -633,6 +671,20 @@ async function mountExplore(root, params) {
   const classic = root.querySelector('#dx-classic');
   const keep = root.querySelector('#dx-keep');
   const tabBar = root.querySelector('#dx-tabs');
+  const openBar = root.querySelector('#dx-open');
+  // the node as the live tree has it now (the doc's answer changes with the recorder, not with the selection), else /node's
+  let openPath = null;
+  const drawOpen = () => {
+    const path = openPath;
+    openBar.hidden = !path;
+    if (!path) { if (openBar.innerHTML) openBar.innerHTML = ''; return; }
+    const row = feed.dataset('entities') && feed.dataset('entities').latestAt(Infinity, path);
+    const ent = feed.entity(path);
+    const html = openHtml((row && row._node) || (ent && ent.node && ent.node.node) || (ent && ent.node) || null);
+    if (html !== openBar.innerHTML) openBar.innerHTML = html;
+  };
+  const entities = feed.dataset('entities');
+  if (entities) entities.addEventListener('change', drawOpen);
   tabBar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-dx-tab]');
     if (b && current.path && b.dataset.dxTab !== current.page) go('explore', { sel: current.path, page: b.dataset.dxTab });
@@ -683,6 +735,8 @@ async function mountExplore(root, params) {
     classic.href = path ? `/?sel=${encodeURIComponent(path)}${page && page !== 'overview' ? `&page=${page}` : ''}` : '/';
     drawCrumbs(path, e, page);
     keep.hidden = !path;
+    openPath = path || null;
+    drawOpen();
     let text, url = BOARDS;
     if (path) {
       // the entity's feeds start now; the panels' own bindings take them over (counted), and these let go after. 'peek' stays
@@ -773,7 +827,7 @@ async function mountExplore(root, params) {
   return {
     mark(p) { tree.select(p.sel || null); markTable(p.sel || null); },
     update(p) { if (p.sel !== (current.path || '') || (p.sel && (p.page || '') !== (current.urlPage || ''))) return select(p.sel, p.page); return null; },
-    unmount() { feed.removeEventListener('values', refresh); feed.removeEventListener('node', refresh); removeEventListener('dx-log-variant', onLogVariant); if (current.release) current.release(); current.seq += 1; tree.destroy(); if (sizer) sizer.destroy(); },
+    unmount() { if (entities) entities.removeEventListener('change', drawOpen); feed.removeEventListener('values', refresh); feed.removeEventListener('node', refresh); removeEventListener('dx-log-variant', onLogVariant); if (current.release) current.release(); current.seq += 1; tree.destroy(); if (sizer) sizer.destroy(); },
   };
 }
 

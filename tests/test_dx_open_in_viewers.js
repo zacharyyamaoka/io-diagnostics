@@ -109,12 +109,17 @@ function flatten(node, out = []) { out.push(node); for (const child of node.chil
     check('board: Rerun and Foxglove both link', board.rerun.href === BOARD_URL && board.foxglove.href === FOX_OPEN && board.rerun.visible && board.foxglove.visible, board);
     await page.screenshot({ path: path.join(SHOTS, 'fixture-board.png'), clip: { x: 0, y: 0, width: 1400, height: 240 } });
 
-    // ---- a board no recorder lists: shown, disabled, the reason in words beside them ------------------------------------------------
-    const other = await openDx(page, base, BOARD2);
-    check('unlisted board: both controls shown and disabled, no href', other.rerun.disabled && other.foxglove.disabled && !other.rerun.href && !other.foxglove.href, other);
-    check('unlisted board: both still visible on screen', other.rerun.visible && other.foxglove.visible, [other.rerun.box, other.foxglove.box]);
-    check('unlisted board: the reason is on screen in plain words', other.whyVisible && NO_RECORDER.test(other.why) && /data recorder/i.test(other.why), other.why);
-    await page.screenshot({ path: path.join(SHOTS, 'fixture-board-unlisted.png'), clip: { x: 0, y: 0, width: 1400, height: 240 } });
+    // ---- a device no recorder lists: shown, disabled, the reason in words beside them -----------------------------------------------
+    // WHY picked from /state, not BOARD2: F1's two fdcanusbs report one serial, so BOARD2 has BOARD's key and is listed too (first run)
+    const unlisted = flatten((await H.getJson(base, '/api/v1/state')).tree).filter((n) => n.rerun && n.rerun.absent === "Not in the recorder's device list");
+    check('the fixture has a device the recorder does not list', unlisted.length > 0, unlisted.map((n) => n.path));
+    const other = await openDx(page, base, (unlisted.find((n) => /\/can\/\d+$/.test(n.path)) || unlisted[0] || { path: BOARD2 }).path);
+    check('unlisted device: both controls shown and disabled, no href', other.rerun.disabled && other.foxglove.disabled && !other.rerun.href && !other.foxglove.href, other);
+    check('unlisted device: both still visible on screen', other.rerun.visible && other.foxglove.visible, [other.rerun.box, other.foxglove.box]);
+    check('unlisted device: the reason is on screen in plain words', other.whyVisible && NO_RECORDER.test(other.why) && /data recorder/i.test(other.why), other.why);
+    const overlap = await page.evaluate(() => { const g = document.querySelector('#dx-open').getBoundingClientRect(); const t = document.querySelector('#dx-tabs').getBoundingClientRect(); const p = document.querySelector('#dx-tree-pane').getBoundingClientRect(); return { open: g.bottom, tabs: t.top, tree: p.top }; });
+    check('unlisted device: a wrapped header pushes the tabs and the tree down, never under them', overlap.open <= overlap.tabs + 0.5 && overlap.open <= overlap.tree + 0.5, overlap);
+    await page.screenshot({ path: path.join(SHOTS, 'fixture-unlisted.png'), clip: { x: 0, y: 0, width: 1400, height: 240 } });
 
     // ---- EVERY plugged device: both controls, hrefs as the host says ----------------------------------------------------------------
     const state = await H.getJson(base, '/api/v1/state');

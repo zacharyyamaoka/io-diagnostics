@@ -261,6 +261,7 @@ Besides `IO_DIAGNOSTICS_DEVICE`, `_DEVICE_PATH`, `_NOW` and `_SCHEMA`, every plu
 | `claimed` | Whether some driver plugin claims the row. An OS device nobody claims (a keyboard, a mouse, a webcam, a NIC) is `false`; the page hides those by default (the Visibility control). Plugin rows, the expected setup's devices and all structure are `true`. |
 | `default_hidden` | Whether the page hides the row by default although a driver claims it: `true` on the Computer's own parts (CPU, memory, GPU, drives, network interfaces; PEP 0010). Same Visibility control as `claimed` `false`: "Show N hidden" brings them back, and one with a WARN or ERROR of its own shows itself. |
 | `rerun` | Additive (2026-11-13), on an eligible node only (the host, a rig, a moteus board, a USB camera), absent elsewhere: the "Open in Rerun" link the recorder's discovery doc gives it, `{url, label, live}`, or `{absent: <why>[, start_cmd]}`. Its own section: "The `rerun` field". |
+| `foxglove` | Additive (2026-12-11), on exactly the nodes that carry `rerun`: the "Open in Foxglove" link to the recorder's Foxglove WebSocket server, `{url, ws, label, live[, topics][, assumed]}`, or `{absent: <why>[, start_cmd]}`. Its own section: "The `foxglove` field". |
 | `children` | Child nodes, ordered: ports and groups by name, plugin entities in the order the plugin sent them. |
 
 ## `GET /api/v1/node?path=<entity path>`
@@ -1465,6 +1466,28 @@ A fresh doc that does not list the node:
 - A fresh doc that does not list an eligible node: `absent` `Not in the recorder's device list`.
 - `live` is the recorder's word that the stream is flowing now (`last_t` is not used). The cell link's `live` is any device live.
 - A page links `url` only when it is http(s) (`webUrl`), and draws `absent` as muted text; a node without `rerun` is not eligible.
+
+## The `foxglove` field: "Open in Foxglove" (2026-12-11)
+
+Zach, 2026-12-11: within RobotDx every device ALWAYS has "Open in Rerun" and "Open in Foxglove". The always-on data recorder's
+Foxglove backend (data_recorder `sinks.FoxgloveSink`) is ONE WebSocket server for the whole cell, and its service writes it into the
+same discovery doc as `foxglove: {url, port, open, channels, ...}`. RobotDx reads only the doc (`io_diagnostics/rerun_links.py`
+`Links.foxglove_of`); it never connects to the server.
+
+```json
+{"foxglove": {"url": "https://app.foxglove.dev/~/view?ds=foxglove-websocket&ds.url=ws%3A%2F%2F127.0.0.1%3A8765",
+              "ws": "ws://127.0.0.1:8765", "label": "RealSense D405", "live": false, "topics": ["/devices/wrist_d405/color"]}}
+```
+
+- `url` is the app.foxglove.dev link for `ws`, in data_recorder `sinks.open_in_foxglove`'s format (no `layoutId`: none is published).
+- A listed device opens when the doc's `foxglove.channels` has a topic under its `entity_root` (whole path segments); none:
+  `absent` `The recorder's Foxglove server has no topic for this device`. The host and a rig open the whole server (`label`
+  `Foxglove cell view`).
+- A fresh doc without a `foxglove` section (an older recorder): `ws` is the recorder's default `ws://127.0.0.1:8765`, `assumed: true`,
+  no `topics`.
+- No recorder or an unlisted device: the same `absent` (and `start_cmd`) as `rerun`.
+- The dx page (`web/dx/app.js`) draws both in the selected entity's header, always: a link when `url` is there, otherwise a disabled
+  button with the reason in words beside it.
 
 ## What a page must NOT assume
 
