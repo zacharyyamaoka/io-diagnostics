@@ -64,7 +64,7 @@ MERGE = [
 STATES = [
     ("live / last seen / standard", "normal evaluation", "ready, greyed, starts_owner = true; pressing starts the owner, then runs",
      "blocked: no owner answers and no launcher yet"),
-    ("owner-free, exclusive", "blocked: needs the device without its owner (systemctl --user stop lk-owner@…)", "ready", "ready"),
+    ("owner-free, exclusive", "blocked: needs the device free: stop its running deployment first (lk stop …)", "ready", "ready"),
     ("owner-free, not exclusive", "ready", "ready", "ready"),
     ("host start_owner", "nothing_to_do (“the owner is running”)", "ready", "blocked (NoLauncher)"),
 ]
@@ -341,6 +341,16 @@ touches only <code>tests/</code>.
 <li><b>Earlier proof that still holds:</b> lane F's 26 tests; the registry page and standard utilities with no owner; live and owner-free
 with the stand-in; last seen after it stopped. Every dry run in the hero returned <code>ok</code> and started nothing.</li>
 </ul>
+<p><b>Polished after the verifier (<code>797055d</code> red → <code>6bbe0d6</code>, on origin/main):</b></p>
+<ul>
+<li>The exclusive blocked reason now reads “needs the device free: stop its running deployment first (lk stop &lt;name&gt;)”: no
+non-existent <code>lk-owner@</code> unit, no “owner”.</li>
+<li>“last seen on” carries the serial when the row name does not: “last seen on fdcanusb 272813EF”.</li>
+<li>The dropped coverage is back: an owner-free real run with a forged token, or a spent one, is refused NoDryRun and reaches no runner
+(<code>test_ownerless_real_run_needs_robotdxs_own_unspent_token</code>).</li>
+<li>Touched suites 51 passed; test_utilities_sources_everywhere.js 10/10, test_utilities_owner_down.js 8/8.</li>
+<li>The stills above were recorded before this polish, so they still show the old blocked wording and “last seen on fdcanusb”.</li>
+</ul>
 <h3>Decided for you (each undoable)</h3>
 <ul>
 <li><b>driver_computer deployed at <code>74059e0</code></b> (each match names its contract). Roll back:
@@ -376,17 +386,11 @@ blocked while it runs. So a device that no deployment has run yet cannot reach s
 landing like_keras' verbs. <code>git log</code> shows it already landed on <code>origin/main</code> in <code>d80700a</code>
 (17:16), and the hero's dry runs answer “would run lk start usb:1209:2323:272813EF@1-3”.
 <code>~/robot_drivers/.venv/bin/lk</code> exists. The real start path is not proven: no real run was made.</li>
-<li><b>The blocked reason is wrong and uses the old word.</b> It still reads “needs the device without its owner (systemctl --user stop
-lk-owner@…)” (<code>device_utilities.EXCLUSIVE_REASON</code>, visible in the CAN 11 menu above). That unit does not exist: the deployment
-runs as <code>lk-usb:&lt;key&gt;.service</code>. It also says “owner”, against the PEP 0019 amendment. Next.</li>
-<li><b>“last seen on fdcanusb” does not say which fdcanusb.</b> Both adapters share that name. Use the row's name with its serial
-(272813EF). The cache is still per driver, not per device, so 12038DC8 (the belt's) is offered a list it never reported. The chip now says
-so, but a confirmed press would still try to start a deployment on it. Next.</li>
+<li><b>The last-seen cache is per driver, not per device.</b> 12038DC8 (the belt's) is offered a list only 272813EF reported, now
+labelled “last seen on fdcanusb 272813EF”; a confirmed press there would still try <code>lk start</code> on it (lk refuses while the belt's
+process holds it: <code>held-by-other</code>, exit 11). Kept by design; revisit if it misleads.</li>
 <li><b>Not proven live:</b> the runner argv through <code>POST /api/v1/act</code> on a board row. Every board row (can1, can11–15 under
 272813EF) has its deployment up, so each one is refused “Blocked” with <code>argv: null</code>. The argv was proved offline only.</li>
-<li><b>Test coverage the red commit dropped:</b> the removed <code>test_ownerless_runs_driver_env_module</code> checked that a forged confirm
-token is refused and that a token is spent by its run. The new runner test checks neither, and its real-run argv check is loose
-(<code>ran.get('argv', dry['argv'][:-1])</code>). The <code>--new-id</code> test still covers one refusal.</li>
 <li><b>Looser assertions:</b> <code>seen_on.device</code> is now compared only before the <code>@</code>, and the hint regex also accepts the old
 “Start owner” wording. Each has a reason, but both are weaker than the red versions.</li>
 <li><b>JS harness under load:</b>
