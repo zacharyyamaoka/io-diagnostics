@@ -90,7 +90,8 @@ def test_the_cell_runs_the_shipped_declaration_less_only_its_rack_queue_pause():
     shipped = tomllib.loads((ROOT / "plugins.d" / "intel_rgbd.toml").read_text())
     used = tomllib.loads(fake_cell.declaration_without_pause((ROOT / "plugins.d" / "intel_rgbd.toml").read_text()))
     assert set(shipped) - set(used) == {"pause_while", "pause_while_json", "pause_tail_s", "pause_tail_dirs"}
-    assert all(used[key] == shipped[key] for key in used)  # command, cwd, console (backend "real"), periods: byte-for-byte
+    assert used["enabled"] is True and shipped["enabled"] is False  # ships off (realsense_rgbd); the cell runs it on
+    assert all(used[key] == shipped[key] for key in used if key != "enabled")  # command, cwd, console (backend "real"), periods
 
 
 # ----- the cell: the shipped plugin and console through a real host, on the driver's fake SDK ------------------------------------

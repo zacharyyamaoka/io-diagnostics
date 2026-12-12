@@ -352,7 +352,7 @@ def _subscriber():
     return subscriber
 
 
-@pytest.mark.parametrize(("contract", "streams"), [("camera/rgbd", ["color", "depth"]), ("camera/rgb", ["color"]), ("servo", [])])
+@pytest.mark.parametrize(("contract", "streams"), [("camera/rgbd", ["color", "depth"]), ("camera/rgb", ["image"]), ("servo", [])])
 def test_a_camera_owner_declares_its_frame_streams_and_a_query_watch(contract, streams):
     """2026-12-11 (the real D405 launch): a plug-in owner is idle, so a camera page's pixels come from a watch that runs only while
     the page beats. A camera owner's describe declares the Stream panels' names on the device row (the owner's lone component); anything else, none."""
@@ -394,3 +394,63 @@ def test_a_watch_draws_bgr8_and_mono8_colour_as_rgb():
     assert subscriber.color_picture(Image(data=bgr, encoding="rgb8"))[0, 0].tolist() == [200, 0, 0]
     mono = np.full((2, 3), 7, np.uint8)
     assert subscriber.color_picture(Image(data=mono, encoding="mono8")).shape == (2, 3, 3)
+
+
+@pytest.mark.parametrize("contract", ["camera/rgb", "camera/rgbd"])
+def test_every_stream_panel_of_a_camera_page_finds_a_declared_stream(contract):
+    """2026-12-11: the PIXY's and Tiny 4K's pages read "no frame" because the watch named camera/rgb's stream ``color`` while its
+    page's panel (field "", show "image") looks for ``image``. The rule is detail/contract-page.js streamPanel's: a stream named
+    the panel's field (else "image"), or its show."""
+
+    pytest.importorskip("robot_drivers")
+    subscriber = _subscriber()
+    described = subscriber.describe({"plugin": "p", "contract": contract, "owner": "drv:from_device"})
+    names = {stream["name"] for item in described["streams"] for stream in item["streams"]}
+    page = described["pages"][contract]
+    panels = [panel for section in page["sections"] for panel in section["panels"] if panel["kind"] == "stream"]
+    assert panels
+    for panel in panels:
+        assert (panel.get("field") or "image") in names or panel.get("show") in names, (panel, names)
+
+
+def test_a_colour_cameras_snapshot_needs_no_depth_port(monkeypatch):
+    """2026-12-11, the live Tiny 4K: the watch asked for a ``depth`` port its camera/rgb component does not have ("exposes no port
+    'depth'"), and no picture came. A snapshot subscribes to what the deployment exposes; depth is optional."""
+
+    from collections import deque
+    from types import SimpleNamespace
+
+    subscriber = _subscriber()
+
+    class Answer(Exception):
+        pass
+
+    class Client:
+        def __init__(self):
+            self.news, self.subscribed, self.request = deque(), [], None
+
+        def port(self, name, direction):
+            if name == "depth":
+                raise Answer(f"exposes no port {name!r}")
+            return f"self__{name}"
+
+        def subscribe(self, names):
+            self.subscribed = list(names)
+
+        def pump(self, seconds, early=False):
+            if self.request is not None and not self.news:
+                self.news.append((0, "self__response", SimpleNamespace(request_id=self.request.request_id, status="done")))
+                self.news.append((0, "self__current_state", "frame"))
+                self.request = None
+
+        def write(self, name, value):
+            self.request = value
+
+        def close(self):
+            pass
+
+    client = Client()
+    monkeypatch.setattr(subscriber, "_client", lambda address, who, timeout_s: (SimpleNamespace(Answer=Answer), client))
+    response, colour, depth = subscriber.snapshot("unix:x", who="t", timeout_s=2.0)
+    assert response.status == "done" and colour == "frame" and depth is None
+    assert "self__depth" not in client.subscribed

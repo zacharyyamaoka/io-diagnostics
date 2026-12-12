@@ -32,11 +32,14 @@ PAUSE = (re.compile(r"^pause_while(_json)? = \[.*?^\]\n", re.MULTILINE | re.DOTA
 
 
 def declaration_without_pause(text: str) -> str:
-    """The shipped declaration minus its rack-queue pause rules (module docstring); nothing else changes."""
+    """The shipped declaration minus its rack-queue pause rules (module docstring), switched on; nothing else changes.
+
+    WHY on (2026-12-11): intel_rgbd ships off since realsense_rgbd reads every USB RealSense through its like_keras deployment;
+    the cell still proves intel_rgbd's own config path, as `--enable intel_rgbd` runs it."""
 
     for rule in PAUSE:
         text = rule.sub("", text)
-    return text
+    return re.sub(r"(?m)^enabled = false$", "enabled = true", text)
 
 
 def build_world(world: Path) -> Path:

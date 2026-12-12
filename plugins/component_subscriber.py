@@ -618,7 +618,9 @@ def describe(table: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------- watch: pixels on ask
-CAMERA_STREAMS = {"camera/rgb": [{"name": "color", "kind": "image", "title": "Colour"}],
+# WHY "image" for camera/rgb (2026-12-11, the PIXY and Tiny 4K pages read "no frame"): its page's Stream panel reads the whole
+# state (field "", show "image"), and a panel finds its stream by field, else by "image" (detail/contract-page.js streamPanel)
+CAMERA_STREAMS = {"camera/rgb": [{"name": "image", "kind": "image", "title": "Image"}],
                   "camera/rgbd": [{"name": "color", "kind": "image", "title": "Colour"},
                                   {"name": "depth", "kind": "image", "title": "Depth", "colormap": "turbo"}]}
 """The frame streams a camera part's page draws (its Stream panels read ``color`` / ``depth``). WHY a watch and not
@@ -678,15 +680,48 @@ def depth_picture(depth: Any) -> Any:
     return picture
 
 
+PREVIEW_MAX_WIDTH = 1280  # a stdlib PNG preview wider than this is strided down (write_frame)
+
+
+def png_bytes(rgb: Any) -> bytes:
+    """H x W x 3 uint8 -> a PNG, stdlib only (zlib + struct): the frame format when Pillow is not in the component's env."""
+
+    import struct  # noqa: PLC0415
+    import zlib  # noqa: PLC0415
+
+    import numpy as np  # noqa: PLC0415
+
+    height, width = rgb.shape[:2]
+    rows = np.concatenate([np.zeros((height, 1), np.uint8), np.ascontiguousarray(rgb, np.uint8).reshape(height, width * 3)], axis=1)
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows.tobytes(), 3)) + chunk(b"IEND", b""))
+
+
 def write_frame(directory: Path, stream: str, rgb: Any, *, stamp: float, seq: int, path: str) -> dict:
-    """Write ``rgb`` (H x W x 3 uint8) as ``<stream>.jpg`` atomically (temp name, then rename) and return its frame record."""
+    """Write ``rgb`` (H x W x 3 uint8) as ``<stream>.jpg`` (Pillow) or ``<stream>.png`` (stdlib, without Pillow) atomically
+    (temporary name, then rename) and return its frame record. WHY both: the camera's component env decides what is there
+    (robot_components' has no Pillow; a driver's deployed env may)."""
 
-    from PIL import Image as PilImage  # noqa: PLC0415
-
-    target, temporary = directory / f"{stream}.jpg", directory / f".{stream}.{os.getpid()}.jpg"
-    PilImage.fromarray(rgb).save(temporary, "JPEG", quality=85)
+    try:
+        from PIL import Image as PilImage  # noqa: PLC0415
+    except ImportError:
+        PilImage = None  # noqa: N806
+    form, suffix = ("jpeg", "jpg") if PilImage is not None else ("png", "png")
+    target, temporary = directory / f"{stream}.{suffix}", directory / f".{stream}.{os.getpid()}.{suffix}"
+    if PilImage is not None:
+        PilImage.fromarray(rgb).save(temporary, "JPEG", quality=85)
+    else:
+        # WHY a stride over 1280 px wide (2026-12-11, the live PIXY): a 1920 x 1080 stdlib PNG is 4.5 MB per frame and its first
+        # paint took ~15 s; a page preview, not the camera's data, so every 2nd (or nth) pixel is kept
+        step = -(-int(rgb.shape[1]) // PREVIEW_MAX_WIDTH)
+        rgb = rgb[::step, ::step] if step > 1 else rgb
+        temporary.write_bytes(png_bytes(rgb))
     temporary.replace(target)
-    return {"schema": SCHEMA, "record": "frame", "path": path, "stream": stream, "file": target.name, "format": "jpeg",
+    return {"schema": SCHEMA, "record": "frame", "path": path, "stream": stream, "file": target.name, "format": form,
             "width": int(rgb.shape[1]), "height": int(rgb.shape[0]), "stamp": stamp, "seq": seq}
 
 
@@ -700,7 +735,14 @@ def snapshot(address: str, *, who: str, timeout_s: float = 15.0) -> tuple[Any, A
 
     ports, client = _client(address, who, 2.0)
     try:
-        outs = {client.port(name, "out"): name for name in ("response", "current_state", "depth")}
+        outs = {}
+        for name in ("response", "current_state", "depth"):
+            try:
+                outs[client.port(name, "out")] = name
+            except ports.Answer:
+                if name != "depth":  # WHY optional: a colour camera's component (camera/rgb) has no depth port
+                    raise
+        frames = set(outs.values()) - {"response"}
         client.subscribe(sorted(outs))
         client.pump(0.3)
         client.news.clear()
@@ -717,7 +759,7 @@ def snapshot(address: str, *, who: str, timeout_s: float = 15.0) -> tuple[Any, A
                     response = value
                 elif which and response is not None:
                     got[which] = value  # only a frame published after the answer carries the snapshot
-            if response is not None and (response.status != "done" or {"current_state", "depth"} <= set(got)):
+            if response is not None and (response.status != "done" or frames <= set(got)):
                 break
         return response, got.get("current_state"), got.get("depth")
     finally:
@@ -753,7 +795,8 @@ def watch(table: dict, path: str) -> int:
                                   "code": "SnapshotRefused" if offered else "NoSnapshot", "stamp": time.time(),
                                   "message": f"{SNAPSHOT_VERB}: {response.text}"}), flush=True)
             seq += 1
-            for stream, image in (("color", color), ("depth", depth)):
+            colour_stream = CAMERA_STREAMS.get(table.get("contract", ""), CAMERA_STREAMS["camera/rgbd"])[0]["name"]
+            for stream, image in ((colour_stream, color), ("depth", depth)):
                 data = getattr(image, "data", None)
                 if data is None or not data.size:
                     continue

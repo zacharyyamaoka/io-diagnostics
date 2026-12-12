@@ -12,7 +12,11 @@ description = "Intel RealSense cameras: USB and RealSense serials, USB link, fir
 # diagnose only asks the SDK (rs.context().query_devices() + camera_info, behind its holder check and the rack bus
 # lock) and never opens a stream: query-only, which the peer sessions sharing the rack approved. hardware_reset is
 # an `act` that the host runs only for a person at a TTY with --confirm, never on a schedule (docs/api-v1.md).
-enabled = true
+# WHY off (2026-12-11, the device-connectivity watcher): every USB RealSense is realsense_rgbd's now, read through its like_keras
+# deployment (plugins.d/realsense_rgbd.toml). This declaration keeps only the non-USB, networked RealSense matches, and there are
+# none: driver_realsense's diagnostics claims usb 8086:0b* alone, and the rack's D435s moved to the arm mini PC on 12-04. Kept for
+# the tests and fixtures that read it; `--enable intel_rgbd` runs it by hand.
+enabled = false
 
 # WHY no `exclusive` group (Zach, 2026-10-29: "they are likely completely different ... should not be blocked"):
 # diagnose takes the rack bus lock SHARED (flock LOCK_SH | LOCK_NB), so two cameras, or a camera and a moteus probe,

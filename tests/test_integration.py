@@ -45,8 +45,9 @@ def walk(node: dict):
 def test_plugins_d_runs_the_real_driver_module_in_its_own_project_enabled_in_the_rack_bus_group(name):
     declared = tomllib.loads((PLUGINS_D / f"{name}.toml").read_text())
     command = declared["command"]
-    # WHY enabled (2026-10-22): query-only bus traffic is approved; writes run only through `act`, for a person
-    assert declared["enabled"] is True, f"{name}: the rack drivers ship on, so plugging in the rack shows it live"
+    # WHY off (2026-12-11, the device-connectivity watcher): every USB RealSense is realsense_rgbd's, read through its like_keras
+    # deployment; intel_rgbd keeps only non-USB matches and has none (plugins.d/intel_rgbd.toml). It was on since 2026-10-22.
+    assert declared["enabled"] is False, f"{name}: a USB RealSense's row is realsense_rgbd's (tests/test_realsense_component.py)"
     # WHY only moteus_servo (Zach, 2026-10-29): probes share the rack lock, so a camera has no group to queue in;
     # one adapter's probes still take turns
     assert declared.get("exclusive") == ("rack-bus" if name == "moteus_servo" else None), name

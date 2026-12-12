@@ -1,0 +1,50 @@
+# IO diagnostics plugin: every plugged USB Intel RealSense (D4xx) through its like_keras deployment (PEP 0016, as obsbot_ptz_camera.toml).
+# The device's deployment runs driver_realsense:from_device (its robot-driver.toml `part`) in robot_drivers' default one-component
+# deployment: read-only and idle, sysfs presence + options read without a stream. RobotDx only attaches to its socket,
+# $XDG_RUNTIME_DIR/like_keras/<device key>.sock, and reads current_state / depth / current_config / diagnostics.
+# Pixels only while a person looks: the State tab's watch asks the part for the contract's "Identify (snapshot)" every 2 s and draws
+# the colour and depth frames that follow (component_subscriber.py, a3720fd).
+# WHY (2026-12-11, the device-connectivity watcher, after the real D405 usb:8086:0b5b:130523071221 launched): "realsense_rgbd
+# claims every USB D4xx id, reading through the device's like_keras deployment ... intel_rgbd keeps only the non-USB, networked
+# RealSense matches"; RobotDx talks to a part only through its component (Zach: "robotdx should only communicate to component via
+# like keras component"). No deployment running: the row says so and names the command that starts one.
+# Run by hand (what the host runs; the device as io_facts gives it):
+#   IO_DIAGNOSTICS_DEVICE='{"serial":"130523071221","attrs":{"vid":"8086","pid":"0b5b","port":"6-2"}}' \
+#     /home/bam/.local/share/robot-drivers/drivers/driver_realsense/.venv/bin/python plugins/component_subscriber.py \
+#     --component '{"plugin":"realsense_rgbd","contract":"camera/rgbd","owner":"driver_realsense:from_device"}' diagnose
+
+name = "realsense_rgbd"
+description = "Intel RealSense USB cameras through their like_keras deployment: presence and settings read idle; colour + depth while a page looks"
+kind = "component"
+enabled = true
+
+# WHY the driver's deployed env (`robot-drivers deploy`): like_keras, robot_components, robot_drivers and Pillow (JPEG frames) at the
+# driver's pinned revs; attaching builds nothing, so this never opens the camera itself
+command = ["/home/bam/.local/share/robot-drivers/drivers/driver_realsense/.venv/bin/python"]
+cwd = "/home/bam/.local/share/robot-drivers/drivers/driver_realsense"
+timeout_s = 30
+period_s = 10
+# WHY registry: one source for which camera is whose, driver_realsense's robot-driver.toml (every USB D4xx id + "RealSense")
+registry = "driver_realsense"
+
+[component]
+contract = "camera/rgbd"
+owner = "driver_realsense:from_device"
+# what the "claimed, no deployment answers" row tells a person to run (RobotDx's Start button runs the same: owner_control.py, lk start)
+owner_hint = "/home/bam/robot_drivers/.venv/bin/lk start {key}"
+
+# The Command tab, moved from intel_rgbd.toml unchanged: driver_realsense's own Python calls in, colour and depth pictures out.
+[console]
+command = ["uv", "run", "--quiet", "--project", "/home/bam/driver_realsense", "--extra", "real", "--with", "pillow", "python", "{root}/io_diagnostics/consoles/realsense_console.py"]
+entities = ["."]
+backend = "real"
+panel = "probe"        # web/detail/command-cameras.js: the frame (click = f.point, drag = f.roi), pins, the depth knobs
+verbs = "realsense"    # web/detail/verbs/realsense.js
+syntax = "rs_probe"
+serial_flag = "--serial"
+# WHY identity (lane camera-routes, 2026-12-10): the pilot cell has two D435s on one host (overhead 042222070792 + the side one). The
+# console opens a camera by its RealSense serial, and this driver's diagnose already pairs each row's USB device with its SDK
+# serial (match_sdk: physical port or an exact serial, never by elimination) and reports it as identity.serial_number; the host
+# hands the console THAT, so each row commands exactly its own camera, resolved by the driver's device.select_device (d4d98f4;
+# never by elimination). A row the driver has not paired gets an empty --serial, and the console selects by its USB port instead.
+serial_from = "identity"
