@@ -77,13 +77,53 @@ li { margin: 3px 0; } .chain { font: 12.5px ui-monospace, monospace; }
 </style></head><body><main>
 <h1>Live streams: from snapshots to the camera's own rate</h1>
 <p class="muted">io-monitor (RobotDx) · 2026-12-11 · the real D405, OBSBOT Tiny 4K and EMEET PIXY on bam-GPU · read-only, nothing commanded</p>
-<p class="verdict">The D405 now streams colour + depth at the camera's rate with ~35-70 ms capture-to-paint (was one picture every 4.5 s);
+<p class="verdict"><b>Latest: see "Second pass, 22:00" just below.</b></p>
+<p class="muted"><b>First pass (20:30):</b> The D405 now streams colour + depth at the camera's rate with ~35-70 ms capture-to-paint (was one picture every 4.5 s);
 the OBSBOT and PIXY went from 0.1-0.5 to 12-19 pictures a second. Foxglove level is <b>not</b> met on every line: the first picture
 still takes 1-5 s (cold camera start), the 1080p UVC cameras sit at 120-300 ms, and CAN-board state is not streamed at all.</p>
 <p class="muted">Every number below was taken with the workstation at load average 50-200 on 24 cores (other agents' sims, tests and
 builds, and several OOM kills during the session). They swing run to run: the same D405 measured p95 59 ms in one run and 111 ms in the next.</p>
 
-<h2>The D405 page now</h2>
+<h2 id="foxglove-model">Second pass, 22:00: the Foxglove model</h2>
+<p class="verdict">__FOX_VERDICT__</p>
+<div class="pair"><figure><video controls autoplay muted loop playsinline poster="media/stream-latency-2026-12-11-fox-d405.png">
+<source src="media/stream-latency-2026-12-11-fox-d405.mp4" type="video/mp4"><img src="media/stream-latency-2026-12-11-fox-d405.gif" alt="clicking the D405 row: the picture is there at once"></video>
+<figcaption class="muted">Clicking the D405's row (headless Chrome, the real app, this lane's host): the warm watch already holds
+the frames, so the page paints at once and streams colour + depth.</figcaption></figure>
+<figure><video controls autoplay muted loop playsinline poster="media/stream-latency-2026-12-11-fox-can.png">
+<source src="media/stream-latency-2026-12-11-fox-can.mp4" type="video/mp4"><img src="media/stream-latency-2026-12-11-fox-can.gif" alt="a CAN board's State tab updating live"></video>
+<figcaption class="muted">Clicking CAN 11 under fdcanusb 272813EF: its state (position, velocity, torque, temperature, voltage, fault)
+pushed ~24 times a second, read-only.</figcaption></figure></div>
+<p>The acceptance test, unchanged, three runs back to back (load average __LOAD__ on 24 cores); each cell is the median of the
+three, before = the first pass's run (the table further down):</p>
+<table><thead><tr><th>line</th><th>first value ≤ 500 ms<br><span class="muted">before → after</span></th>
+<th>capture → paint p95 ≤ 100 ms</th><th>rate ≥ 27 fps (state ≥ 10 Hz)</th><th>verdict (runs passed)</th></tr></thead><tbody>
+__FOX_ROWS__
+</tbody></table>
+<p class="chain">now: the camera's deployment streams while it runs → the host keeps ONE warm watch per running deployment (no page
+needed) → the watch holds the newest frame and writes it only while a page or client wants it → the page subscribes: first picture =
+the next frame</p>
+<ul>
+<li><b>Warm watches</b> (host.py <code>_warm_streams</code>): every like_keras component deployment that answers gets its watch at host
+start, kept without a page's beat; <code>.wanted</code> (touched by a beat or a frame / state client) decides whether it draws.</li>
+<li><b>The camera's own JPEG</b>: robot_msgs 0.39 <code>CompressedImage</code>, robot_components <code>CameraComponent.compressed</code>,
+driver_obsbot streaming MJPEG for the deployment's life (OBSBOT 30.2/s, 154 kB a frame; PIXY 19.9/s, 345 kB); the watch writes the
+bytes as is.</li>
+<li><b>Board state pushed</b>: every component declares a watch; a non-camera part's watch prints its <code>current_state</code> (≤ 30/s,
+monotonic stamps moved to the epoch); <code>GET /api/v1/reading/stream</code> pushes each reading; the State tab paints it per animation
+frame and logs it. The CAN boards became readable again after driver_moteus moved to robot_msgs' Config names (deployed 7edcc21).</li>
+<li><b>Fewer drops</b>: the MJPEG pacer caps at 60 fps (a 30 fps cap dropped every jittered frame of a 30 fps camera), the page decodes
+at the panel's size, parses the stream in one pass. The SocketCAN interface row is <code>net-can0</code> (was <code>can0</code>, which the
+test took for a board).</li>
+</ul>
+<p><b>Still failing, and why:</b></p>
+<ul>__FOX_LEFT__</ul>
+<p class="muted">Cost while nobody looks (warm, reading only): OBSBOT watch ~10 % of a core, PIXY ~9 %, D405 ~17 %, each board's state
+watch &lt; 1 %; the UVC deployments themselves went from ~5 % idle to ~30 % streaming (decode for current_state). Decision record:
+docs/peps/0025 (supersedes 0024). The open bug below (the D405's switch ignoring "off") no longer reproduces: on driver_realsense
+8ed26ce + robot_components 4e80ffc, off answers and the frames stop (0-byte images).</p>
+
+<h2>The D405 page now (first pass)</h2>
 <video controls autoplay muted loop playsinline poster="media/stream-latency-2026-12-11-d405-after.png">
 <source src="media/stream-latency-2026-12-11-d405.mp4" type="video/mp4"><img src="media/stream-latency-2026-12-11-d405.gif" alt="the D405 State page streaming colour and depth"></video>
 <p class="muted">Headless Chrome on the real app (this branch's host), clicking the D405's row with the State tab open: colour + depth
@@ -161,9 +201,58 @@ keep streaming until its deployment restarts. RobotDx's sentinel sends the contr
 """
 
 
+# The second pass (the Foxglove model, PEP 0025): the acceptance test's own driver output, three runs, saved by
+# tools in the lane (the JSON lines the test prints with -s), plus the load average at each run's start.
+FOX = HERE / "bench" / "streams" / "2026-12-11-foxglove-acceptance.json"
+FOX_BEFORE = {"Intel RealSense D405 · color": (5050, "≤ 100", 23.2), "Intel RealSense D405 · depth": (5050, 110.9, 22.3),
+              "OBSBOT Tiny 4K · image": (3266, 294.2, 12.3), "EMEET PIXY · image": (1208, 257.8, 15.8),
+              "CAN board · state": (None, None, None)}
+FOX_LEFT = """
+<li><b>EMEET PIXY fps (~19, needs 27) and p95 (median 167 ms, 132-224 across runs).</b> The camera itself delivers ~20 frames a second at this room's light:
+it runs auto exposure in aperture-priority mode, which stretches the frame time (measured at its like_keras port, before RobotDx:
+19.9/s, stamp-to-port lag median 49 ms / p95 82 ms, against the OBSBOT's 30.2/s and 20 / 38 ms). The fps line is the sensor's; making
+it 30 means writing the camera's exposure (manual, &lt; 33 ms), which changes the picture: Zach's call. The p95 follows the same longer
+exposure plus a 345 kB frame to decode.</li>
+<li><b>Painted fps, D405 (median 24-25) and OBSBOT (26.7), against 27.</b> Each run swings 21-29 fps with the load (73-86 here):
+the camera's frames reach the watch at 28-30/s, so the loss is in the hops after it, run by processes competing for CPU: the D405's
+watch encodes two JPEGs per frameset in Python, the host relays every frame through its own Python process (file + stdout + MJPEG), and
+headless Chrome decodes and the test's own hashing reads the canvas every animation frame. In this session the best runs passed (D405
+27.3-28.1, OBSBOT 28.7). Next step if it must hold under this load: the page reading frames straight from the deployment (foxglove-sdk
+WebSocket, like_keras A82/A85) instead of through the host.</li>
+"""
+
+
+def fox_rows() -> tuple[str, str, str]:
+    import statistics
+
+    data = json.loads(FOX.read_text())
+    out, passed_all = [], []
+    for line, runs in data["lines"].items():
+        first = statistics.median([run["first_ms"] for run in runs])
+        p95 = statistics.median([run["p95_ms"] for run in runs])
+        rate = statistics.median([run["rate"] for run in runs])
+        need = 10.0 if line.endswith("state") else FPS_MIN
+        ok = [run["first_ms"] <= FIRST_MS and run["p95_ms"] <= P95_MS and run["rate"] >= need for run in runs]
+        before = FOX_BEFORE.get(line, (None, None, None))
+        was = lambda value, unit="": (f"{value} → " if isinstance(value, str) else f"{value:,}{unit} → ") if value is not None else "none → "  # noqa: E731
+        out.append(f"<tr><th>{html.escape(line)}</th>"
+                   f"{cell(was(before[0], ' ms') + f'{first:,.0f} ms', first <= FIRST_MS)}"
+                   f"{cell(was(before[1], ' ms') + f'{p95:.0f} ms', p95 <= P95_MS)}"
+                   f"{cell(was(before[2]) + f'{rate:.1f}', rate >= need)}"
+                   f"{cell(f'{sum(ok)} of {len(ok)}', all(ok))}</tr>")
+        passed_all.append(sum(ok) >= 2)
+    verdict = ("CAN-board state now streams like Foxglove (every line, every run: first value ~0.26 s, ~22 updates a second, p95 ~32 ms), "
+               "and every camera's first picture is under 500 ms (was 1.2-5 s). Capture-to-paint p95 is under 100 ms for the D405 and the "
+               "OBSBOT. Still red: painted fps (D405 24-25, OBSBOT 26.7 against 27; PIXY ~19, its own exposure) and the PIXY's p95. "
+               "Load average 73-86 on 24 cores throughout.")
+    return "\n".join(out), verdict, ", ".join(data["load"])
+
+
 def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(PAGE.replace("__ROWS__", rows()).replace("__ACCEPT__", acceptance_rows()))
+    rows_html, verdict, load = fox_rows()
+    OUT.write_text(PAGE.replace("__ROWS__", rows()).replace("__ACCEPT__", acceptance_rows()).replace("__FOX_ROWS__", rows_html)
+                   .replace("__FOX_VERDICT__", html.escape(verdict)).replace("__LOAD__", load).replace("__FOX_LEFT__", FOX_LEFT))
     print(OUT)
 
 
