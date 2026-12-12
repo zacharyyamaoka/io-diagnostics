@@ -112,9 +112,13 @@ def test_every_tree_node_has_exactly_the_documented_fields(server):
         node = stack.pop()
         seen += 1
         # `rerun` is on the nodes a recorder could show only (docs/api-v1.md "The rerun field"): optional, and its own shape is checked below
-        same_keys({key: value for key, value in node.items() if key != "rerun"}, documented, node["path"])
+        # `foxglove` (2026-12-11, "The foxglove field") rides on exactly the nodes that carry `rerun`
+        same_keys({key: value for key, value in node.items() if key not in ("rerun", "foxglove")}, documented, node["path"])
+        assert ("rerun" in node) == ("foxglove" in node), node["path"]
         if "rerun" in node:
             assert set(node["rerun"]) in ({"url", "label", "live"}, {"absent"}, {"absent", "start_cmd"}), (node["path"], node["rerun"])
+            fox = set(node["foxglove"])
+            assert fox in ({"absent"}, {"absent", "start_cmd"}) or {"url", "ws", "label", "live"} <= fox <= {"url", "ws", "label", "live", "topics", "assumed"}, (node["path"], node["foxglove"])
         same_keys(node["rollup"], documented["rollup"], f"{node['path']}.rollup")
         same_keys(node["own"], documented["own"], f"{node['path']}.own")
         if node["hint"]:
