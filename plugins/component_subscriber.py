@@ -692,7 +692,7 @@ RENEW_S = 1.0
 performance here to basically be like looking inside of a Foxglove viewer"): a camera part keeps its stream open for a
 viewer window after each ask (driver_obsbot part.py VIEW_WINDOW_S) and every frameset it takes
 rides its ports; asking once a second keeps that window open, so the page sees the camera at its own rate instead of one
-snapshot per 2 s period. Decision: docs/peps/0022-a-camera-page-streams-through-a-viewer-window.md."""
+snapshot per 2 s period. Decision: docs/peps/0024-a-camera-page-streams-through-a-viewer-window.md."""
 
 
 def watch_streams(table: dict) -> list[dict]:

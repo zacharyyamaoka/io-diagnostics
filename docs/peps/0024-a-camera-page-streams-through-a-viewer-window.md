@@ -1,6 +1,6 @@
 ---
 type: decision
-id: "0022"
+id: "0024"
 title: "A camera page streams while it looks, through the part's stream switch or viewer window, instead of polling snapshots"
 package: io-monitor
 status: accepted
@@ -12,7 +12,7 @@ related: ["[[0012-robotdx-reaches-a-part-only-through-its-like]]"]
 tags: [decision]
 ---
 
-# 0022 · A camera page streams while it looks, through the part's stream switch or viewer window, instead of polling snapshots
+# 0024 · A camera page streams while it looks, through the part's stream switch or viewer window, instead of polling snapshots
 
 ## Context
 Zach, 2026-12-11: "it takes a really long time for the stream to basically show up ... when I go on the RealSense 405 depth
