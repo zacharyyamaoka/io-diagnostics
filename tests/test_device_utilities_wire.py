@@ -289,7 +289,7 @@ def test_press_no_launcher_refuses_NoLauncher(tmp_path, runtime, no_launcher):  
     assert dry["outcome"] == "ok" and dry["will_start_owner"] is True
     ran = host.act(path, "check_comms", confirm=dry["action_result"]["confirm_token"], human=True)
     assert ran["refused"] == "NoLauncher", ran
-    assert "PEP 0006" in ran["message"]
+    assert "no lk at" in ran["message"]
     assert not (tmp_path / "wire.log").exists() or '"act"' not in (tmp_path / "wire.log").read_text()
 
 

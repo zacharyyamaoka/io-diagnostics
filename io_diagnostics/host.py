@@ -3062,7 +3062,7 @@ class Host:
             return None, firmware.message or versions
         if check == "launcher_available":
             found = launcher.available()
-            return (True, found) if found else (False, "no launcher yet: robot_drivers PEP 0006 step 3 (robot-drivers launch) is not installed")
+            return (True, found) if found else (False, f"no lk at {launcher.launcher_bin()} (like_keras A79 in robot_drivers' env)")
         if check == "owner_running":
             claim = self._device_claim(path, view)
             address = launcher.attach_address(claim["device_key"]) if claim else None
@@ -3487,17 +3487,17 @@ class Host:
 
         if action == host_utilities.START_OWNER.name:
             if claim["owner_state"] == "up":
-                return refuse("NothingToDo", "its owner is running already")
+                return refuse("NothingToDo", "its deployment is running already")
             if dry_run:
                 token = self._issue_confirm(path, action, node, new_id)
-                message = f"would run robot-drivers launch {claim['device_key']}"
+                message = f"would run lk start {claim['device_key']}"
                 return planned(will_start_owner=True, utility=utility, message=message,
                                action_result={"action": action, "dry_run": True, "message": message, "confirm_token": token})
             try:
                 address = launcher.ensure(claim["device_key"], owner_hint=hint)
             except (launcher.NoLauncher, launcher.LaunchRefused) as error:
                 return refuse(error.code, str(error))
-            return planned(address=address, message=f"its owner answers at {address}")
+            return planned(address=address, message=f"its deployment answers at {address}")
 
         registered = Action(name=action, title=item["title"], description=item.get("description") or "", danger=item["danger"],
                             scope="device", confirm=item.get("confirm") or item["title"], kind=item.get("kind") or "changes")
@@ -3533,7 +3533,7 @@ class Host:
             if dry_run:
                 # WHY nothing starts here (build contract v1 §5): only the person's confirmed run starts an owner
                 token = self._issue_confirm(path, action, node, new_id)
-                message = f"no owner runs: the run starts it first (robot-drivers launch {claim['device_key']}), then {item['title']}"
+                message = f"nothing is running it: the run starts its deployment first (lk start {claim['device_key']}), then {item['title']}"
                 return planned(will_start_owner=True, utility=utility, message=message,
                                action_result={"action": action, "dry_run": True, "ok": True, "message": message,
                                               "confirm_token": token})

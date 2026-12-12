@@ -62,14 +62,14 @@ RESET = Action(
     kind=CHANGES)
 
 # WHY a host utility (Zach, 2026-12-11, goal (c), approved: "pressing a utility with no owner = launcher.ensure then run"): the
-# device's owner is started by robot_drivers' launcher (`robot-drivers launch`, PEP 0006 step 3, amended by PEP 0007), called as a
+# device's deployment is started by like_keras' `lk start <device>` (A79; robot_drivers registers the device resolver), called as a
 # subprocess (io_diagnostics/launcher.py); RobotDx imports no driver. Offered on a row a registry match with a contract claims.
 START_OWNER = Action(
-    name="start_owner", title="Start owner",
-    description="start this device's owner process (robot-drivers launch)",
+    name="start_owner", title="Start deployment",  # WHY the word: Zach wants it read as the running deployment, not an "owner"
+    description="start this device's like_keras deployment (lk start)",
     danger="changes", scope="device",
-    confirm="Start {name}'s owner? robot-drivers launch runs the driver's like_keras owner for it; the owner then holds the device.",
-    preconditions=(("launcher_available", "robot_drivers' launcher is installed"),),
+    confirm="Start {name}'s deployment? lk start runs the driver's like_keras deployment for it; it then holds the device.",
+    preconditions=(("launcher_available", "like_keras' lk is installed in robot_drivers' env"),),
     kind=CHANGES)
 
 OFFERED = (RESET_PORT, RESET, START_OWNER)

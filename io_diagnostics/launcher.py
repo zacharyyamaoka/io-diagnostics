@@ -1,8 +1,11 @@
-"""The launcher seam: find a device's running owner, or start one with ``robot-drivers launch <device_key>``.
+"""The launcher seam: find a device's running deployment, or start one with ``lk start <device_key>``.
 
-The launcher itself is robot_drivers PEP 0006 (step 3, built by a peer); RobotDx only calls its CLI as a subprocess in
-robot_drivers' own env, so RobotDx never imports it. PEP 0006 said RobotDx "never calls launch"; Zach's approved goal (c),
-2026-12-11, overrides that and robot_drivers PEP 0007 records it: RobotDx may call ``robot-drivers launch`` on a user's press.
+``lk start`` is like_keras' ros2-run-style verb (A79, 68a2688); a device key resolves through the resolver robot_drivers
+registers (``like_keras.targets``, 03f0b30), so the binary is the ``lk`` in robot_drivers' runner env, not a bare like_keras
+one. RobotDx only calls it as a subprocess, so it never imports either. Its last stdout line is one JSON object
+``{device, name, state, address, pid, unit, started_by, why}``; exit 0 started, 3 already running (both: attach to
+``address``), 11 refused (``why``), 2 usage. It replaced ``robot-drivers launch`` on 2026-12-11 (Zach: one lifecycle CLI in
+like_keras, mirroring ros2 run). Zach's approved goal (c), 2026-12-11, robot_drivers PEP 0007: RobotDx may start it on a press.
 
 WHY only on a press: a dry run never starts an owner (build contract v1 §5); the host calls ``ensure`` only for a confirmed run.
 Until the launcher lands, ``available()`` is None and a press gives a clean ``NoLauncher`` refusal naming the owner hint.
@@ -20,10 +23,14 @@ import threading
 import time
 from pathlib import Path
 
+import json
+
 LAUNCH_TIMEOUT_S = 30.0
+LAUNCH_GRACE_S = 10.0  # WHY: lk's own --timeout must fire first, so its refusal JSON reaches us instead of our kill
 CONNECT_TIMEOUT_S = 0.5
 AVAILABLE_TTL_S = 60.0
-BIN_ENV = "IO_DIAGNOSTICS_ROBOT_DRIVERS_BIN"  # default ~/robot_drivers/.venv/bin/robot-drivers
+BIN_ENV = "IO_DIAGNOSTICS_LK_BIN"  # default ~/robot_drivers/.venv/bin/lk (the runner env, where the device resolver is)
+EXIT_STARTED, EXIT_ALREADY_RUNNING = 0, 3
 SOCKET_DIR = "like_keras"
 
 
@@ -36,7 +43,7 @@ class LaunchRefused(RuntimeError):
 
 
 def launcher_bin() -> Path:
-    return Path(os.environ.get(BIN_ENV) or Path.home() / "robot_drivers" / ".venv" / "bin" / "robot-drivers").expanduser()
+    return Path(os.environ.get(BIN_ENV) or Path.home() / "robot_drivers" / ".venv" / "bin" / "lk").expanduser()
 
 
 NAME_CHARS = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:@-]*")
@@ -118,7 +125,7 @@ def clear_cache() -> None:
 
 
 def available(*, run=subprocess.run) -> str | None:
-    """The launcher binary's path when ``<bin> launch --help`` exits 0 (asked at most once a minute), else None."""
+    """The ``lk`` binary's path when ``<bin> start --help`` exits 0 (asked at most once a minute), else None."""
 
     binary = launcher_bin()
     key = (str(binary), run)
@@ -130,7 +137,7 @@ def available(*, run=subprocess.run) -> str | None:
     found = None
     if binary.is_file() and os.access(binary, os.X_OK):
         try:
-            done = run([str(binary), "launch", "--help"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10.0)
+            done = run([str(binary), "start", "--help"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10.0)
             found = str(binary) if done.returncode == 0 else None
         except (OSError, subprocess.SubprocessError):
             found = None
@@ -144,29 +151,38 @@ def _last_line(text: str | None) -> str:
     return lines[-1] if lines else ""
 
 
+def _last_json(text: str | None) -> dict:
+    try:
+        value = json.loads(_last_line(text))
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def ensure(device_key: str, *, run=subprocess.run, timeout_s: float = LAUNCH_TIMEOUT_S, runtime_dir=None,
            owner_hint: str = "") -> str:
-    """The owner's attach address (``"unix:<path>"``): the running owner's when one answers, else the one
-    ``robot-drivers launch <device_key>`` started (its last stdout line). Raises NoLauncher / LaunchRefused."""
+    """The deployment's attach address (``"unix:<path>"``): the running one's when it answers, else the one
+    ``lk start <device_key>`` started or found running (its JSON last line). Raises NoLauncher / LaunchRefused."""
 
     address = attach_address(device_key, runtime_dir=runtime_dir)
     if address is not None:
         return address
     binary = available(run=run)
     if binary is None:
-        raise NoLauncher("no launcher yet: robot_drivers PEP 0006 step 3 has not landed; start the owner by hand: "
-                         + (owner_hint or "(no owner hint)"))
-    # WHY the key, not the name: `robot-drivers launch` resolves either (robot_drivers.launcher.resolve: a key with serial and port
-    # is matched against the plugged device by both, the tree's key is the current one) and names the owner itself
+        raise NoLauncher(f"no lk at {launcher_bin()} (like_keras A79 in robot_drivers' env); start it by hand: "
+                         + (owner_hint or f"lk start {device_key}"))
+    # WHY the key as is: lk start's device resolver takes a key with or without its @port
+    argv = [binary, "start", device_key, "--timeout", f"{timeout_s:g}"]
     try:
-        done = run([binary, "launch", device_key], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout_s)
+        done = run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout_s + LAUNCH_GRACE_S)
     except subprocess.TimeoutExpired:
-        raise LaunchRefused(f"robot-drivers launch timed out after {timeout_s:g} s") from None
+        raise LaunchRefused(f"lk start timed out after {timeout_s:g} s") from None
     except OSError as error:
-        raise LaunchRefused(f"robot-drivers launch did not start: {error}") from None
-    if done.returncode != 0:
-        raise LaunchRefused(_last_line(done.stderr) or f"robot-drivers launch exited {done.returncode}")
-    address = _last_line(done.stdout)
-    if not address.startswith("unix:"):
-        raise LaunchRefused(f"robot-drivers launch printed no attach address (last line: {address!r})")
-    return address
+        raise LaunchRefused(f"lk start did not run: {error}") from None
+    reply = _last_json(done.stdout)
+    if done.returncode in (EXIT_STARTED, EXIT_ALREADY_RUNNING):
+        address = reply.get("address") or ""
+        if not str(address).startswith("unix:"):
+            raise LaunchRefused(f"lk start gave no attach address (state {reply.get('state')!r})")
+        return str(address)
+    raise LaunchRefused(reply.get("why") or _last_line(done.stderr) or f"lk start exited {done.returncode}")
