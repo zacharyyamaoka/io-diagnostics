@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RobotDx Foxglove Embed</title>
+<style>
+:root { --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6673; --line: #dde1e6; --accent: #2f6fdf; --ok: #1f8f4e; --warn: #b7791f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14171b; --panel: #1c2026; --text: #e6e9ee; --muted: #98a2b0; --line: #2c323a; --accent: #6b9cff; --ok: #4cc38a; --warn: #e0a84a; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+#app { display: grid; grid-template-columns: var(--left, 300px) 6px 1fr; height: 100vh; }
+#left { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+#left h1 { font-size: 15px; margin: 0; padding: 12px 14px 4px; }
+#left .sub { color: var(--muted); font-size: 12px; padding: 0 14px 10px; border-bottom: 1px solid var(--line); }
+#devices { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; }
+#devices li { padding: 8px 10px; border-radius: 6px; cursor: pointer; display: grid; gap: 2px; }
+#devices li:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+#devices li[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: 1px solid var(--accent); }
+#devices .name { font-weight: 600; }
+#devices .meta { color: var(--muted); font-size: 12px; word-break: break-all; }
+#devices .live { color: var(--ok); } #devices .absent { color: var(--warn); }
+#devices code { font-size: 11px; display: block; white-space: pre-wrap; user-select: all; }
+#splitter { cursor: col-resize; background: var(--line); }
+#right { display: flex; flex-direction: column; min-width: 0; }
+#bar { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+#bar .title { font-weight: 600; margin-right: auto; }
+#bar label { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+#bar select, #bar input { font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); }
+#bar a { color: var(--accent); font-size: 12px; }
+#tap { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#viewer { flex: 1; position: relative; min-height: 0; }
+#viewer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#empty { padding: 40px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="left">
+    <h1>Plugged-in devices</h1>
+    <div class="sub">RobotDx's device list; each opens its own deployment's data-recorder WebSocket</div>
+    <ul id="devices" role="listbox" aria-label="Devices"></ul>
+  </aside>
+  <div id="splitter" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
+  <main id="right">
+    <div id="bar">
+      <span class="title" id="title">Pick a device</span>
+      <span id="tap"></span>
+      <label>Viewer
+        <select id="viewer-kind">
+          <option value="foxglove">Foxglove (official embed)</option>
+          <option value="lichtblick">Lichtblick (self-hosted)</option>
+        </select>
+      </label>
+      <label id="org-label">Foxglove org <input id="org" size="12" placeholder="org slug"></label>
+      <a id="open-app" target="_blank" rel="noopener" hidden>Open in app.foxglove.dev</a>
+    </div>
+    <div id="viewer"><div id="empty">Pick a device on the left: its live view opens here, in that device type's layout.</div></div>
+  </main>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

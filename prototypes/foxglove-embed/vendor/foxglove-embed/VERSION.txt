@@ -1,0 +1,2 @@
+@foxglove/embed 0.114.0 (npm, MIT, Foxglove Technologies), dist/*.js copied as published on 2026-12-12.
+The viewer it frames is Foxglove's hosted app (embed.foxglove.dev): it needs the org's sign-in. See docs/peps/0027.
