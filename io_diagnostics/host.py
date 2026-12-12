@@ -4100,6 +4100,8 @@ class Host:
         with self.lock:
             jobs = list(self.jobs.values())
         for job in jobs:
+            if getattr(job.spec, "via", "") != "like_keras":
+                continue  # WHY: the socket rule is the like_keras component subscriber's (PEP 0012); a driver's own plugin has none
             answer = self.describes.get(job.spec.name) or {}
             streams = answer.get("streams") or []
             declared = self._watch_declared(job) if streams else None
