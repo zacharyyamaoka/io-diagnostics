@@ -54,7 +54,7 @@
     video: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" /><rect x="2" y="6" width="14" height="12" rx="2" />',  // Video node (/dev/video…): Lucide video
     adapter: '<path d="M10 2h4v3h-4z" /><rect x="7" y="5" width="10" height="9" rx="2" /><path d="M12 14v4" /><path d="M3 18h18" /><path d="M3 22h18" />',  // CAN adapter (fdcanusb): custom stick-bus-tap
     bus: '<path d="M14 10a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M6 10a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M22 10a2 2 0 1 0 -4 0a2 2 0 0 0 4 0" /><path d="M2 16h20" /><path d="M4 12v4" /><path d="M12 12v4" /><path d="M20 12v4" />',  // CAN bus: Tabler topology-bus
-    servo: '<rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="7.5" cy="7" r="1" /><circle cx="12" cy="7" r="1" /><circle cx="16.5" cy="7" r="1" /><rect x="9" y="12" width="6" height="5" rx="1" />',  // Servo controller (moteus): custom board-holes-top
+    servo: '<rect x="3" y="3" width="18" height="18" rx="2" /><rect x="9" y="7" width="6" height="5" rx="1" /><circle cx="7.5" cy="17" r="1" /><circle cx="12" cy="17" r="1" /><circle cx="16.5" cy="17" r="1" />',  // Servo controller (moteus): custom board-holes-bottom
     motor: '<rect x="2" y="6" width="12" height="12" rx="2" /><path d="M14 8h2v8h-2" /><path d="M16 12h6" /><path d="M6 6v12" />',  // Motor: custom motor-side
     joint: '<circle cx="12" cy="12" r="3" /><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v5h-5" />',  // Joint: custom joint-hub-rotate
     camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /><circle cx="12" cy="13" r="3" />',  // Camera: Lucide camera
