@@ -75,6 +75,10 @@ def _ask(address: str, who: str, port: str, value, *, answer_s: float, stop: thr
             client.pump(0.1)
             client.news.clear()
         client.write(client.port(port, "in"), value)
+        # WHY hold a second (a set_config): a writer that leaves at once has its input retracted before the part steps on it (like_keras A72's
+        # safe stop; `lk pub --once` holds two periods). Seen on the real D405: a set_config closed at once never started the stream
+        if not response:  # a request's own answer proves it was stepped on; a set_config has no answer to wait for
+            client.pump(HOLD_S)
         deadline = time.monotonic() + answer_s
         while response and time.monotonic() < deadline and not stop.is_set():
             client.pump(0.05, early=True)
@@ -87,6 +91,7 @@ def _ask(address: str, who: str, port: str, value, *, answer_s: float, stop: thr
 
 
 TERMINAL = ("done", "refused", "answer")
+HOLD_S = 1.0
 
 
 def _latest(address: str, who: str, names: tuple[str, ...]) -> dict:
