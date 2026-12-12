@@ -104,12 +104,12 @@ printf '{"name":"x","ok":true,"message":"shim ran: %s","dry_run":%s,"values":{}}
 """
 
 LAUNCHER = """#!/bin/sh
-# robot-drivers, faked: `launch --help` exits 0; `launch <device>` logs and prints an attach address as its last line
+# lk, faked: `start --help` exits 0; `start <device> --timeout S` logs and prints its JSON last line (like_keras A79)
 log="$(dirname "$0")/launch.log"
 if [ "$2" = "--help" ]; then exit 0; fi
-printf '%s\\n' "$*" >> "$log"
-echo "starting owner for $2"
-echo "unix:/nowhere/like_keras/$2.sock"
+printf '%s\\n' "$1 $2" >> "$log"
+echo "starting $2"
+printf '{"device":"%s","name":"%s","state":"started","address":"unix:/nowhere/like_keras/%s.sock","pid":1,"unit":null,"started_by":"lk start","why":null}\\n' "$2" "$2" "$2"
 """
 
 
@@ -145,7 +145,7 @@ def runtime(monkeypatch):
 @pytest.fixture
 def no_launcher(tmp_path, monkeypatch):
     launcher.clear_cache()
-    monkeypatch.setenv(launcher.BIN_ENV, str(tmp_path / "nowhere" / "robot-drivers"))
+    monkeypatch.setenv(launcher.BIN_ENV, str(tmp_path / "nowhere" / "lk"))
     yield
     launcher.clear_cache()
 
@@ -153,7 +153,7 @@ def no_launcher(tmp_path, monkeypatch):
 @pytest.fixture
 def fake_launcher(tmp_path, monkeypatch):
     launcher.clear_cache()
-    binary = tmp_path / "launcher" / "robot-drivers"
+    binary = tmp_path / "launcher" / "lk"
     binary.parent.mkdir()
     binary.write_text(LAUNCHER)
     binary.chmod(0o755)
@@ -273,7 +273,7 @@ def test_press_with_no_owner_calls_ensure_then_runs(tmp_path, runtime, fake_laun
 
     ran = host.act(path, "check_comms", confirm=token, human=True)
     assert ran["refused"] is None, ran
-    assert fake_launcher.read_text().split() == ["launch", KEY], "the confirmed run starts the owner first"
+    assert fake_launcher.read_text().split() == ["start", KEY], "the confirmed run starts the owner first"
     acts = [json.loads(line) for line in (tmp_path / "wire.log").read_text().splitlines()]
     act = [line for line in acts if line["verb"] == "act"]
     assert len(act) == 1 and "--dry-run" not in act[0]["argv"], act
@@ -301,7 +301,7 @@ def test_start_owner_dry_run_starts_nothing_and_run_calls_launch(tmp_path, runti
     assert not fake_launcher.exists()
     ran = host.act(path, "start_owner", confirm=dry["action_result"]["confirm_token"], human=True)
     assert ran["refused"] is None and ran["outcome"] == "ok", ran
-    assert fake_launcher.read_text().split() == ["launch", KEY]
+    assert fake_launcher.read_text().split() == ["start", KEY]
     assert ran["address"] == f"unix:/nowhere/like_keras/{KEY}.sock"
 
 
