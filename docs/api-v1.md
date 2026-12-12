@@ -1463,15 +1463,18 @@ Read-only and passive: the driver registry (every `robotparts.drivers` entry poi
 attach socket with who may open it and who has it open. Each row carries `health` (`▲ warn` or empty) and one `answer`. Any other
 table name is a 404.
 
-## Owners: Start / Stop / Attach / Detach
+## Deployments: Start / Stop / Attach / Detach
 
-The entity header's owner buttons (web/detail/owner-buttons.js) over `component-launcher`, called as a subprocess
-(io_diagnostics/owner_control.py, docs/peps/0019-robotdx-starts-and-stops-a-device-s-owner.md). Every answer is the CLI's last-line
-JSON object (`device, name, state, address, pid, unit, started_by, why`) plus `exit` (0 ok, 3 already-running, 11 refused, 2 usage);
-a refusal is a 200 with its `why`, never a 500.
+The entity header's buttons (web/detail/owner-buttons.js) over a device's running like_keras deployment, through the `lk` CLI
+called as a subprocess (io_diagnostics/owner_control.py; `IO_DIAGNOSTICS_LK_BIN`, default `~/robot_drivers/.venv/bin/lk`, the env
+where robot_drivers registers its device resolver; docs/peps/0019-robotdx-starts-and-stops-a-device-s-owner.md). Every answer is
+`lk`'s last-line JSON object (`device, name, state, address, pid, unit, started_by, why`) plus `exit` (0 ok, 3 already-running,
+11 refused, 2 usage); a refusal is a 200 with its `why`, never a 500.
 
-- `GET /api/v1/owners`: `{"owners": [...], "exit"}` (`status --json`). `?device=<key>`: one object. `?path=<row>`: one object for
-  the USB device at that row, plus `path`, `device_path` and `attached` (RobotDx reads its owner); off a USB device `device` is null.
-- `POST /api/v1/owners/start` | `/stop`, body `{"device": "<key>"}` or `{"path": "<row>"}`: `component-launcher start|stop <key>`.
-- `POST /api/v1/owners/attach` | `/detach`, body `{"path": "<row>"}`: RobotDx's own reads of that device's owner resume or pause
-  (its like_keras jobs, as a pause: "paused: detached in RobotDx"); the owner is never touched. Page-only, as `/act`.
+- `GET /api/v1/deployments`: `{"deployments": [...], "exit"}` (`lk status --json`). `?device=<key>`: one object (`lk status <key>
+  --json`). `?path=<row>`: one object for the USB device at that row, plus `path`, `device_path` and `attached` (RobotDx reads its
+  deployment); off a USB device `device` is null.
+- `POST /api/v1/deployments/start` | `/stop`, body `{"device": "<key>"}` or `{"path": "<row>"}`: `lk start|stop <key>`.
+- `POST /api/v1/deployments/attach` | `/detach`, body `{"path": "<row>"}`: RobotDx's own reads of that device's deployment resume
+  or pause (its like_keras jobs, as a pause: "paused: detached in RobotDx (Attach reads it again)"); the deployment is never
+  touched. Page-only, as `/act`.

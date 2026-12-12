@@ -1,10 +1,10 @@
-// The per-device owner buttons in the entity header: Start / Stop when no owner runs, Attach / Detach when one does
-// (io_diagnostics/owner_control.py, GET|POST /api/v1/owners). Zach, 2026-12-11: "if its not running then you get start/stop if it is
+// The per-device deployment buttons in the entity header: Start / Stop when no like_keras deployment runs for the device, Attach /
+// Detach when one does (io_diagnostics/owner_control.py over the lk CLI, GET|POST /api/v1/deployments). Zach, 2026-12-11: "if its not running then you get start/stop if it is
 // running you get attach/detach ... robot dx is a debugging thing it shouldn't take precedence really".
-//   - not running            -> [Start]; Stop appears only after THIS page pressed Start and the owner is up (RobotDx never stops an
-//                               owner something else started)
+//   - not running            -> [Start]; Stop appears only after THIS page pressed Start and the deployment is up (RobotDx never
+//                               stops a deployment something else started)
 //   - running                -> [Detach] while RobotDx reads it, [Attach] once detached. Detach drops RobotDx's own reads only; the
-//                               owner keeps running
+//                               deployment keeps running
 //   - held by another process -> [Start] disabled, the why in its tooltip
 //   - a refused start / stop -> its why, inline beside the buttons
 // The header redraws often, so html() draws from a cache and the answers patch [data-owner-buttons] in place.
@@ -18,7 +18,7 @@
   const startedHere = new Set(); // device keys this page started (WHY: Stop only for those, see above)
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-  // The pure part: what to show for one device. ``info``: GET /api/v1/owners?path= (null while unknown); ``local``: {startedHere, busy, why}.
+  // The pure part: what to show for one device. ``info``: GET /api/v1/deployments?path= (null while unknown); ``local``: {startedHere, busy, why}.
   // Returns null (draw nothing: not a USB device, or the launcher does not know it) or {buttons: [{verb, label, disabled, title}], why}.
   function decide(info, local) {
     if (!info || !info.device || info.exit === 2) return null;
@@ -26,16 +26,16 @@
     const busy = Boolean(local && local.busy);
     const buttons = [];
     if (state === 'held-by-other') {
-      buttons.push({ verb: 'start', label: 'Start', disabled: true, title: info.why || 'another process (not a like_keras owner) holds this device' });
+      buttons.push({ verb: 'start', label: 'Start', disabled: true, title: info.why || 'another process (not a like_keras deployment) holds this device' });
     } else if (UP.has(state)) {
       buttons.push(info.attached === false
-        ? { verb: 'attach', label: 'Attach', disabled: busy, title: `RobotDx reads this device's owner again${info.address ? ` at ${info.address}` : ''}` }
-        : { verb: 'detach', label: 'Detach', disabled: busy, title: 'RobotDx stops reading this device\'s owner; the owner keeps running' });
-      if (local && local.startedHere) buttons.push({ verb: 'stop', label: 'Stop', disabled: busy, title: 'stop the owner this page started' });
+        ? { verb: 'attach', label: 'Attach', disabled: busy, title: `RobotDx reads this device's deployment again${info.address ? ` at ${info.address}` : ''}` }
+        : { verb: 'detach', label: 'Detach', disabled: busy, title: 'RobotDx stops reading this device\'s deployment; it keeps running' });
+      if (local && local.startedHere) buttons.push({ verb: 'stop', label: 'Stop', disabled: busy, title: 'stop the deployment this page started (lk stop)' });
     } else if (DOWN.has(state)) {
-      buttons.push({ verb: 'start', label: 'Start', disabled: busy, title: 'start this device\'s owner (component-launcher start)' });
+      buttons.push({ verb: 'start', label: 'Start', disabled: busy, title: 'start this device\'s like_keras deployment (lk start)' });
     } else {
-      buttons.push({ verb: 'start', label: 'Start', disabled: true, title: info.why || `owner state: ${state || 'unknown'}` });
+      buttons.push({ verb: 'start', label: 'Start', disabled: true, title: info.why || `deployment state: ${state || 'unknown'}` });
     }
     return { buttons, why: (local && local.why) || '' };
   }
@@ -64,7 +64,7 @@
     if (item.inflight) return;
     item.inflight = true;
     try {
-      const response = await root.fetch(`/api/v1/owners?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+      const response = await root.fetch(`/api/v1/deployments?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
       item.info = await response.json();
       if (item.info && !UP.has(item.info.state)) startedHere.delete(item.info.device);
     } catch (_) { /* the next poll asks again */ }
@@ -85,7 +85,7 @@
     patch(path);
     const body = verb === 'attach' || verb === 'detach' ? { path } : { device: item.info.device };
     try {
-      const response = await root.fetch(`/api/v1/owners/${verb}`, { method: 'POST', headers: UI, body: JSON.stringify(body) });
+      const response = await root.fetch(`/api/v1/deployments/${verb}`, { method: 'POST', headers: UI, body: JSON.stringify(body) });
       const answer = await response.json();
       if (verb === 'start' && answer.state === 'started') startedHere.add(item.info.device);
       if (verb === 'stop' && (answer.state === 'stopped' || answer.state === 'not-running')) startedHere.delete(item.info.device);

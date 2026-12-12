@@ -334,7 +334,7 @@ PROPERTIES = {
                 "owner_state": _text("Owner state", "owned · no owner · owner failed (robot_drivers' launcher, PEP 0006)"),
                 "owner_name": _text("Owner name", "Its like_keras name: the key without the port when a serial names it"),
                 "owner_pid": _text("Owner pid", "The process holding the name's lock (/proc/locks)"),
-                "started_by": _text("Started by", "lk-owner@ unit, a by-hand robot-drivers owner, or a rig deployment"),
+                "started_by": _text("Started by", "lk start (unit), lk run, or a script"),
                 "owner_why": _text("Why no owner", "A failed owner unit's last journal line"),
                 "usb_id": _text("vid:pid"), "vendor": _text("Manufacturer"), "product": _text("Product"), "serial": _text("Serial"),
                 "port": _text("Physical port"), "nodes": _text("/dev nodes"), "netdevs": _text("Kernel netdevs"),

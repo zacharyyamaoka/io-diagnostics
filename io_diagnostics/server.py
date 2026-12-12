@@ -58,7 +58,7 @@ CONFIG_WRITES = {"/api/v1/config/edit": "edit", "/api/v1/config/set": "set", "/a
                  "/api/v1/config/reset": "reset"}
 SETUP_EDITS = {"/api/v1/expect": "expect", "/api/v1/forget": "forget", "/api/v1/retire": "retire"}
 DESCRIPTION_WRITES = {f"{robot_description.API}/{op}": op for op in ("upload", "assign", "activate", "remove")}  # robot_library.py, the page's only
-OWNERS = "/api/v1/owners"  # GET: the owners (component-launcher status); POST /start | /stop | /attach | /detach (owner_control.py)
+OWNERS = "/api/v1/deployments"  # GET: each device's running like_keras deployment (lk status); POST /start | /stop | /attach | /detach (owner_control.py)
 OWNER_WRITES = {f"{OWNERS}/{verb}": verb for verb in ("start", "stop", "attach", "detach")}
 COMMAND = "/api/v1/command"  # the Command tab: open | line | stream | stop | poll | close (command.py, docs/command-v1.md)
 COMMAND_FRAME = "/api/v1/command/frame"  # GET: a camera console's latest picture (?path=&token=&name=), docs/command-v1.md
@@ -597,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             return  # the client left
 
-    # --- /api/v1/owners: the per-device Start / Stop / Attach / Detach buttons (owner_control.py) ------------------------------------
+    # --- /api/v1/deployments: the per-device Start / Stop / Attach / Detach buttons (owner_control.py) ------------------------------------
     def _owners_get(self, query: dict):
         device, path = (query.get("device") or [""])[0], (query.get("path") or [""])[0]
         found = None
@@ -617,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(*answer)
         device, path = body.get("device"), body.get("path")
         if not (isinstance(device, str) and device) and not (isinstance(path, str) and path):
-            return self._json({"refused": "BadRequest", "error": "device (the owner's device key) or path (a row) is a string"}, 400)
+            return self._json({"refused": "BadRequest", "error": "device (the device key) or path (a row) is a string"}, 400)
         if verb in ("attach", "detach"):
             if not isinstance(path, str) or not path:
                 return self._json({"refused": "BadRequest", "error": "attach and detach take path (the row)"}, 400)

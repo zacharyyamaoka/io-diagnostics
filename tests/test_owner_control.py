@@ -1,5 +1,5 @@
-"""The owner buttons' seam (io_diagnostics/owner_control.py, ``/api/v1/owners``): RobotDx calls ``component-launcher`` as a
-subprocess and passes its frozen contract through. A FAKE launcher only (a tiny script set via IO_DIAGNOSTICS_COMPONENT_LAUNCHER_BIN
+"""The deployment buttons' seam (io_diagnostics/owner_control.py, ``/api/v1/deployments``): RobotDx calls the ``lk`` CLI as a
+subprocess and passes its frozen contract through. A FAKE ``lk`` only (a tiny script set via IO_DIAGNOSTICS_LK_BIN
 that logs its argv and prints the answer the test planned): no owner is started or stopped, no device is opened.
 
 Checks: each route -> the CLI argv; exit codes 0 / 3 / 11 / 2 pass through as ``exit`` with the CLI's object; a refusal is a 200
@@ -37,11 +37,11 @@ def owner(device, state, *, why=None, pid=None, address=None, name="usb:1209:232
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    """A fake component-launcher: ``plan(verb, exit, last_line)`` sets its answer; ``calls()`` its argv, one list per run."""
+    """A fake lk: ``plan(verb, exit, last_line)`` sets its answer; ``calls()`` its argv, one list per run."""
 
     log, plans = tmp_path / "argv.jsonl", tmp_path / "plans.json"
     plans.write_text("{}")
-    script = tmp_path / "component-launcher"
+    script = tmp_path / "lk"
     script.write_text(textwrap.dedent(f"""\
         #!{sys.executable}
         import json, sys
@@ -106,9 +106,20 @@ def test_missing_binary_is_a_refusal_naming_the_env(monkeypatch, tmp_path):
     assert code == owner_control.EXIT_REFUSED and found["state"] == "refused" and owner_control.BIN_ENV in found["why"]
 
 
-def test_default_binary_expands_home(monkeypatch):
+def test_default_binary_is_lk_in_robot_drivers_env(monkeypatch, tmp_path):
     monkeypatch.delenv(owner_control.BIN_ENV, raising=False)
-    assert owner_control.launcher_bin() == Path.home() / "component_launcher" / ".venv" / "bin" / "component-launcher"
+    monkeypatch.delenv(owner_control.OLD_BIN_ENV, raising=False)
+    assert owner_control.launcher_bin() == Path.home() / "robot_drivers" / ".venv" / "bin" / "lk"
+    monkeypatch.setenv(owner_control.OLD_BIN_ENV, str(tmp_path / "old"))
+    assert owner_control.launcher_bin() == tmp_path / "old"  # the first env name still works
+    monkeypatch.setenv(owner_control.BIN_ENV, str(tmp_path / "lk"))
+    assert owner_control.launcher_bin() == tmp_path / "lk"  # and IO_DIAGNOSTICS_LK_BIN wins
+
+
+def test_the_old_routes_are_gone(server):
+    with pytest.raises(urllib.error.HTTPError) as gone:
+        get(server, "/api/v1/owners")
+    assert gone.value.code == 404
 
 
 def test_a_timeout_is_a_refusal(fake):
@@ -152,55 +163,55 @@ def post(host, path, body, *, page=True):
 
 def test_get_owners_lists_and_resolves_a_row(server, fake):
     fake.plan("status", 0, [owner("usb:1209:2323:S1", "running", pid=5)])
-    code, body = get(server, "/api/v1/owners")
-    assert code == 200 and body["exit"] == 0 and body["owners"][0]["pid"] == 5
+    code, body = get(server, "/api/v1/deployments")
+    assert code == 200 and body["exit"] == 0 and body["deployments"][0]["pid"] == 5
     fake.plan("status", 0, owner("whatever", "not-running"))
-    code, body = get(server, f"/api/v1/owners?path={DEVICE_ROW}")
+    code, body = get(server, f"/api/v1/deployments?path={DEVICE_ROW}")
     key = fake.calls()[-1][1]
     assert key.startswith("usb:") and key.endswith("@1-3"), key  # the row's USB key, as robot_drivers resolves it
     assert code == 200 and body["device"] == key and body["state"] == "not-running" and body["attached"] is True
     assert body["path"] == DEVICE_ROW and body["exit"] == 0
-    code, body = get(server, "/api/v1/owners?path=host")
+    code, body = get(server, "/api/v1/deployments?path=host")
     assert code == 200 and body["device"] is None and "no USB device" in body["why"]
     assert len(fake.calls()) == 2  # the host row asked no launcher
 
 
 def test_start_and_stop_pass_the_cli_through(server, fake):
     fake.plan("start", 0, owner("dev", "started", pid=11))
-    assert post(server, "/api/v1/owners/start", {"device": "dev"}) == (200, {**owner("dev", "started", pid=11), "exit": 0})
+    assert post(server, "/api/v1/deployments/start", {"device": "dev"}) == (200, {**owner("dev", "started", pid=11), "exit": 0})
     fake.plan("start", 3, owner("dev", "already-running", pid=11, address="unix:/s.sock"))
-    code, body = post(server, "/api/v1/owners/start", {"device": "dev"})
+    code, body = post(server, "/api/v1/deployments/start", {"device": "dev"})
     assert code == 200 and body["exit"] == 3 and body["state"] == "already-running" and body["address"] == "unix:/s.sock"
     fake.plan("start", 11, owner("dev", "refused", why="owner exited: permission denied on /dev/ttyACM0"))
-    code, body = post(server, "/api/v1/owners/start", {"device": "dev"})
+    code, body = post(server, "/api/v1/deployments/start", {"device": "dev"})
     assert code == 200 and body["exit"] == 11 and "permission denied" in body["why"]  # a refusal is never a 500
     fake.plan("stop", 11, owner("dev", "held-by-other", why="pid 4 (tview) is not a like_keras owner"))
-    code, body = post(server, "/api/v1/owners/stop", {"device": "dev"})
+    code, body = post(server, "/api/v1/deployments/stop", {"device": "dev"})
     assert code == 200 and body["exit"] == 11 and body["state"] == "held-by-other"
     fake.plan("stop", 0, owner("x", "stopped"))
-    code, body = post(server, "/api/v1/owners/stop", {"path": DEVICE_ROW})  # a row works too: the host names its key
+    code, body = post(server, "/api/v1/deployments/stop", {"path": DEVICE_ROW})  # a row works too: the host names its key
     assert code == 200 and body["state"] == "stopped"
     assert fake.calls()[:4] == [["start", "dev"]] * 3 + [["stop", "dev"]]
     assert fake.calls()[4][0] == "stop" and fake.calls()[4][1].endswith("@1-3")
 
 
 def test_writes_are_page_only_and_checked(server, fake):
-    code, body = post(server, "/api/v1/owners/start", {"device": "dev"}, page=False)
+    code, body = post(server, "/api/v1/deployments/start", {"device": "dev"}, page=False)
     assert code == 403 and body["refused"] == "NotFromPage"
-    assert post(server, "/api/v1/owners/start", {})[0] == 400
-    assert post(server, "/api/v1/owners/detach", {"device": "dev"})[0] == 400  # attach/detach are about a row
-    assert post(server, "/api/v1/owners/detach", {"path": "host"})[0] == 404
+    assert post(server, "/api/v1/deployments/start", {})[0] == 400
+    assert post(server, "/api/v1/deployments/detach", {"device": "dev"})[0] == 400  # attach/detach are about a row
+    assert post(server, "/api/v1/deployments/detach", {"path": "host"})[0] == 404
     assert fake.calls() == []
 
 
 def test_detach_then_attach_a_row(server, fake):
     fake.plan("status", 0, owner("x", "running", pid=3))
-    code, body = post(server, "/api/v1/owners/detach", {"path": DEVICE_ROW})
+    code, body = post(server, "/api/v1/deployments/detach", {"path": DEVICE_ROW})
     assert code == 200 and body["attached"] is False and body["device_id"] in server.detached
-    assert get(server, f"/api/v1/owners?path={DEVICE_ROW}")[1]["attached"] is False
-    code, body = post(server, "/api/v1/owners/attach", {"path": DEVICE_ROW})
+    assert get(server, f"/api/v1/deployments?path={DEVICE_ROW}")[1]["attached"] is False
+    code, body = post(server, "/api/v1/deployments/attach", {"path": DEVICE_ROW})
     assert code == 200 and body["attached"] is True and not server.detached
-    assert get(server, f"/api/v1/owners?path={DEVICE_ROW}")[1]["attached"] is True
+    assert get(server, f"/api/v1/deployments?path={DEVICE_ROW}")[1]["attached"] is True
     assert all(call[0] == "status" for call in fake.calls())  # attach/detach never call the launcher: the owner is untouched
 
 
@@ -211,7 +222,7 @@ def test_detach_pauses_only_like_keras_reads_of_that_device(server):
     server.detached.add("usb:9-1")
     try:
         pause = server._detached_pause(job("like_keras", "usb:9-1"))
-        assert pause is not None and "Attach" in pause.reason
+        assert pause is not None and pause.reason == "detached in RobotDx (Attach reads it again)"
         assert server._detached_pause(job("subprocess", "usb:9-1")) is None  # a driver's own subprocess is not an owner read
         assert server._detached_pause(job("like_keras", "usb:9-2")) is None
     finally:

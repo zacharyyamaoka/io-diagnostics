@@ -1414,7 +1414,7 @@ class Host:
 
         if job.spec.via != "like_keras" or str(job.device.get("id")) not in self.detached:
             return None
-        return Pause(path="robotdx:detached", reason="detached in RobotDx (Attach reads its owner again)")
+        return Pause(path="robotdx:detached", reason="detached in RobotDx (Attach reads it again)")
 
     def _pause_of_job(self, job: Job) -> Pause | None:
         return pause_of(job.spec) or self._detached_pause(job)

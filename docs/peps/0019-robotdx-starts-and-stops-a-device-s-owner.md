@@ -51,3 +51,17 @@ a refused press shows its why inline.
 - Polls `status <device> --json` every 3 s while a device page shows: one subprocess per poll.
 - Evidence: `tests/test_owner_control.py` (fake launcher: argv, exit codes, refusals, page-only writes, detach/attach),
   `tests/test_owner_buttons.js` (the button state machine and a refused start).
+
+## Amendment 2026-12-11: the `lk` CLI, and "deployment" in place of "owner"
+
+There is no `component-launcher` package. Zach, 2026-12-11: "this is something that like Keras is going to deal with completely. We
+don't really have to think about it. To launch it, all we'll have to do is do like the like Keras CLI command to just like start,
+stop, run, or whatever. And then we can just like attach to it". So:
+
+- The binary is `lk` from robot_drivers' env (`IO_DIAGNOSTICS_LK_BIN`, falling back to `IO_DIAGNOSTICS_COMPONENT_LAUNCHER_BIN`,
+  default `~/robot_drivers/.venv/bin/lk`): that env registers robot_drivers' device resolver (the `like_keras.targets` entry
+  point). Verbs `lk status [<key>] --json`, `lk start <key>`, `lk stop <key>`; the JSON contract and exit codes are unchanged.
+- Nothing a person reads says "owner": a device has a running like_keras deployment that RobotDx starts, stops and attaches to.
+  The routes are `/api/v1/deployments` (+ `/start`, `/stop`, `/attach`, `/detach`; no alias for `/api/v1/owners`, which lived
+  only a few hours), the list key is `deployments`, and the buttons' tooltips and the paused row say "deployment". Python file
+  names and internal identifiers keep "owner".

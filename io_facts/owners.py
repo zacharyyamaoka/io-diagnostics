@@ -1,5 +1,5 @@
 """Who owns a device (robot_drivers PEP 0006, the Component Launcher): read-only facts RobotDx shows, the same ones
-`robot-drivers owners --json` reads, gathered here with the stdlib so the host imports no robot_drivers.
+`lk status --json` reads, gathered here with the stdlib so the host imports no robot_drivers.
 
 - **The owner name** of a device: its key without the port when a serial names it (`usb:0483:5740:272813EF`), else the
   key (`usb:0483:5740@1-3`). The owner serves `$XDG_RUNTIME_DIR/like_keras/<name>.sock` and holds `<name>.lock`.

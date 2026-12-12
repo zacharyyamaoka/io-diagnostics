@@ -37,6 +37,14 @@ eq(held.buttons[0].title, 'pid 4 (tview) is not a like_keras owner', 'its toolti
 eq(labels(decide({ ...base, state: 'running' }, { busy: true })), 'Detach(off)', 'busy: disabled while a press runs');
 eq(decide({ ...base, state: 'not-running' }, { why: 'start refused: no permission' }).why, 'start refused: no permission', 'a refusal shows inline');
 
+// WHY (Zach, 2026-12-11): a person reads "deployment", never "owner"
+for (const state of ['not-running', 'running', 'held-by-other', 'refused', 'stopped']) {
+  for (const attached of [true, false]) {
+    const shown = decide({ ...base, state, attached, why: null }, { startedHere: true });
+    eq(/owner/i.test(JSON.stringify(shown)), false, `no "owner" in what ${state} shows`);
+  }
+}
+
 (async () => {
   const row = 'host/usb1/port-1-3/usb-1-3';
   // a press of Start that is refused: the why stays inline, Start stays
@@ -44,7 +52,7 @@ eq(decide({ ...base, state: 'not-running' }, { why: 'start refused: no permissio
   await refresh(row);
   answers.push({ ...base, state: 'refused', why: 'owner exited 1: permission denied', exit: 11 }, { ...base, state: 'not-running' });
   await press(row, 'start');
-  eq(posted.pop(), ['/api/v1/owners/start', { device: base.device }], 'Start posts the device key');
+  eq(posted.pop(), ['/api/v1/deployments/start', { device: base.device }], 'Start posts the device key');
   let drawn = html(row);
   assert(drawn.includes('start refused: owner exited 1: permission denied') && drawn.includes('>Start<')); checks += 1;
   // a press of Start that starts it: Detach and Stop
@@ -55,13 +63,13 @@ eq(decide({ ...base, state: 'not-running' }, { why: 'start refused: no permissio
   // Detach posts the row, never the device, and the owner keeps running
   answers.push({ device: base.device, attached: false }, { ...base, state: 'running', pid: 9, attached: false });
   await press(row, 'detach');
-  eq(posted.pop(), ['/api/v1/owners/detach', { path: row }], 'Detach posts the row');
+  eq(posted.pop(), ['/api/v1/deployments/detach', { path: row }], 'Detach posts the row');
   drawn = html(row);
   assert(drawn.includes('>Attach<') && drawn.includes('>Stop<')); checks += 1;
   // Stop: back to Start, and Stop goes away
   answers.push({ ...base, state: 'stopped' }, { ...base, state: 'not-running' });
   await press(row, 'stop');
-  eq(posted.pop(), ['/api/v1/owners/stop', { device: base.device }], 'Stop posts the device key');
+  eq(posted.pop(), ['/api/v1/deployments/stop', { device: base.device }], 'Stop posts the device key');
   drawn = html(row);
   assert(drawn.includes('>Start<') && !drawn.includes('>Stop<')); checks += 1;
   assert.strictEqual(answers.length, 0, 'every planned answer was asked for');
