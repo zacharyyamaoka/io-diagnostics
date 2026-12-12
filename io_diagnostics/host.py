@@ -101,6 +101,12 @@ ID_SHARED_CODES = frozenset({"IdCollision", "PossibleIdCollision", "SourceIdShar
 # docs/state-config-v1.md section 4: a page's heartbeat keeps a plugin's ``watch`` running; it stops this long after the last one
 WATCH_GRACE_S = 10.0
 WATCH_TICK_S = 0.5  # how often the host re-checks every watch's gates and heartbeat
+# The Foxglove model (Zach, 2026-12-11: "we're expecting it to be able to show the state and achieve Foxglove level latency";
+# docs/peps/0025): a camera whose like_keras deployment runs keeps ONE warm watch for as long as the deployment answers, so a page
+# that opens finds its frames already flowing; the watch draws a picture only while someone wants one (WANTED_FILE, below).
+WARM_EVERY_S = 2.0  # how often the host looks for camera deployments to keep warm (and for warm ones that went away)
+WANTED_FILE = ".wanted"  # in a watch's frame directory: touched while a page beats or a client streams its frames
+WANTED_TOUCH_S = 0.25  # the host touches it at most this often per stream
 # how often the host looks at each driver's source for an edit; a changed driver is asked ``describe`` again
 DESCRIBE_CHECK_S = 10.0
 MAX_PLUGIN_EVENTS = 200
@@ -776,7 +782,36 @@ class Watch:
     misses: dict = dataclasses.field(default_factory=dict)  # rel -> passes in a row that looked and did not hear it
     passes: int = 0  # passes that looked
     hold_until: float = 0.0  # time.monotonic() until which it runs without a page's beat (a new connection, CONNECT_PRESENCE_S)
+    warm: bool = False  # kept running while its deployment answers, with no page's beat (the Foxglove model, WARM_EVERY_S)
     last_pass: dict | None = None  # the newest pass: {"outcome", "at", "answering", "message", "holders", "pass_s"}
+
+
+def _deployment_answers(device: dict) -> bool:
+    """Whether a like_keras deployment answers for ``device``: its attach socket, named as the component subscriber names it
+    (plugins/component_subscriber.py ``device_keys``: ``usb:VID:PID:SERIAL`` or ``@PORT``), takes a connection."""
+
+    attrs = device.get("attrs") or {}
+    vid, pid, port = attrs.get("vid"), attrs.get("pid"), attrs.get("port")
+    if not (vid and pid):
+        return False
+    serial = device.get("serial") or attrs.get("serial")
+    keys = ([f"usb:{vid}:{pid}:{serial}", *([f"usb:{vid}:{pid}:{serial}@{port}"] if port else [])] if serial
+            else [f"usb:{vid}:{pid}@{port}"] if port else [])
+    folder = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "like_keras"
+    for key in keys:
+        path = folder / f"{key}.sock"
+        if not path.exists():
+            continue
+        probe = socket.socket(socket.AF_UNIX)
+        probe.settimeout(0.5)
+        try:
+            probe.connect(str(path))
+            return True
+        except OSError:
+            continue
+        finally:
+            probe.close()
+    return False
 
 
 class _NoOwner:
@@ -925,6 +960,7 @@ class Host:
         self.watch_grace_s = watch_grace_s if watch_grace_s is not None else WATCH_GRACE_S
         self.watch_tick_s = watch_tick_s if watch_tick_s is not None else WATCH_TICK_S
         self.watches: dict[tuple, Watch] = {}
+        self._wanted_touched: dict[tuple, float] = {}  # (job key, rel) -> monotonic time WANTED_FILE was last touched
         self._presence_beat: float | None = None  # time.monotonic() of the latest POST /api/v1/presence (docs/api-v1.md "Presence")
         self._watch_lock = threading.RLock()
         self._watch_thread: threading.Thread | None = None
@@ -935,6 +971,9 @@ class Host:
         # polling the frame file every 40 ms; ``frame_generation`` counts every frame record a watch printed
         self._frame_ready = threading.Condition()
         self.frame_generation = 0
+        # every reading record a watch printed (a board's state at its watch's rate): /api/v1/reading/stream wakes on it
+        self._reading_ready = threading.Condition()
+        self.reading_generation = 0
         # the Configuration tab: edit sessions, each setting's edit state, every write's Activity event (config_edit.py), and the
         # person's pins / order / folded folders (arrangements.py: beside settings.toml; memory only without one)
         self.config_editor = ConfigEditor(self, self.watch_grace_s)
@@ -1926,6 +1965,7 @@ class Host:
         threading.Thread(target=self._reload_loop, name="io-reload", daemon=True).start()
         threading.Thread(target=self._stock_diagnostics_loop, name="io-stock-diagnostics", daemon=True).start()
         threading.Thread(target=self._history_loop, name="io-history", daemon=True).start()
+        self._watch_thread_start()  # WHY at start (the Foxglove model): camera deployments get their warm watch with no page open
         # WHY the OS source decides: only a live machine has a udev to listen to (a fixture or a fake machine has none)
         command = getattr(self.os, "udev_command", None)
         if udev and command:
@@ -4026,18 +4066,81 @@ class Host:
             reason = (declared or {}).get("refused") or "no plugin of this entity declares watch"
             return {"path": path, "watch": {"supported": False, "state": "unsupported", "reason": reason, "holders": []}}
         job, rel = target
-        key = (job.key, rel)
         with self._watch_lock:
-            watch = self.watches.get(key)
-            if watch is None:
-                folder = self._frames_base() / re.sub(r"[^A-Za-z0-9._-]+", "-", f"{job.key[0]}-{job.key[1]}-{rel or 'device'}")
-                folder.mkdir(parents=True, exist_ok=True)
-                watch = self.watches[key] = Watch(job, rel, declared, folder, time.monotonic())
+            watch = self._watch_of(job, rel, declared)
             watch.last_beat = time.monotonic()
             watch.declared = declared
             self._watch_thread_start()
         self._watch_step(watch)
+        self.want_frames(path)
         return {"path": path, "watch": self.watch_json(job, rel)}
+
+    def _frame_folder(self, job: Job, rel: str) -> Path:
+        return self._frames_base() / re.sub(r"[^A-Za-z0-9._-]+", "-", f"{job.key[0]}-{job.key[1]}-{rel or 'device'}")
+
+    def _watch_of(self, job: Job, rel: str, declared: dict) -> Watch:
+        """The watch of ``(job, rel)``, made (with its frame folder) if there is none. Call with ``_watch_lock`` held."""
+
+        key = (job.key, rel)
+        watch = self.watches.get(key)
+        if watch is None:
+            folder = self._frame_folder(job, rel)
+            folder.mkdir(parents=True, exist_ok=True)
+            watch = self.watches[key] = Watch(job, rel, declared, folder, time.monotonic())
+        return watch
+
+    def _warm_streams(self) -> None:
+        """The Foxglove model: every camera stream a plugin declares (describe ``streams``) whose like_keras deployment answers
+        gets a warm watch, kept with no page's beat; a warm watch whose deployment went away goes back to the page's grace.
+
+        WHY (2026-12-11, the acceptance test's first-picture line, 500 ms): a watch started on a click paid a Python start, a
+        subscription and the camera's own start (3-5 s on the D405); a Foxglove viewer only subscribes to topics a running node
+        already publishes. Warm costs little: the watch reads the newest frame and draws (encodes) nothing until a page wants it."""
+
+        with self.lock:
+            jobs = list(self.jobs.values())
+        for job in jobs:
+            answer = self.describes.get(job.spec.name) or {}
+            streams = answer.get("streams") or []
+            declared = self._watch_declared(job) if streams else None
+            if not streams or declared is None or "refused" in declared:
+                continue
+            live = _deployment_answers(job.device)
+            for item in streams:
+                rel = str(item.get("path") or "")
+                with self._watch_lock:
+                    watch = self.watches.get((job.key, rel))
+                    if live and (watch is None or watch.stopped):
+                        watch = self._watch_of(job, rel, declared)
+                    if watch is None:
+                        continue
+                    if not live and watch.warm:
+                        watch.warm, watch.last_beat = False, time.monotonic()  # the page's grace from now
+                    elif live:
+                        watch.warm = True
+                    self._watch_thread_start()
+                self._watch_step(watch)
+
+    def want_frames(self, path: str) -> None:
+        """A page or a client wants pictures of ``path`` now: touch its watch's WANTED_FILE (at most every WANTED_TOUCH_S)."""
+
+        target = self._watch_target(path)
+        if target is None:
+            return
+        key = target[0].key, target[1]
+        now = time.monotonic()
+        if now - self._wanted_touched.get(key, 0.0) < WANTED_TOUCH_S:
+            return
+        self._wanted_touched[key] = now
+        with self._watch_lock:
+            watch = self.watches.get(key)
+        if watch is None:
+            return
+        wanted = watch.frame_dir / WANTED_FILE
+        try:
+            wanted.touch()
+        except OSError:
+            pass
 
     def _watch_thread_start(self) -> None:
         with self._watch_lock:
@@ -4047,8 +4150,15 @@ class Host:
             self._watch_thread.start()
 
     def _watch_loop(self) -> None:
+        warmed = 0.0
         while not self._stop.wait(self.watch_tick_s):
             self._presence_sync()
+            if time.monotonic() - warmed >= WARM_EVERY_S:
+                warmed = time.monotonic()
+                try:
+                    self._warm_streams()
+                except Exception:  # noqa: BLE001  WHY: a bad look at the sockets must not stop the watches' loop
+                    pass
             for watch in list(self.watches.values()):
                 self._watch_step(watch)
 
@@ -4059,7 +4169,8 @@ class Host:
         with self._watch_lock:
             if watch.stopped:
                 return
-            if time.monotonic() - watch.last_beat > self.watch_grace_s and time.monotonic() > watch.hold_until:
+            if (not watch.warm and time.monotonic() - watch.last_beat > self.watch_grace_s
+                    and time.monotonic() > watch.hold_until):
                 self._watch_stop(watch)
                 return
             if str(watch.job.device.get("bus")) == "composite":
@@ -4087,7 +4198,8 @@ class Host:
                                                hardware_id=entity.hardware_id if entity else "", backoff_s=self.follow_backoff_s)
                     watch.follower.start()
                     return
-                frame_env = {"IO_DIAGNOSTICS_FRAME_DIR": str(watch.frame_dir)}
+                frame_env = {"IO_DIAGNOSTICS_FRAME_DIR": str(watch.frame_dir),
+                             "IO_DIAGNOSTICS_WANTED": str(watch.frame_dir / WANTED_FILE)}
                 watch.follower = Watcher(job.spec, job.device, device_path, watch.declared["period_s"], self.clock.now,
                                          lambda job=job, env=frame_env: {**self._job_env(job), **env, **self._watch_env()},
                                          lambda outcome, watch=watch: self._absorb_watch(watch, outcome),
@@ -4180,6 +4292,10 @@ class Host:
             with self._frame_ready:
                 self.frame_generation += 1
                 self._frame_ready.notify_all()
+        if any(type(record).__name__ == "Reading" for record in outcome.records):
+            with self._reading_ready:
+                self.reading_generation += 1
+                self._reading_ready.notify_all()
         observed = [rebase(status, device_path) for status in fresh_statuses]
         if observed:
             self.faults.observe(observed, now)
@@ -4555,6 +4671,13 @@ class Host:
         except OSError:
             return None
         return data, {"format": frame.format, "seq": frame.seq, "stamp": frame.stamp, "width": frame.width, "height": frame.height}
+
+    def wait_reading(self, generation: int, timeout_s: float) -> int:
+        """Block until a watch prints a reading record after ``generation`` (or ``timeout_s``); the generation now."""
+
+        with self._reading_ready:
+            self._reading_ready.wait_for(lambda: self.reading_generation != generation or self._stop.is_set(), timeout_s)
+            return self.reading_generation
 
     def wait_frame(self, generation: int, timeout_s: float) -> int:
         """Block until a watch prints a frame record after ``generation`` (or ``timeout_s``); the generation now."""

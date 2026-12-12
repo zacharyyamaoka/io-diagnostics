@@ -361,9 +361,8 @@ def test_a_camera_owner_declares_its_frame_streams_and_a_query_watch(contract, s
     described = _subscriber().describe({"plugin": "p", "contract": contract, "owner": "drv:from_device"})
     got = [stream["name"] for item in described.get("streams", []) for stream in item["streams"] if item["path"] == ""]
     assert got == streams
-    assert ("watch" in described) == bool(streams)
-    if streams:
-        assert described["watch"]["danger"] == "query"
+    # every component declares a query watch (2026-12-11, docs/peps/0025): a camera's streams its pictures, a servo its state
+    assert described["watch"]["danger"] == "query"
 
 
 def test_a_watch_frame_is_written_whole_and_described_by_its_record(tmp_path):
@@ -513,6 +512,8 @@ def test_a_watch_streams_every_new_frameset_and_keeps_the_viewer_window_open(mon
             self.news, self.subscribed, self.requests, self.pumps = deque(), [], [], 0
 
         def port(self, name, direction):
+            if name == "compressed":  # this fake part has no camera-encoded port: its frames ride current_state
+                raise Exception(name)
             return f"self__{name}"
 
         def subscribe(self, names):
@@ -539,3 +540,71 @@ def test_a_watch_streams_every_new_frameset_and_keeps_the_viewer_window_open(mon
     assert drawn == [("c", "1"), ("d", "1"), ("c", "3"), ("d", "3")]  # frameset 2 arrived behind 3 and was skipped
     assert client.requests and set(client.requests) == {"identify"} and len(client.requests) >= len(script)
     assert sorted(client.subscribed) == ["self__current_config", "self__current_state", "self__depth", "self__response"]
+
+
+def test_a_watch_reads_the_cameras_own_jpeg_when_the_part_offers_it(tmp_path, monkeypatch):
+    """2026-12-11 (docs/peps/0025, the live OBSBOT / PIXY): a part with a ``compressed`` port (robot_components CameraComponent,
+    robot_msgs CompressedImage) is read there instead of current_state's decoded 6 MB frame, and its JPEG is written as is: no
+    decode, no re-encode; its size comes from the JPEG's own header."""
+
+    from collections import deque
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    pil = pytest.importorskip("PIL.Image")
+    import io
+
+    buffer = io.BytesIO()
+    pil.new("RGB", (64, 36), (200, 10, 10)).save(buffer, "JPEG")
+    jpeg = buffer.getvalue()
+    subscriber = _subscriber()
+    assert subscriber.jpeg_size(jpeg) == (64, 36)
+    frame = SimpleNamespace(data=np.frombuffer(jpeg, np.uint8), format="jpeg", header=SimpleNamespace(stamp=1797000000.25, meta={"frame_number": "7"}))
+
+    class Client:
+        def __init__(self):
+            self.news, self.subscribed, self.pumps = deque(), [], 0
+
+        def port(self, name, direction):
+            if name == "depth":
+                raise Exception(name)
+            return f"self__{name}"
+
+        def subscribe(self, names):
+            self.subscribed = list(names)
+
+        def pump(self, seconds, early=False):
+            if self.pumps == 0:
+                self.news.append((0, "self__compressed", frame))
+            self.pumps += 1
+
+        def write(self, name, value):
+            pass
+
+        def close(self):
+            pass
+
+    client = Client()
+    monkeypatch.setattr(subscriber, "_client", lambda address, who, timeout_s: (SimpleNamespace(Answer=Exception), client))
+    monkeypatch.setattr(subscriber, "CONFIG_WAIT_S", 0.0)
+    got = []
+    subscriber.view("unix:x", who="t", emit=lambda color, depth: got.append(color), status=lambda *a: None, renew_s=10.0,
+                    until=lambda: client.pumps >= 2)
+    assert "self__compressed" in client.subscribed and "self__current_state" not in client.subscribed
+    [record] = subscriber.emit_frames(tmp_path, "camera/rgb", got[0], None, seq=1, path="")
+    assert (tmp_path / "image.jpg").read_bytes() == jpeg
+    assert (record["width"], record["height"], record["format"], record["stamp"]) == (64, 36, "jpeg", 1797000000.25)
+
+
+def test_a_monotonic_stamp_becomes_the_host_epoch():
+    """driver_moteus stamps ServoState with the monotonic clock; the page's latency subtracts it from its epoch clock."""
+
+    import time
+    from types import SimpleNamespace
+
+    subscriber = _subscriber()
+    now = time.monotonic()
+    moved = subscriber.epoch_stamp(SimpleNamespace(header=SimpleNamespace(stamp=now - 0.05)))
+    assert abs((time.time() - moved) - 0.05) < 0.02
+    assert subscriber.epoch_stamp(SimpleNamespace(header=SimpleNamespace(stamp=1797000000.5))) == 1797000000.5

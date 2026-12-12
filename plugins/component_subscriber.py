@@ -669,8 +669,10 @@ def describe(table: dict) -> dict:
     return {"schema": SCHEMA, "name": table["plugin"], "matches": table.get("matches", ["host"]), "actions": [],
             "contract": table["contract"], "pages": pages, "utilities": catalog_utilities(keys),
             "via": "like_keras component ports (current_state, current_config, diagnostics)",
-            **({"streams": streams, "watch": {"period_s": WATCH_PERIOD_S, "gates": [], "danger": "query"}}
-               if (streams := watch_streams(table)) else {})}
+            # WHY every component declares a watch (2026-12-11, the acceptance test's CAN line: a board's state at >= 10 Hz): a
+            # camera's streams its pictures, any other part streams its current_state as readings (state_watch), read-only
+            "watch": {"period_s": WATCH_PERIOD_S, "gates": [], "danger": "query"},
+            **({"streams": streams} if (streams := watch_streams(table)) else {})}
 
 
 # ---------------------------------------------------------------------------------------------------- watch: pixels on ask
@@ -688,6 +690,7 @@ WATCH_PERIOD_S = 2.0  # the watch's status beat when no deployment answers (and 
 STALL_S = 3.0  # a switched-on stream that sends no frame this long is switched on again
 CONFIG_WAIT_S = 1.0  # how long the watch waits for current_config to learn whether the part has a stream switch
 RENEW_S = 1.0
+WANTED_S = 2.0  # the host's wanted file older than this: nobody looks, so a warm watch draws nothing (watch, docs/peps/0025)
 """How often the streaming watch asks ``identify`` again while a page looks. WHY (2026-12-11, Zach: "I'm expecting the
 performance here to basically be like looking inside of a Foxglove viewer"): a camera part keeps its stream open for a
 viewer window after each ask (driver_obsbot part.py VIEW_WINDOW_S) and every frameset it takes
@@ -776,6 +779,39 @@ def png_bytes(rgb: Any) -> bytes:
 
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows.tobytes(), 3)) + chunk(b"IEND", b""))
+
+
+def jpeg_size(data: bytes) -> tuple[int, int]:
+    """(width, height) from a JPEG's start-of-frame marker (SOF0..SOF15 but DHT/JPG/DAC), (0, 0) when there is none."""
+
+    index, end = 2, len(data)
+    while index + 9 < end:
+        if data[index] != 0xFF:
+            index += 1
+            continue
+        marker = data[index + 1]
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7 or marker == 0xFF:
+            index += 1 if marker == 0xFF else 2
+            continue
+        length = (data[index + 2] << 8) | data[index + 3]
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return (data[index + 7] << 8) | data[index + 8], (data[index + 5] << 8) | data[index + 6]
+        index += 2 + length
+    return 0, 0
+
+
+def write_encoded(directory: Path, stream: str, data: bytes, *, stamp: float, seq: int, path: str) -> dict:
+    """Write a frame the camera itself encoded (a UVC camera's MJPEG, robot_msgs CompressedImage) as ``<stream>.jpg``, as is,
+    atomically; its frame record. WHY no decode and no re-encode (2026-12-11, the live OBSBOT and PIXY at 16 painted fps and a
+    p95 of 180-230 ms): a 1080p frame decoded in the driver, sent as 6 MB, scaled and re-encoded here cost more than a frame
+    period; the camera's own JPEG is ~150-350 kB and the page decodes it (docs/peps/0025)."""
+
+    target, temporary = directory / f"{stream}.jpg", directory / f".{stream}.{os.getpid()}.jpg"
+    temporary.write_bytes(data)
+    temporary.replace(target)
+    width, height = jpeg_size(data[:65536])
+    return {"schema": SCHEMA, "record": "frame", "path": path, "stream": stream, "file": target.name, "format": "jpeg",
+            "width": width, "height": height, "stamp": stamp, "seq": seq}
 
 
 def write_frame(directory: Path, stream: str, rgb: Any, *, stamp: float, seq: int, path: str) -> dict:
@@ -877,6 +913,9 @@ def emit_frames(directory: Path, contract: str, color: Any, depth: Any, *, seq: 
         data = getattr(image, "data", None)
         if data is None or not data.size:
             continue
+        if str(getattr(image, "format", "")).lower() in ("jpeg", "jpg", "mjpeg"):  # a CompressedImage the camera encoded
+            records.append(write_encoded(directory, stream, bytes(data), stamp=_frame_stamp(image), seq=seq, path=path))
+            continue
         rgb = depth_picture(data) if stream == "depth" else color_picture(image)
         if rgb is not None:
             records.append(write_frame(directory, stream, rgb, stamp=_frame_stamp(image), seq=seq, path=path))
@@ -923,7 +962,15 @@ def view(address: str, *, who: str, emit, status, renew_s: float = RENEW_S, unti
     ports, client = _client(address, who, 2.0)
     try:
         outs = {}
+        try:
+            # WHY the camera's own JPEG when the part offers it (robot_components CameraComponent.compressed, robot_msgs
+            # CompressedImage): current_state is the same frame decoded, ~6 MB a 1080p frame (docs/peps/0025)
+            outs[client.port("compressed", "out")] = "current_state"
+        except ports.Answer:
+            pass
         for name in ("response", "current_state", "depth", "current_config"):
+            if name == "current_state" and "current_state" in outs.values():
+                continue
             try:
                 outs[client.port(name, "out")] = name
             except ports.Answer:
@@ -1010,15 +1057,88 @@ def unview(address: str, watch_pid: int, *, who: str) -> int:
         client.close()
 
 
+STATE_HZ_MAX = 30.0  # a state watch prints at most this many readings a second (the newest; the page paints each one)
+
+
+def epoch_stamp(value: Any) -> float:
+    """A message's header stamp as UNIX epoch seconds, host clock. WHY: a driver may stamp with the monotonic clock (driver_moteus'
+    ServoState: seconds since boot), and the page's capture-to-paint latency subtracts it from its own epoch clock; both run on
+    this computer, so a stamp below 1e9 is moved over by the clocks' difference now."""
+
+    stamp = float(getattr(getattr(value, "header", None), "stamp", 0.0) or 0.0)
+    if stamp <= 0.0:
+        return time.time()
+    return stamp + (time.time() - time.monotonic()) if stamp < 1e9 else stamp
+
+
+def state_watch(table: dict, path: str) -> int:
+    """While a page beats: the part's ``current_state`` as a reading line per new value (at most STATE_HZ_MAX a second), read
+    from its like_keras deployment's port, never a command. WHY (Zach, 2026-12-11: "show the state and achieve Foxglove level
+    latency"; the acceptance test's CAN line): the 15 s diagnose was the only reader of a board's state, so its page showed a
+    value up to 15 s old; a Foxglove panel shows each message as it arrives."""
+
+    source = table["plugin"]
+    device = json.loads(os.environ.get("IO_DIAGNOSTICS_DEVICE") or "{}")
+    period_s = float(table.get("watch_period_s", WATCH_PERIOD_S))
+    common = {"schema": SCHEMA, "record": "status", "path": path, "name": f"{source}: watch", "source": source}
+    gap = 1.0 / STATE_HZ_MAX
+
+    def status(level: str, code: str, message: str) -> None:
+        print(json.dumps({**common, "level": level, "code": code, "stamp": time.time(), "message": message}), flush=True)
+
+    from robot_drivers.component import COMPONENT_CLASS  # noqa: PLC0415
+
+    contract_of_impl = {impl: key for key, impl in COMPONENT_CLASS.items()}
+    while True:
+        try:
+            address = owner_address(table, device)
+            ports, client = _client(address, f"robotdx watch pid {os.getpid()}", 2.0)
+            try:
+                row = next((row for row in owner_rows(client.sheet, contract_of_impl) if row["path"] == path), None)
+                port = (row or {}).get("ports", {}).get("state")
+                if port is None:
+                    status("unknown", "NoStatePort", f"the deployment at {address} exposes no current_state for {path or 'the device'}")
+                    time.sleep(period_s)
+                    continue
+                client.subscribe([port])
+                printed, flowing = 0.0, False
+                while True:
+                    client.pump(0.05, early=True)
+                    newest = None
+                    while client.news:
+                        _, name, value = client.news.popleft()
+                        if name == port:
+                            newest = value
+                    if newest is None or time.monotonic() - printed < gap:
+                        continue
+                    printed = time.monotonic()
+                    if not flowing:
+                        flowing = True
+                        status("ok", "Streaming", "state arrives from the device's like_keras deployment")
+                    print(json.dumps({"schema": SCHEMA, "record": "reading", "path": path, "source": source,
+                                      "page": row["contract"] or table.get("contract", ""), "value": plain(newest),
+                                      "stamp": epoch_stamp(newest), "expected_period_s": gap}), flush=True)
+            finally:
+                client.close()
+        except NoOwner as error:
+            status("unknown", "NoOwner", str(error))
+        except Exception as error:  # noqa: BLE001  WHY: a dropped connection is a status line; the next period reconnects
+            status("warn", "StateWatchFailed", f"{type(error).__name__}: {error}")
+        time.sleep(period_s)
+
+
 def watch(table: dict, path: str) -> int:
-    """While a page beats: stream the device part's frames (``view``) into ``IO_DIAGNOSTICS_FRAME_DIR``, print their records."""
+    """While a page beats: stream the device part's frames (``view``) into ``IO_DIAGNOSTICS_FRAME_DIR``, print their records;
+    a part that is no camera streams its state instead (``state_watch``)."""
+
+    if not watch_streams(table):
+        return state_watch(table, path)
 
     source = table["plugin"]
     directory = Path(os.environ.get("IO_DIAGNOSTICS_FRAME_DIR") or ".")
     directory.mkdir(parents=True, exist_ok=True)
     device = json.loads(os.environ.get("IO_DIAGNOSTICS_DEVICE") or "{}")
     period_s, contract = float(table.get("watch_period_s", WATCH_PERIOD_S)), table.get("contract", "")
-    sentinels: list[int] = []  # one unview sentinel per watch process, started at the first stream switch
     common = {"schema": SCHEMA, "record": "status", "path": path, "name": f"{source}: watch", "source": source}
     seq = 0
     import threading  # noqa: PLC0415
@@ -1056,6 +1176,20 @@ def watch(table: dict, path: str) -> int:
         threading.Thread(target=draw, args=(name,), name=f"draw {name}", daemon=True).start()
 
     flowing = [False]  # a frame came since the last (re)connect
+    wanted_file = os.environ.get("IO_DIAGNOSTICS_WANTED")
+
+    def wanted() -> bool:
+        """Whether someone wants pictures now: the host touches the wanted file while a page beats or a client streams. WHY
+        (the Foxglove model, docs/peps/0025): the host keeps this watch warm while the deployment runs, so the newest frame is
+        always at hand, but it encodes and writes nothing nobody looks at (like_keras A82, "write only what someone watches").
+        No file named (an older host, a test): always."""
+
+        if not wanted_file:
+            return True
+        try:
+            return time.time() - os.stat(wanted_file).st_mtime <= WANTED_S
+        except OSError:
+            return False
 
     def emit(color: Any, depth: Any) -> None:
         if not flowing[0]:
@@ -1063,6 +1197,8 @@ def watch(table: dict, path: str) -> int:
             # the stream came back (seen live 2026-12-11)
             flowing[0] = True
             status("ok", "Streaming", "frames arrive from the device's like_keras deployment")
+        if not wanted():
+            return
         for name, value in (("color", color), ("depth", depth)):
             if value is not None:
                 slots[name][0] = value
@@ -1075,17 +1211,11 @@ def watch(table: dict, path: str) -> int:
         else:
             address = f"unix:{socket_path}"
 
-            def sentinel(depth: bool, address: str = address) -> None:
-                sentinels.append(1)
-                # WHY start_new_session: it must outlive this watch's process group, which the host kills (unview)
-                subprocess.Popen([sys.executable, os.path.abspath(__file__), "--component", json.dumps(table), "unview",
-                                  "--address", address, "--watch-pid", str(os.getpid())], start_new_session=True,
-                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
             flowing[0] = False
             try:
-                view(address, who=f"robotdx watch pid {os.getpid()}", emit=emit, status=status,
-                     on_switch=sentinel if not sentinels else None)
+                # WHY no unview sentinel any more (the Foxglove model, docs/peps/0025): a camera deployment streams while it
+                # runs; switching it off when this watch ends made the next look pay the camera's start again
+                view(address, who=f"robotdx watch pid {os.getpid()}", emit=emit, status=status)
             except Exception as error:  # noqa: BLE001  WHY: a dropped connection is a status line; the next period reconnects
                 status("warn", "SnapshotFailed", f"{type(error).__name__}: {error}")
         time.sleep(period_s)

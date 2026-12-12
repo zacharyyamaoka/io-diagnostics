@@ -3,11 +3,11 @@ type: decision
 id: "0024"
 title: "A camera page streams while it looks, through the part's stream switch or viewer window, instead of polling snapshots"
 package: io-monitor
-status: accepted
+status: superseded
 date: 2026-12-11
 decided_by: agent (stream-latency lane), on Zach's ask
 supersedes:
-superseded_by:
+superseded_by: "[[0025-robotdx-keeps-one-warm-watch-per-running-camera]]"
 related: ["[[0012-robotdx-reaches-a-part-only-through-its-like]]"]
 tags: [decision]
 ---

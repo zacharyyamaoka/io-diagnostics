@@ -201,6 +201,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._values(query)
             if parsed.path == "/api/v1/reading":
                 return self._reading(query)
+            if parsed.path == "/api/v1/reading/stream":
+                return self._reading_stream(query)
             if DASHBOARD_PATH.match(parsed.path):
                 return self._dashboard("GET", DASHBOARD_PATH.match(parsed.path)[1])
             if parsed.path == "/api/v1/arrangements":
@@ -545,6 +547,34 @@ class Handler(BaseHTTPRequestHandler):
         found = self.host.values_json(path, int(since))
         return self._json(found) if found else self._json({"error": f"no entity {path!r} a plugin describes"}, 404)
 
+    def _reading_stream(self, query: dict):
+        """``text/event-stream``: the entity's reading each time its watch prints a new one (``reading_json`` with only the
+        plotted points newer than the last event), until the client leaves. WHY (2026-12-11, Zach: "show the state and achieve
+        Foxglove level latency"): the page polled /api/v1/reading once a second; a Foxglove panel shows each message as it comes.
+        The page beats /api/v1/watch beside it, so the watch (state_watch, at most 30 a second) runs while it looks."""
+
+        path = (query.get("path") or [""])[0]
+        fields = [field for field in (query.get("fields") or [""])[0].split(",") if field]
+        if self.host.reading_json(path, fields, None) is None:
+            return self._json({"error": f"no entity {path!r} a plugin describes"}, 404)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        since, sent, generation = None, None, -1
+        try:
+            while not self.host._stop.is_set():
+                found = self.host.reading_json(path, fields, since)
+                reading = (found or {}).get("reading") or {}
+                if found is not None and reading.get("received") is not None and reading.get("received") != sent:
+                    sent = reading["received"]
+                    since = max([since or 0.0, *[points[-1][0] for points in found["series"].values() if points]]) or since
+                    self.wfile.write(f"data: {json.dumps(found, default=str)}\n\n".encode())
+                    self.wfile.flush()
+                generation = self.host.wait_reading(generation, MJPEG_POLL_S)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return  # the client left
+
     def _reading(self, query: dict):
         """A contract page's live data (docs/contract-pages.md): the latest reading and the plotted fields' recent values."""
 
@@ -562,6 +592,7 @@ class Handler(BaseHTTPRequestHandler):
         path, stream = (query.get("path") or [""])[0], (query.get("stream") or [""])[0]
         if endpoint == "/api/v1/frames/stream":
             return self._mjpeg(path, stream, (query.get("fps") or [""])[0])
+        self.host.want_frames(path)
         found = self.host.frame_file(path, stream)
         if found is None:
             return self._json({"error": f"no frame yet for stream {stream!r} of {path!r}"}, 404)
@@ -590,6 +621,7 @@ class Handler(BaseHTTPRequestHandler):
         last, sent, generation = None, 0.0, self.host.frame_generation
         try:
             while not self.host._stop.is_set():
+                self.host.want_frames(path)  # WHY: a warm watch draws only while someone wants pictures (host.WANTED_FILE)
                 seq = self.host.frame_seq(path, stream)
                 if seq is not None and seq != last:
                     early = gap - (time.monotonic() - sent)
@@ -606,7 +638,7 @@ class Handler(BaseHTTPRequestHandler):
                     if found is not None:
                         data, meta = found
                         self.wfile.write(f"--{MJPEG_BOUNDARY}\r\nContent-Type: {FRAME_TYPES.get(meta['format'], 'image/jpeg')}\r\n"
-                                         f"Content-Length: {len(data)}\r\nX-Frame-Seq: {meta['seq']}\r\n"
+                                         f"Content-Length: {len(data)}\r\nX-Frame-Seq: {meta['seq']}\r\nX-Frame-Width: {meta['width']}\r\n"
                                          f"X-Frame-Stamp: {meta['stamp']!r}\r\n\r\n".encode() + data + b"\r\n")
                         self.wfile.flush()
                         last, sent = seq, time.monotonic()

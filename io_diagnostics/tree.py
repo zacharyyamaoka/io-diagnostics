@@ -333,7 +333,13 @@ def build_os_layer(hostname: str, skeleton: list[dict], extra_ports: set[str] | 
         if device.get("bus") == "usb" and PORT_NAME.match(port) and port not in layer.port_paths:
             parent_path = add_port(port, parent_path)
             layer.port_devices[port] = device_id
-        path = unique(f"{parent_path}/{slug(str(device.get('path') or device_id)) or 'device'}")
+        segment = slug(str(device.get('path') or device_id)) or 'device'
+        if device.get("bus") == "net" and attrs.get("kind") == "can" and str(device.get("parent") or "") in by_id:
+            # WHY "net-" (2026-12-11, the acceptance test's CAN line found board 0 that is no board): under a CAN adapter its
+            # deployment names each board row can<CAN id> (can1, can11); the kernel's SocketCAN interface of the adapter itself,
+            # "can0" (gs_usb / candleLight), is the adapter's network interface, never the board with CAN id 0
+            segment = f"net-{segment}"
+        path = unique(f"{parent_path}/{segment}")
         add(Entity(path, label, "device", via=parent_path, hardware_id=_hardware_id(device), identity=_identity(device),
                    owner=owner), "device")
         layer.devices[device_id] = device

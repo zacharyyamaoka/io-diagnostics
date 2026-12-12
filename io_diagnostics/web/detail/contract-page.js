@@ -336,7 +336,12 @@ a.cp-link { cursor: pointer; }
       try {
         for (let item = part; item; item = next, next = null) {
           let bitmap;
-          try { bitmap = await createImageBitmap(new Blob([item.bytes], { type: item.type })); } catch (_) { continue; }
+          // WHY decoded to the size the canvas is shown at (2026-12-11, the live 1080p OBSBOT / PIXY: a 1920 x 1080 bitmap drawn
+          // into a ~1000 px panel cost a decode and a paint per frame the page could not keep up with): Foxglove's image panel
+          // draws at the panel's size too. Never upscaled; the full frame is one click away (the lightbox reads the file)
+          const shown = Math.round(((canvas.parentElement && canvas.parentElement.clientWidth) || 0) * (root.devicePixelRatio || 1));  // the panel, not the canvas: a canvas's own size is the last bitmap's (max-width 100 %)
+          const options = shown > 0 && item.meta.width > shown ? { resizeWidth: shown, resizeQuality: 'low' } : undefined;
+          try { bitmap = await createImageBitmap(new Blob([item.bytes], { type: item.type }), options); } catch (_) { continue; }
           if (pending) pending.bitmap.close();
           pending = { bitmap, meta: item.meta };
           if (!drawing) { drawing = true; requestAnimationFrame(paint); }
@@ -348,25 +353,38 @@ a.cp-link { cursor: pointer; }
         const response = await fetch(url, { cache: 'no-store', signal: abort.signal });
         if (!response.ok || !response.body) { await new Promise((r) => setTimeout(r, 300)); continue; }
         const reader = response.body.getReader();
-        let buffer = new Uint8Array(0);
+        // WHY a two-state parser (2026-12-11): joining every chunk onto the whole buffer and scanning it from byte 0 for the
+        // header's end copied and searched each 150-350 kB JPEG many times over; a header is searched only in the header bytes,
+        // and a body is copied once into its own array
+        const text = new TextDecoder();
+        let head = new Uint8Array(0); let body = null; let filled = 0; let meta = null;
         for (;;) {
           if (!canvas.isConnected) { abort.abort(); return; }
           const { value, done } = await reader.read();
           if (done) break;
-          const joined = new Uint8Array(buffer.length + value.length);
-          joined.set(buffer); joined.set(value, buffer.length);
-          buffer = joined;
-          for (;;) {
-            const end = indexOf(buffer, HEADER_END, 0);
-            if (end < 0) break;
-            const head = new TextDecoder().decode(buffer.subarray(0, end));
-            const length = Number((/Content-Length:\s*(\d+)/i.exec(head) || [])[1]);
-            if (!Number.isFinite(length)) { buffer = buffer.subarray(end + 4); continue; }
-            if (buffer.length < end + 4 + length) break;
-            const bytes = buffer.slice(end + 4, end + 4 + length);
-            buffer = buffer.subarray(end + 4 + length);
-            decode({ bytes, type: (/Content-Type:\s*([^\r\n]+)/i.exec(head) || [])[1] || 'image/jpeg',
-              meta: { seq: Number((/X-Frame-Seq:\s*(\S+)/i.exec(head) || [])[1]), stamp: Number((/X-Frame-Stamp:\s*(\S+)/i.exec(head) || [])[1]) } });
+          let chunk = value;
+          while (chunk.length) {
+            if (body) {
+              const take = Math.min(body.length - filled, chunk.length);
+              body.set(chunk.subarray(0, take), filled);
+              filled += take; chunk = chunk.subarray(take);
+              if (filled === body.length) { decode({ bytes: body, type: meta.type, meta: meta.meta }); body = null; }
+              continue;
+            }
+            const from = Math.max(0, head.length - 3);
+            const joined = new Uint8Array(head.length + chunk.length);
+            joined.set(head); joined.set(chunk, head.length);
+            const end = indexOf(joined, HEADER_END, from);
+            if (end < 0) { head = joined.length > 65536 ? joined.subarray(joined.length - 3) : joined; chunk = chunk.subarray(chunk.length); continue; }
+            const words = text.decode(joined.subarray(0, end));
+            chunk = joined.subarray(end + 4); head = new Uint8Array(0);
+            const length = Number((/Content-Length:\s*(\d+)/i.exec(words) || [])[1]);
+            if (!Number.isFinite(length)) continue;
+            const field = (name) => (new RegExp(`${name}:\\s*(\\S+)`, 'i').exec(words) || [])[1];
+            meta = { type: (/Content-Type:\s*([^\r\n]+)/i.exec(words) || [])[1] || 'image/jpeg',
+              meta: { seq: Number(field('X-Frame-Seq')), stamp: Number(field('X-Frame-Stamp')), width: Number(field('X-Frame-Width')) || 0 } };
+            body = new Uint8Array(length); filled = 0;
+            if (length === 0) body = null;
           }
         }
       } catch (_) {

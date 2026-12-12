@@ -1233,7 +1233,54 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
   function stopPageLive() {
     if (PageLive.timer) clearInterval(PageLive.timer);
     if (PageLive.beat) clearInterval(PageLive.beat);
-    Object.assign(PageLive, { path: null, data: null, timer: null, inflight: false, fields: '', beat: null, splice: false });
+    if (PageLive.source) PageLive.source.close();
+    Object.assign(PageLive, { path: null, data: null, timer: null, inflight: false, fields: '', beat: null, splice: false, source: null, painting: false });
+  }
+  // ---- a part's state pushed as it comes (GET /api/v1/reading/stream, server.py _reading_stream) -----------------------------
+  // WHY (Zach, 2026-12-11: "show the state and achieve Foxglove level latency"): a board's State tab polled /api/v1/reading once a
+  // second, so a value on screen was up to a second (and its diagnose up to 15 s) old. While the State tab shows, the page beats its
+  // watch (the plugin's state_watch, <= 30 readings a second) and this stream sends each new reading with the plotted points after the
+  // last; the newest is drawn at the next animation frame, and each paint is logged to window.IOLatencyLog as {stream: "state"}
+  // (the reading's stamp, host clock, beside the paint), the numbers tests/test_acceptance_foxglove_latency.py holds.
+  const SERIES_KEEP = 900; // points per plotted field the page keeps (30 s at 30 a second)
+  function mergePushed(data) {
+    if (!PageLive.data) { PageLive.data = data; return; }
+    const kept = PageLive.data;
+    kept.reading = data.reading; kept.now = data.now;
+    for (const [field, points] of Object.entries(data.series || {})) {
+      const series = (kept.series || (kept.series = {}))[field] || (kept.series[field] = []);
+      for (const point of points) series.push(point);
+      if (series.length > SERIES_KEEP) series.splice(0, series.length - SERIES_KEEP);
+    }
+  }
+  function paintPushed(path) {
+    PageLive.painting = false;
+    if (PageLive.path !== path || !PageLive.data || typeof document === 'undefined' || !last || !last.detail
+      || !last.detail.contract_page || last.ctx.node.path !== path) return;
+    const panel = last.container.querySelector('[data-d6-panel="state"]');
+    if (!panel) return;
+    for (const body of panel.querySelectorAll('[data-cp-index]')) patch(body, contractBody(last.ctx.node, last.detail, last.ctx, Number(body.dataset.cpIndex)));
+    const note = panel.querySelector('[data-cp-note]');
+    if (note) note.outerHTML = root.IOContractPage.noteHtml(last.detail.contract_page, PageLive.data);
+    const reading = PageLive.data.reading;
+    if (reading && typeof reading.stamp === 'number') {
+      const log = root.IOLatencyLog || (root.IOLatencyLog = []);
+      log.push({ path, stream: 'state', seq: reading.received, stamp_ms: reading.stamp * 1000, painted_ms: performance.timeOrigin + performance.now() });
+      if (log.length > 4000) log.splice(0, log.length - 4000);
+    }
+  }
+  function pushPage(path, fields) {
+    if (typeof EventSource === 'undefined') return false;
+    const source = PageLive.source = new EventSource(`/api/v1/reading/stream?path=${enc(path)}&fields=${enc(fields)}`);
+    source.onmessage = (event) => {
+      if (PageLive.source !== source || PageLive.path !== path) { source.close(); return; }
+      let data;
+      try { data = JSON.parse(event.data); } catch (_) { return; }
+      mergePushed(data);
+      if (PageLive.splice) { if (last) last.ctx.redraw(); return; }
+      if (!PageLive.painting) { PageLive.painting = true; requestAnimationFrame(() => paintPushed(path)); }
+    };
+    return true;
   }
   // WHY sources.settings from the entity's config rows (2026-12-10, lane fivebar-wire): a settings_form reads its page's "settings"
   // source, and only a driver that sends Reading.sources (driver_moteus) filled it; every other part's form listed types alone. A
@@ -1291,12 +1338,20 @@ a.d6-run { display: inline-block; text-decoration: none; color: inherit; }
     const plotted = root.IOContractPage.sectionsIn(cp, 'state').flatMap((s) => root.IOContractPage.plotFields(cp, s.index));
     const fields = [...new Set([...plotted, ...(Mode.splice && SCX() ? SCX().readingFields(cp) : [])])].join(',');
     Object.assign(PageLive, { path, fields, splice: Mode.splice });
+    const streamed = new Set((detail.streams || []).map((stream) => stream.name));
+    // a part with a watch and no picture: its state is pushed (pushPage) while its watch runs, which the page's beat keeps
+    const pushed = !streamed.size && detail.watch && detail.watch.supported && pushPage(path, fields);
+    if (pushed) {
+      const beat = () => { if (typeof document === 'undefined' || !document.hidden) heartbeat(path); };
+      beat();
+      PageLive.beat = setInterval(beat, BEAT_MS);
+      return;
+    }
     pollPage(path, fields);
     PageLive.timer = setInterval(() => pollPage(path, fields), PAGE_POLL_MS);
     // WHY a heartbeat from a contract page too (2026-12-11, the real D405): a camera part's pixels come from its plugin's watch, which runs
     // only while a page beats (docs/state-config-v1.md section 4); a paged State tab never started one, so its Stream panels stayed empty.
     // It beats while a State section has a stream panel the node declares, and stops with the page (stopPageLive).
-    const streamed = new Set((detail.streams || []).map((stream) => stream.name));
     const wantsFrames = root.IOContractPage.sectionsIn(cp, 'state').some((s) => cp.page.sections[s.index].panels
       .some((panel) => panel.kind === 'stream' && (streamed.has(panel.field) || streamed.has(panel.show))));
     if (wantsFrames && detail.watch && detail.watch.supported) {
